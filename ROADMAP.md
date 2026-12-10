@@ -13,7 +13,7 @@ The roadmap has many rows. This is the order in which the project plans to do th
 | Stage | Aim | Sections |
 | --- | --- | --- |
 | 1 | Docs and Sheets are as complete as the office suites that people know | Next: Docs, Next: Sheets |
-| 2 | The agent does longer and larger tasks, and other agents can use TellOffice as their office suite | Next: the agent, Later: built for agents |
+| 2 | The agent does longer and larger tasks, and other agents can use TellOffice as their office suite | Next: the agent, Later: more models, Later: built for agents |
 | 3 | Decks | Later: Slides |
 | 4 | Videos | Later: Motion, the video format |
 | 5 | Boards, layouts and large data | Later: Whiteboard and Design, Later: Data |
@@ -156,6 +156,23 @@ These rows come first when work starts again. The Docs and Sheets rows are the f
 | [Undo a kept run later](https://github.com/mvplab-ai/telloffice/issues/144) | Undo a run after Keep when no later edit changed the same parts | M |
 
 Subscriptions are connected only where the provider allows it. ChatGPT, OpenRouter and GitHub Copilot each publish a way for an app like this one to do so, and those are the three that are built. DeepSeek and Kimi sell API access only, so they are a key. Anthropic does not permit third-party apps to offer Claude.ai login or to route requests through Free, Pro or Max plans, so Claude stays an API key. Proxies that turn a subscription login into an API are not bundled or documented here.
+
+## Later: more models
+
+More ways to connect a model. The rule does not change: TellOffice connects a subscription only where the provider permits an app like this one to do so. A row that says "Waits for the provider" does not start until the provider permits it. TellOffice does not use a different app's sign-in, and it does not use a proxy that changes a subscription login into an API.
+
+| Issue | Done when | Size |
+|---|---|---|
+| [Sign in with Hugging Face](https://github.com/mvplab-ai/telloffice/issues/261) | Connect a Hugging Face account through the sign-in that Hugging Face publishes for apps; the agent runs on open models, and the cost goes to that account | M |
+| [Buttons for more key providers](https://github.com/mvplab-ai/telloffice/issues/262) | Gemini, xAI, Fireworks, z.ai, MiniMax, Qwen Cloud, NVIDIA, Ollama Cloud and LM Studio each have a button with the server address already set, and each passes the model check | S |
+| [Models from AWS Bedrock](https://github.com/mvplab-ai/telloffice/issues/263) | A company connects a model through its AWS account, with the usual AWS credentials | M |
+| [Models from Google Vertex AI](https://github.com/mvplab-ai/telloffice/issues/264) | A company connects a model through its Google Cloud project, with a service account | M |
+| [Models from Azure AI Foundry](https://github.com/mvplab-ai/telloffice/issues/265) | A company connects a model through its Azure address and key | M |
+| [Sign in with a Grok plan](https://github.com/mvplab-ai/telloffice/issues/266) | xAI permits TellOffice to use its sign-in for SuperGrok and X Premium plans, and a run completes on such a plan. Waits for the provider | M |
+| [Sign in with a Google AI plan](https://github.com/mvplab-ai/telloffice/issues/267) | Google lists TellOffice as an eligible app for Google AI plans, and a run completes on such a plan. Waits for the provider | M |
+| [Sign in with Nous Portal](https://github.com/mvplab-ai/telloffice/issues/268) | Nous Research gives other apps a way to use a Nous Portal subscription, and a run completes on one. Waits for the provider | M |
+| [Sign in with MiniMax](https://github.com/mvplab-ai/telloffice/issues/269) | MiniMax confirms that other apps can use its sign-in, and a run completes on a MiniMax account. Waits for the provider | S |
+| [Sign in with a Claude plan](https://github.com/mvplab-ai/telloffice/issues/270) | Anthropic publishes a way for other apps to use a Claude plan, and a run completes on such a plan. Until then Claude stays an API key. Waits for the provider | M |
 
 ## Later: built for agents
 
