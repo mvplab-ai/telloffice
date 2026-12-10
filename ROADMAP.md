@@ -286,12 +286,14 @@ Data answers questions about files and databases that are too large for a sheet.
 
 ## Later: Forms
 
-Forms collects answers from people and from agents. You tell the agent what you want to ask, and it builds the form. The answers arrive as rows in a sheet of the same file, so the agent can count them, chart them and write about them. The rows below divide Forms into parts.
+Forms is a product in which you do not build the form. You explain what you want to know, for example "a sign-up form for the June workshop, ask for diet needs, at most 40 people", and the agent makes the form. To change it, you explain again: "make the phone number optional and add a question about parking". The answers arrive as rows in a sheet of the same file, so the agent can count them, chart them and write about them. You can also change each question by hand. The rows below divide Forms into parts.
 
 | Issue | Done when | Size |
 |---|---|---|
-| [Forms: questions and the form page](https://github.com/mvplab-ai/telloffice/issues/271) | A form is a list of questions (short text, long text, one choice, several choices, dropdown, number, date, rating, scale), stored as one shared document, with agent tools to add, change and order them | L |
 | [Forms: a form from one instruction](https://github.com/mvplab-ai/telloffice/issues/272) | "A sign-up form for the June workshop": the agent writes the questions, sets the types and marks the required ones | M |
+| [Forms: change a form by instruction](https://github.com/mvplab-ai/telloffice/issues/292) | "Make the phone number optional and add a question about parking": the agent changes the form; answers that already arrived stay in their columns | M |
+| [Forms: the agent improves a form](https://github.com/mvplab-ai/telloffice/issues/293) | The agent reads where people stop or give unclear answers, and proposes changes to the questions; you keep or undo each one | M |
+| [Forms: questions and the form page](https://github.com/mvplab-ai/telloffice/issues/271) | A form is a list of questions (short text, long text, one choice, several choices, dropdown, number, date, rating, scale), stored as one shared document, with agent tools to add, change and order them | L |
 | [Forms: answers go to a sheet](https://github.com/mvplab-ai/telloffice/issues/273) | Each answer is a new row in a sheet tab of the same file, as it arrives, with one column for each question | M |
 | [Forms: required answers and checks](https://github.com/mvplab-ai/telloffice/issues/274) | Required questions, and checks for email, number range, length and a pattern, with a clear message for each | S |
 | [Forms: sections and logic](https://github.com/mvplab-ai/telloffice/issues/275) | Divide a form into pages, and show or skip a question by the answer to an earlier one | M |
