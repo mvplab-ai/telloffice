@@ -28,3 +28,9 @@ The [project board](https://github.com/orgs/mvplab-ai/projects/2) shows all the 
 - [All roadmap issues](https://github.com/mvplab-ai/telloffice/issues?q=is%3Aissue+is%3Aopen+label%3Aroadmap)
 
 Write a comment on an issue before you start. Then two persons do not do the same work.
+
+## Read more
+
+- [The roadmap on the website](https://telloffice.com/roadmap/)
+- [[Contribute]]
+- [[How the project works]]

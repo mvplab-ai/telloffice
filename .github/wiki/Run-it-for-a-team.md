@@ -17,3 +17,10 @@ All the data is in one folder. The usual name of the folder is `telloffice-data`
 **Note:** The project does not test or publish a Docker image yet. You build the image from the source. The proxy examples use the documented options of each tool, but the project did not run them on a server.
 
 Accounts, a passcode and share links are on the [roadmap](https://telloffice.com/roadmap/).
+
+## Read more
+
+- [Security](https://telloffice.com/docs/self-host/security/)
+- [Settings](https://telloffice.com/docs/reference/settings/)
+- [Limits](https://telloffice.com/docs/reference/limits/)
+- [[Get help]]

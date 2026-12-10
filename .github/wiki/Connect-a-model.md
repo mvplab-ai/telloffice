@@ -15,3 +15,9 @@ TellOffice works with the model that you select. The agent needs a model that ca
 A connected model belongs to the server. Each person who can open the server uses it.
 
 Claude Pro and Claude Max plans cannot be connected. Anthropic does not permit other applications to use these plans. To use Claude models, add an Anthropic API key.
+
+## Read more
+
+- [Connect a model](https://telloffice.com/docs/get-started/connect-a-model/)
+- [Troubleshooting: models and keys](https://telloffice.com/docs/troubleshooting/#models-and-keys)
+- [[Run it for a team]]
