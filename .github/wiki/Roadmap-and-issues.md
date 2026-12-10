@@ -18,7 +18,7 @@ The [project board](https://github.com/orgs/mvplab-ai/projects/2) shows all the 
 | `roadmap` | The issue is a row of the roadmap |
 | `area: docs`, `area: sheets`, `area: agent` | The part of the product |
 | `area: formats` | A full format that is not built: Slides, Whiteboard, Design, Data, Motion, Forms, PDF |
-| `area: slides`, `area: motion`, `area: canvas`, `area: data` | The parts of the deck format, the video format, Whiteboard and Design, and Data |
+| `area: slides`, `area: motion`, `area: canvas`, `area: forms`, `area: data` | The parts of the deck format, the video format, Whiteboard and Design, Forms, and Data |
 | `area: for agents` | TellOffice as the office suite that other agents use |
 | `area: beyond` | Things that other office suites do not do |
 | `area: connections`, `area: developers`, `area: security`, `area: quality` | Other tools, the API, trust, and speed and ease of use |

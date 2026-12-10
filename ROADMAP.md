@@ -16,7 +16,7 @@ The roadmap has many rows. This is the order in which the project plans to do th
 | 2 | The agent does longer and larger tasks, and other agents can use TellOffice as their office suite | Next: the agent, Later: more models, Later: built for agents |
 | 3 | Decks | Later: Slides |
 | 4 | Videos | Later: Motion, the video format |
-| 5 | Boards, layouts and large data | Later: Whiteboard and Design, Later: Data |
+| 5 | Boards, layouts, forms and large data | Later: Whiteboard and Design, Later: Forms, Later: Data |
 | 6 | Teams work in TellOffice, on their own server or on a hosted service | Later: working together, Later: running it, Later: the product |
 | From stage 2 | Things that other office suites do not do | Later: beyond other office suites |
 | All stages | The base that the other work needs | Later: connections, Later: for developers, Later: trust and security, Later: quality |
@@ -197,7 +197,7 @@ TellOffice has an agent inside it. It must also be the office suite that other a
 
 ## Later: more formats
 
-Each row in this table is a full format. The sections after this one divide Slides, Motion, Whiteboard, Design and Data into parts.
+Each row in this table is a full format. The sections after this one divide Slides, Motion, Whiteboard, Design, Forms and Data into parts.
 
 The plug-in contract is built (`packages/kernel/src/kit.ts` for the server side, `apps/web/src/views.tsx` for the browser side), so each of these is a new package and a new folder, with no change to the rest.
 
@@ -283,6 +283,33 @@ Data answers questions about files and databases that are too large for a sheet.
 | [Data: dashboards](https://github.com/mvplab-ai/telloffice/issues/198) | A page of charts and numbers that reads the data again on request | L |
 | [Data: send a result to a sheet or a doc](https://github.com/mvplab-ai/telloffice/issues/199) | The result of a query becomes a sheet tab, or a chart in a doc, that can read the data again | M |
 | [Data: notebooks](https://github.com/mvplab-ai/telloffice/issues/200) | Cells of text, queries and charts in order, written by you or by the agent | L |
+
+## Later: Forms
+
+Forms collects answers from people and from agents. You tell the agent what you want to ask, and it builds the form. The answers arrive as rows in a sheet of the same file, so the agent can count them, chart them and write about them. The rows below divide Forms into parts.
+
+| Issue | Done when | Size |
+|---|---|---|
+| [Forms: questions and the form page](https://github.com/mvplab-ai/telloffice/issues/271) | A form is a list of questions (short text, long text, one choice, several choices, dropdown, number, date, rating, scale), stored as one shared document, with agent tools to add, change and order them | L |
+| [Forms: a form from one instruction](https://github.com/mvplab-ai/telloffice/issues/272) | "A sign-up form for the June workshop": the agent writes the questions, sets the types and marks the required ones | M |
+| [Forms: answers go to a sheet](https://github.com/mvplab-ai/telloffice/issues/273) | Each answer is a new row in a sheet tab of the same file, as it arrives, with one column for each question | M |
+| [Forms: required answers and checks](https://github.com/mvplab-ai/telloffice/issues/274) | Required questions, and checks for email, number range, length and a pattern, with a clear message for each | S |
+| [Forms: sections and logic](https://github.com/mvplab-ai/telloffice/issues/275) | Divide a form into pages, and show or skip a question by the answer to an earlier one | M |
+| [Forms: share a link](https://github.com/mvplab-ai/telloffice/issues/276) | A public link that needs no sign-in, an embed code for a website, and a setting that closes the form at a date or after a number of answers | M |
+| [Forms: file upload](https://github.com/mvplab-ai/telloffice/issues/277) | A person can attach a file to an answer; the server keeps it, with a limit on size and type | M |
+| [Forms: look of a form](https://github.com/mvplab-ai/telloffice/issues/278) | A form follows the theme of the file or the brand kit, with original layouts only | S |
+| [Forms: protection against spam](https://github.com/mvplab-ai/telloffice/issues/279) | Limits for each address and a hidden trap field; a self-hosted challenge is an option; no third-party tracking by default | S |
+| [Forms: notices for new answers](https://github.com/mvplab-ai/telloffice/issues/280) | An email or a webhook when an answer arrives, with the answer in it | S |
+| [Forms: summary of answers](https://github.com/mvplab-ai/telloffice/issues/281) | A chart for each question, and on request the agent writes a summary of the text answers in a doc tab | M |
+| [Forms: quizzes](https://github.com/mvplab-ai/telloffice/issues/282) | Correct answers, points and feedback for each question, and a score for each person | M |
+| [Forms: fill a form by conversation](https://github.com/mvplab-ai/telloffice/issues/283) | The agent asks the questions one at a time in a chat and stores the answers in the same sheet as the form does | M |
+| [Forms: a form from a paper or a screenshot](https://github.com/mvplab-ai/telloffice/issues/284) | Give a PDF, a photo of a paper form or a screenshot; the agent makes the same questions as a form | M |
+| [Forms: forms that agents can fill](https://github.com/mvplab-ai/telloffice/issues/285) | Each form has a schema at a stable address, so that an agent can fill it through the API or MCP; agent answers are marked as such | S |
+| [Forms: prefilled links and hidden fields](https://github.com/mvplab-ai/telloffice/issues/286) | A link can fill some answers before the person opens the form, and hidden fields record where the person came from | S |
+| [Forms: one form in more languages](https://github.com/mvplab-ai/telloffice/issues/287) | The agent translates a form; each person sees the language of their browser, and all answers go to one sheet | S |
+| [Forms: accessibility](https://github.com/mvplab-ai/telloffice/issues/288) | A form works with a keyboard and a screen reader, passes a contrast check, and fits a phone screen | S |
+| [Forms: privacy for the people who answer](https://github.com/mvplab-ai/telloffice/issues/289) | The answers stay on the server; an owner can delete one answer or all answers, and set how long answers are kept | S |
+| [Forms: payments](https://github.com/mvplab-ai/telloffice/issues/290) | The owner connects a payment provider, and a person pays a set amount when they send the form | L |
 
 ## Later: beyond other office suites
 
