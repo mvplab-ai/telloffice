@@ -21,6 +21,16 @@ The roadmap has many rows. This is the order in which the project plans to do th
 | From stage 2 | Things that other office suites do not do | Later: beyond other office suites |
 | All stages | The base that the other work needs | Later: connections, Later: for developers, Later: trust and security, Later: quality |
 
+## Pick up first
+
+These rows come first when work starts again. The Docs and Sheets rows are the features that people expect from an office suite. The last group is work that other office suites do not have. The project plans to do the two kinds at the same time. Each of these issues has the label `priority`.
+
+| Group | Rows |
+| --- | --- |
+| Docs | [Page setup](https://github.com/mvplab-ai/telloffice/issues/1), [Page breaks and pagination](https://github.com/mvplab-ai/telloffice/issues/2), [Headers, footers and page numbers](https://github.com/mvplab-ai/telloffice/issues/3), [Find and replace](https://github.com/mvplab-ai/telloffice/issues/6), [Named styles](https://github.com/mvplab-ai/telloffice/issues/5), [Suggesting mode](https://github.com/mvplab-ai/telloffice/issues/7), [Table of contents, footnotes](https://github.com/mvplab-ai/telloffice/issues/15) |
+| Sheets | [Data validation and dropdowns](https://github.com/mvplab-ai/telloffice/issues/23), [Pivot tables](https://github.com/mvplab-ai/telloffice/issues/29), [Named ranges and tables](https://github.com/mvplab-ai/telloffice/issues/28), [More functions](https://github.com/mvplab-ai/telloffice/issues/30), [Charts in Excel files](https://github.com/mvplab-ai/telloffice/issues/19), [Print and PDF for sheets](https://github.com/mvplab-ai/telloffice/issues/32) |
+| Only in TellOffice | [TellOffice as an MCP server](https://github.com/mvplab-ai/telloffice/issues/52), [An identity for each agent](https://github.com/mvplab-ai/telloffice/issues/119), [Rules that a file must always meet](https://github.com/mvplab-ai/telloffice/issues/146) |
+
 ## In the first release
 
 **Docs**: writing and editing by the agent or by hand, with one-step undo of each agent run; fonts (66 bundled), sizes, colour, highlight, bold, italic, underline, strikethrough, superscript, subscript, alignment, line spacing; headings, lists, quotes, code, dividers, links; tables (rows, columns, merged cells, header row, shading); pictures (pasted, dropped or picked; resized, aligned, captioned; kept in the data folder); comments on a selection, to the agent or to a teammate; a menu bar and docked toolbar; a real page with zoom; outline; word count; Word files in and out; download as Markdown, HTML or text; print or save as PDF; eight templates.
