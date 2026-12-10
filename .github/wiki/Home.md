@@ -43,7 +43,8 @@ This wiki is the short guide to the project. Each page gives the important facts
 | Sheets | Available. 114 functions, number formats, charts, filters, conditional formatting, comments, 6 templates, Excel and CSV files in and out. |
 | The agent | Available. 9 tools for a doc and 17 tools for a sheet. Each run is one step that you can undo. |
 | Models | Available with a key, or with a ChatGPT, OpenRouter or GitHub Copilot sign-in. The project did not test the three sign-ins with real accounts. |
-| Slides, Whiteboard, Design, Data, Motion, Forms, PDF | Not built. They are on the [roadmap](https://telloffice.com/roadmap/). |
+| Slides, Motion (video), Whiteboard, Design, Data, Forms, PDF | Not built. They are on the [roadmap](https://telloffice.com/roadmap/). |
+| Use by other agents (identity, permissions, approvals) | Not built. It is on the [roadmap](https://telloffice.com/roadmap/#later-built-for-agents). |
 | Accounts, share links, a passcode | Not built. TellOffice has no login. |
 | Hosted TellOffice | Not built. Follow [issue 71](https://github.com/mvplab-ai/telloffice/issues/71). |
 

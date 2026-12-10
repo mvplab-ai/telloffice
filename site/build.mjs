@@ -258,7 +258,7 @@ function roadmapPage() {
   </article>
   <aside class="toc" aria-label="On this page"><h2>On this page</h2>${toc.filter(t => t.depth === 2).map(t => `<a class="d2" href="#${t.id}">${esc(t.text)}</a>`).join('')}</aside>
 </div>`;
-  write('roadmap/index.html', shell({ title: 'Roadmap', description: 'What TellOffice does today, what comes next and what comes later: Docs, Sheets, Slides, Whiteboard, Design, Data and Motion.', url: '/roadmap/', body, css: ['docs.css'], js: ['docs.js'], kind: 'docs' }));
+  write('roadmap/index.html', shell({ title: 'Roadmap', description: 'What TellOffice does today, what comes next and what comes later: Docs, Sheets, the agent, Slides, Motion for video, Whiteboard, Design, Data, teams and the hosted service.', url: '/roadmap/', body, css: ['docs.css'], js: ['docs.js'], kind: 'docs' }));
 }
 
 /* ---------- build ---------- */

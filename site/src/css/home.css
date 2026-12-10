@@ -198,7 +198,12 @@
 .next>div{display:grid;grid-template-columns:130px 1fr;gap:16px;align-items:baseline;padding:15px 0;border-top:1px solid var(--line)}
 .next dt{font:500 23px/1.2 var(--serif);letter-spacing:-.012em}
 .next dd{color:var(--ink2)}
-@media (max-width:800px){.next{grid-template-columns:1fr}}
+.sub{margin:clamp(40px,5vw,64px) 0 14px;font:500 clamp(24px,2.6vw,30px)/1.15 var(--serif);letter-spacing:-.015em}
+.sub-note{max-width:62ch;margin:0 0 22px;color:var(--ink2)}
+.beyond{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;column-gap:clamp(28px,5vw,72px)}
+.beyond li{padding:15px 0;border-top:1px solid var(--line);color:var(--ink2)}
+.beyond strong{display:block;margin-bottom:3px;color:var(--ink);font-weight:600}
+@media (max-width:800px){.next,.beyond{grid-template-columns:1fr}}
 @media (max-width:460px){.next>div{grid-template-columns:1fr;gap:4px}}
 
 /* self-hosted now, hosted later. A dashed edge means "not built". */

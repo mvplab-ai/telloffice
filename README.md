@@ -4,6 +4,8 @@
 
 **The office suite that you tell what to do.** You write an instruction. An AI agent does the work in a live document or spreadsheet. You watch each change, and you keep it or undo it with one click.
 
+TellOffice is built for agents first. A person can do each thing by hand too, and other agents can use it as their office suite (this part is on the roadmap).
+
 TellOffice is open source. It runs on your computer or on your server, it has no account, and it works with the model that you select: Claude, OpenAI, Kimi, DeepSeek, a local model with Ollama, or a ChatGPT, OpenRouter or GitHub Copilot plan.
 
 [Website](https://telloffice.com) · [Documentation](https://telloffice.com/docs/) · [Roadmap](ROADMAP.md) · [Issues](https://github.com/mvplab-ai/telloffice/issues) · [Discussions](https://github.com/mvplab-ai/telloffice/discussions) · [Wiki](https://github.com/mvplab-ai/telloffice/wiki) · [Contribute](CONTRIBUTING.md)
@@ -21,7 +23,7 @@ The first release is **Docs and Sheets**.
 - **The agent** can do each of these things through its own tools. You can limit it to a selection, stop it, and undo a full run as one step. You can also work by hand in the same file.
 - **Comments** attach to a part of a file. Address a comment to the agent, and the agent answers with an edit. Leave a comment as a note, and your team reads it.
 
-Slides, Whiteboard, Design, Data and Motion are on the [roadmap](ROADMAP.md). They are not built.
+Slides, Motion (video by instruction), Whiteboard, Design and Data are on the [roadmap](ROADMAP.md), which has more than 200 rows. They are not built.
 
 ## Run it
 
