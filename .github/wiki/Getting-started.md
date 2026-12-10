@@ -3,7 +3,7 @@
 You need Node.js 22.13 or newer, pnpm and git.
 
 ```sh
-git clone https://github.com/deepmehta11/telloffice.git
+git clone https://github.com/mvplab-ai/telloffice.git
 cd telloffice
 pnpm install
 pnpm start

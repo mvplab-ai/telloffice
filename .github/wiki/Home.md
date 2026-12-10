@@ -18,7 +18,10 @@ The full documentation is on the website: **<https://telloffice.com/docs/>**. Th
 ## Pages in this wiki
 
 - [[Getting started]]
+- [[Connect a model]]
+- [[Run it for a team]]
 - [[How the project works]]
+- [[Contribute]]
 - [[Roadmap and issues]]
 - [[Frequently asked questions]]
 
@@ -26,9 +29,10 @@ The full documentation is on the website: **<https://telloffice.com/docs/>**. Th
 
 | Thing | Place |
 | --- | --- |
-| Source code | <https://github.com/deepmehta11/telloffice> |
+| Source code | <https://github.com/mvplab-ai/telloffice> |
 | Documentation (source) | The `docs` folder of the repository |
 | Website (source) | The `site` folder of the repository |
 | Roadmap | <https://telloffice.com/roadmap/> |
-| Bugs and requests | <https://github.com/deepmehta11/telloffice/issues> |
+| Bugs and requests | <https://github.com/mvplab-ai/telloffice/issues> |
+| Questions | <https://github.com/mvplab-ai/telloffice/discussions> |
 | Security reports | The **Security** tab of the repository. Do not open a public issue. |

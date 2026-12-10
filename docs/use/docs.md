@@ -318,4 +318,4 @@ These items are not built:
 - Find and replace
 - Suggested edits
 
-The [roadmap](https://github.com/deepmehta11/telloffice/blob/main/ROADMAP.md) lists them.
+The [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md) lists them.

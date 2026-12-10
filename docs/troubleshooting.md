@@ -7,7 +7,7 @@ order: 1
 
 This page lists problems by symptom. Each entry gives the cause and the fix. Messages appear here with the same words that TellOffice shows, so you can search this page for a message.
 
-If your problem is not on this page, open an issue at <https://github.com/deepmehta11/telloffice/issues>. Include the message, the steps that you did, and the version of Node.js. Do not include a key.
+If your problem is not on this page, open an issue at <https://github.com/mvplab-ai/telloffice/issues>. Include the message, the steps that you did, and the version of Node.js. Do not include a key.
 
 ## Start and install
 
@@ -103,7 +103,7 @@ After you open a file, some content can be absent. [Files in and out](use/files-
 | `That picture is larger than 10 MB. Make it smaller and try again.` | The picture is too large. | Make the picture smaller. |
 | A font looks different on a different computer | The font is from the group **On this computer only**. | Use a font from the other groups. These fonts come with TellOffice. |
 | A click on a link does not open the page | The editor does not open links, so that you can edit the link text. | Copy the address, and open it in a new browser tab. |
-| A Word file from TellOffice has no headers, footers or page numbers | These items are not available. | Add them in Word. The [roadmap](https://github.com/deepmehta11/telloffice/blob/main/ROADMAP.md) lists page setup. |
+| A Word file from TellOffice has no headers, footers or page numbers | These items are not available. | Add them in Word. The [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md) lists page setup. |
 | The **Comment** item in the **Insert** menu is grey | No text is selected. | Select text first. |
 
 ## Sheets
@@ -120,7 +120,7 @@ After you open a file, some content can be absent. [Files in and out](use/files-
 | `Cells inside a filtered table cannot be merged. Remove the filter first.` | The selection is in a table with a filter. | Remove the filter, merge the cells, then create the filter again. |
 | A message tells you to split a merged cell before a sort or a filter | The rows contain a merged cell. | Select the merged cell, and click **Unmerge cells**. |
 | Some rows are not visible, and the row numbers have gaps | A filter hides the rows. | Click **Data** > **Clear filter, show all rows**. |
-| The Excel file from TellOffice has no charts | Excel files do not include charts. | Keep the charts in TellOffice. The [roadmap](https://github.com/deepmehta11/telloffice/blob/main/ROADMAP.md) lists charts in Excel files. |
+| The Excel file from TellOffice has no charts | Excel files do not include charts. | Keep the charts in TellOffice. The [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md) lists charts in Excel files. |
 | A formula from an Excel file is now a fixed number | The formula used a function that TellOffice does not have. | Write the formula again with functions that TellOffice has. |
 
 ## Tabs and files
@@ -129,7 +129,7 @@ After you open a file, some content can be absent. [Files in and out](use/files-
 | --- | --- | --- |
 | `A file can hold at most 20 tabs.` | The file has 20 tabs. | Remove a tab, or start a new file. |
 | **Delete tab** is not available | The file has only 1 tab. | To remove the last tab, remove the file on the Home screen. |
-| A format on the Home screen shows **Planned** | The format is not built. | Use **Doc** or **Sheet**. The [roadmap](https://github.com/deepmehta11/telloffice/blob/main/ROADMAP.md) shows the order of the other formats. |
+| A format on the Home screen shows **Planned** | The format is not built. | Use **Doc** or **Sheet**. The [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md) shows the order of the other formats. |
 
 ## Downloads
 
@@ -138,3 +138,28 @@ After you open a file, some content can be absent. [Files in and out](use/files-
 | A message starts with `The Word file could not be made` | TellOffice cannot build the `.docx` file. | Try again. If it fails again, download the doc as a web page, and report the problem. |
 | A message starts with `The Excel file could not be made` | TellOffice cannot build the `.xlsx` file. | Try again. If it fails again, download each sheet as CSV, and report the problem. |
 | `That download is not available.` | The tab does not have this download type. | Use a download item from the **File** menu of the tab. |
+
+## Known problems in this release
+
+The project knows about these problems. Each problem has an issue. The issue tells you when the problem is corrected.
+
+| Problem | What to do until it is corrected | Issue |
+| --- | --- | --- |
+| In a doc, **Insert** > **Link** puts the text `[label](https://)` in the doc when the selection is not a web address. | Type or paste the full web address in the doc, select it, and then click **Insert** > **Link**. As an alternative, ask the agent: `Make "our website" a link to https://example.com`. | [#77](https://github.com/mvplab-ai/telloffice/issues/77) |
+| The **Models** screen removes a model immediately. It does not ask you to confirm. | Make sure that you click the correct row. If you remove a model by mistake, add it again. | [#78](https://github.com/mvplab-ai/telloffice/issues/78) |
+| `XLOOKUP` takes a sixth input, the search mode, and does not use it. The search always starts at the first item. | Do not give the sixth input. To find the last match, sort the range in the opposite order. | [#81](https://github.com/mvplab-ai/telloffice/issues/81) |
+| The **Models** screen cannot change the key of a model. | Remove the model, and add it again with the new key. | [#82](https://github.com/mvplab-ai/telloffice/issues/82) |
+| The project did not test the three sign-ins (ChatGPT, OpenRouter, GitHub Copilot) with real accounts. | If a sign-in fails, connect the model with a key. Then report the problem. | [#36](https://github.com/mvplab-ai/telloffice/issues/36) |
+
+## Get more help
+
+If this page does not have your problem, do these steps.
+
+1. Read the [frequently asked questions](faq.md).
+2. Search the open issues at <https://github.com/mvplab-ai/telloffice/issues>.
+3. If you have a question about how to use TellOffice, ask it in the discussions at <https://github.com/mvplab-ai/telloffice/discussions>.
+4. If TellOffice does something incorrectly and no issue has your problem, open a new issue. Give the steps that you did, the result that you expected, and the result that you got.
+
+> **Caution:** Do not put a key, a password or a private file in an issue or a discussion. All persons can read them.
+
+To report a security problem, use the **Security** tab of the repository. Do not open a public issue for a security problem.

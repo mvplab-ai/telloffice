@@ -29,7 +29,7 @@ If the version is older than 22.13, install a newer version from <https://nodejs
 2. Get the source code.
 
    ```sh
-   git clone https://github.com/deepmehta11/telloffice.git
+   git clone https://github.com/mvplab-ai/telloffice.git
    ```
 
 3. Go into the folder.

@@ -6,7 +6,7 @@
 
 TellOffice is open source. It runs on your computer or on your server, it has no account, and it works with the model that you select: Claude, OpenAI, Kimi, DeepSeek, a local model with Ollama, or a ChatGPT, OpenRouter or GitHub Copilot plan.
 
-[Website](https://telloffice.com) · [Documentation](https://telloffice.com/docs/) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
+[Website](https://telloffice.com) · [Documentation](https://telloffice.com/docs/) · [Roadmap](ROADMAP.md) · [Issues](https://github.com/mvplab-ai/telloffice/issues) · [Discussions](https://github.com/mvplab-ai/telloffice/discussions) · [Wiki](https://github.com/mvplab-ai/telloffice/wiki) · [Contribute](CONTRIBUTING.md)
 
 ![A doc in TellOffice after an agent run: the new section has a colour, and the Activity list shows the Keep and Undo buttons](docs/screenshots/doc.jpg)
 
@@ -28,7 +28,7 @@ Slides, Whiteboard, Design, Data and Motion are on the [roadmap](ROADMAP.md). Th
 You need Node 22.13 or newer and pnpm.
 
 ```
-git clone https://github.com/deepmehta11/telloffice.git
+git clone https://github.com/mvplab-ai/telloffice.git
 cd telloffice
 pnpm install
 pnpm start

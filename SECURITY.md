@@ -4,7 +4,7 @@
 
 Do not open a public issue for a security problem.
 
-1. Go to the [Security tab](https://github.com/deepmehta11/telloffice/security) of the repository.
+1. Go to the [Security tab](https://github.com/mvplab-ai/telloffice/security) of the repository.
 2. Click **Report a vulnerability**.
 3. Tell us what the problem is, how to cause it, and what a person can do with it.
 

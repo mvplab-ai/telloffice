@@ -179,8 +179,8 @@ To protect the files on the disk, use the disk encryption of your operating syst
 
 Do not open a public issue for a security problem.
 
-1. Go to the **Security** tab of the repository: <https://github.com/deepmehta11/telloffice/security>.
+1. Go to the **Security** tab of the repository: <https://github.com/mvplab-ai/telloffice/security>.
 2. Select **Report a vulnerability**.
 3. Tell us what you found, how to see it, and which version you use.
 
-This sends a private report to the maintainers. The project has no email address for reports. For the full policy, see [SECURITY.md](https://github.com/deepmehta11/telloffice/blob/main/SECURITY.md).
+This sends a private report to the maintainers. The project has no email address for reports. For the full policy, see [SECURITY.md](https://github.com/mvplab-ai/telloffice/blob/main/SECURITY.md).

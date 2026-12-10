@@ -8,9 +8,23 @@ Thank you for your help. This page tells you how to report a problem, how to pro
 - For a large change, open an issue first. Tell us what you want to do. We can agree on the design before you write code.
 - For a security problem, do not open an issue. Read [SECURITY.md](SECURITY.md).
 
+## Ask a question
+
+Ask in the [discussions](https://github.com/mvplab-ai/telloffice/discussions). Use an issue only for a problem or for a feature request.
+
+## Find work
+
+- The [project board](https://github.com/orgs/mvplab-ai/projects/2) shows all roadmap issues by status, area and size.
+
+- Each row of the [roadmap](ROADMAP.md) links to an issue. The issue tells you when the work is complete.
+- The label [`good first issue`](https://github.com/mvplab-ai/telloffice/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) marks small tasks that are a good start.
+- The labels `size: S`, `size: M` and `size: L` tell you the size: a day or two, about a week, or several weeks.
+- The milestone **Next** holds the work that follows the first release. The milestone **Later** holds the work that waits.
+- Write a comment on an issue before you start. Then two persons do not do the same work.
+
 ## Report a problem
 
-1. Search the [issues](https://github.com/deepmehta11/telloffice/issues) for the same problem.
+1. Search the [issues](https://github.com/mvplab-ai/telloffice/issues) for the same problem.
 2. If there is no issue, open a **Bug report**.
 3. Tell us what you did, what you expected, and what occurred.
 4. Give the model name if the agent is part of the problem.
@@ -26,7 +40,7 @@ Open a **Feature request**. Tell us what you tried to do and what stopped you. A
 You need Node 22.13 or later and pnpm.
 
 ```sh
-git clone https://github.com/deepmehta11/telloffice.git
+git clone https://github.com/mvplab-ai/telloffice.git
 cd telloffice
 pnpm install
 pnpm dev
@@ -77,6 +91,10 @@ A maintainer reads each pull request. We can ask for changes before we merge it.
 ## Write documentation
 
 The documentation is in the `docs` folder. It follows the rules of ASD-STE100 Simplified Technical English: short sentences, one instruction in each sentence, and the same word for the same thing. Read the [writing style](docs/contribute/writing-style.md) page before you write.
+
+The website builds its pages from the `docs` folder. Run `pnpm --filter @telloffice/site build` to make sure that each link is correct.
+
+The pages of the wiki are in the folder `.github/wiki`. Change them there, and run `scripts/publish-wiki.sh` to publish them.
 
 ## Licence of your contribution
 

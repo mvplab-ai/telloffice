@@ -15,7 +15,7 @@ const root = path.resolve(here, '..');
 const out = path.join(here, 'dist');
 const docsDir = path.join(root, 'docs');
 const SITE = 'https://telloffice.com';
-const REPO = 'https://github.com/deepmehta11/telloffice';
+const REPO = 'https://github.com/mvplab-ai/telloffice';
 const SECTIONS = ['Start here', 'Get started', 'Use TellOffice', 'Models', 'Run it for a team', 'Reference', 'Contribute', 'Help'];
 const SKIP_DIRS = new Set(['decisions', 'screenshots']);
 

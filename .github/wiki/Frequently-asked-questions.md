@@ -6,7 +6,7 @@ The full list is on the website: <https://telloffice.com/docs/faq/>.
 
 **Which formats are available?** Docs and Sheets. The other formats are on the roadmap. They are not built.
 
-**Is there a hosted version?** Not yet. It is on the roadmap. Follow [the issue](https://github.com/deepmehta11/telloffice/issues/71).
+**Is there a hosted version?** Not yet. It is on the roadmap. Follow [the issue](https://github.com/mvplab-ai/telloffice/issues/71).
 
 **Does TellOffice have a login?** No. Do not put it on a public address without a password in front of it. Read [Security](https://telloffice.com/docs/self-host/security/).
 

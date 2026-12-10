@@ -7,7 +7,7 @@ order: 4
 
 A format is a type of tab, such as Doc or Sheet. This page tells you which parts a format has and where each part goes. Read [Architecture](architecture.md) first.
 
-> **Note:** The first release of TellOffice has only Docs and Sheets. The other formats on the [roadmap](https://github.com/deepmehta11/telloffice/blob/main/ROADMAP.md) wait until those 2 are solid. Before you start a format, open an issue and agree on the plan with the maintainers.
+> **Note:** The first release of TellOffice has only Docs and Sheets. The other formats on the [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md) wait until those 2 are solid. Before you start a format, open an issue and agree on the plan with the maintainers.
 
 ## What a format is
 
@@ -229,4 +229,4 @@ See [Tests](tests.md).
 
 1. Add the reference page of the tools to `scripts/gen-reference.ts`.
 2. Write the user documentation for the format.
-3. Update the [roadmap](https://github.com/deepmehta11/telloffice/blob/main/ROADMAP.md).
+3. Update the [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md).

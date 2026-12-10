@@ -234,7 +234,7 @@ Mark the place of a screenshot with a comment. Tell what the picture must show.
 
 Write only about what the code does today. Make sure of each command, path, setting and limit in the code before you write it. If you cannot make sure of a fact, leave it out.
 
-Do not write about a plan. Plans are on the [roadmap](https://github.com/deepmehta11/telloffice/blob/main/ROADMAP.md).
+Do not write about a plan. Plans are on the [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md).
 
 ## The rules for text in the product
 

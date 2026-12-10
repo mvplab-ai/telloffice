@@ -121,7 +121,7 @@ For the tests and the model checks, see [Tests](tests.md).
    ```
 
 5. If you changed the browser app, look at your change in the browser.
-6. Send a pull request. The file [CONTRIBUTING.md](https://github.com/deepmehta11/telloffice/blob/main/CONTRIBUTING.md) gives the rules for a pull request.
+6. Send a pull request. The file [CONTRIBUTING.md](https://github.com/mvplab-ai/telloffice/blob/main/CONTRIBUTING.md) gives the rules for a pull request.
 
 ## How the code is written
 

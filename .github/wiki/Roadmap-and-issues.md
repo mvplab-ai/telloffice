@@ -1,13 +1,15 @@
 # Roadmap and issues
 
-The roadmap is the file [ROADMAP.md](https://github.com/deepmehta11/telloffice/blob/main/ROADMAP.md). The website shows it at <https://telloffice.com/roadmap/>. Each row of the roadmap has one issue.
+The roadmap is the file [ROADMAP.md](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md). The website shows it at <https://telloffice.com/roadmap/>. Each row of the roadmap has one issue.
+
+The [project board](https://github.com/orgs/mvplab-ai/projects/2) shows all the issues. You can group them by status, area, size or stage.
 
 ## Milestones
 
 | Milestone | What it holds |
 | --- | --- |
-| [Next](https://github.com/deepmehta11/telloffice/milestone/1) | Work on Docs, Sheets and the agent that follows the first release |
-| [Later](https://github.com/deepmehta11/telloffice/milestone/2) | More formats, work for teams, operation, and the hosted product |
+| [Next](https://github.com/mvplab-ai/telloffice/milestone/1) | Work on Docs, Sheets and the agent that follows the first release |
+| [Later](https://github.com/mvplab-ai/telloffice/milestone/2) | More formats, work for teams, operation, and the hosted product |
 
 ## Labels
 
@@ -22,7 +24,7 @@ The roadmap is the file [ROADMAP.md](https://github.com/deepmehta11/telloffice/b
 
 ## Find work
 
-- [Good first issues](https://github.com/deepmehta11/telloffice/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
-- [All roadmap issues](https://github.com/deepmehta11/telloffice/issues?q=is%3Aissue+is%3Aopen+label%3Aroadmap)
+- [Good first issues](https://github.com/mvplab-ai/telloffice/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+- [All roadmap issues](https://github.com/mvplab-ai/telloffice/issues?q=is%3Aissue+is%3Aopen+label%3Aroadmap)
 
 Write a comment on an issue before you start. Then two persons do not do the same work.

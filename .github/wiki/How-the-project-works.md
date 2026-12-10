@@ -33,4 +33,4 @@ The agent edits the live file on the server through small tools. It does not wri
 - [Add a format](https://telloffice.com/docs/contribute/add-a-format/)
 - [Tests](https://telloffice.com/docs/contribute/tests/)
 - [Writing style](https://telloffice.com/docs/contribute/writing-style/)
-- [CONTRIBUTING.md](https://github.com/deepmehta11/telloffice/blob/main/CONTRIBUTING.md)
+- [CONTRIBUTING.md](https://github.com/mvplab-ai/telloffice/blob/main/CONTRIBUTING.md)

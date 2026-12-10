@@ -13,7 +13,7 @@ The agent edits the live document on the server. It does not write a file that r
 
 Each tab is one shared document. The browser of each person and the agent on the server change the same document through small operations. All people see the work of the agent while it occurs, and they can continue to type.
 
-The decision record gives the reasons for this design: [The agent edits the live document on the server](https://github.com/deepmehta11/telloffice/blob/main/docs/decisions/0001-agent-edits-the-live-document-on-the-server.md).
+The decision record gives the reasons for this design: [The agent edits the live document on the server](https://github.com/mvplab-ai/telloffice/blob/main/docs/decisions/0001-agent-edits-the-live-document-on-the-server.md).
 
 ## The parts
 
@@ -229,7 +229,7 @@ The browser app has no state library. The live document is the state. A componen
 
 ## Design rules
 
-These rules explain most of the code. The full list is in [CONTRIBUTING.md](https://github.com/deepmehta11/telloffice/blob/main/CONTRIBUTING.md).
+These rules explain most of the code. The full list is in [CONTRIBUTING.md](https://github.com/mvplab-ai/telloffice/blob/main/CONTRIBUTING.md).
 
 - **Agent first.** A feature is an agent tool with a test before it is a button.
 - **One store.** The agent and the person change the same data. A button in the browser and an agent tool must write the same thing.

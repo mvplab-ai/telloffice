@@ -39,7 +39,7 @@ For all the settings, see [Settings](../reference/settings.md).
 1. Get the source.
 
    ```sh
-   git clone https://github.com/deepmehta11/telloffice.git
+   git clone https://github.com/mvplab-ai/telloffice.git
    cd telloffice
    ```
 
@@ -123,7 +123,7 @@ Use this procedure if you do not want Docker.
 3. Get the source.
 
    ```sh
-   git clone https://github.com/deepmehta11/telloffice.git
+   git clone https://github.com/mvplab-ai/telloffice.git
    cd telloffice
    ```
 

@@ -21,7 +21,7 @@ You pay only for the model, if your provider bills you. A local model with Ollam
 
 ### Which formats are available?
 
-Docs and Sheets are available now. Slides, Whiteboard, Design, Data and other formats are not built. On the Home screen they show the label **Planned**. The [roadmap](https://github.com/deepmehta11/telloffice/blob/main/ROADMAP.md) shows the order.
+Docs and Sheets are available now. Slides, Whiteboard, Design, Data and other formats are not built. On the Home screen they show the label **Planned**. The [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md) shows the order.
 
 ### Is there a hosted version?
 
@@ -65,7 +65,7 @@ This release is for 1 person on 1 computer, or for a small group behind a passwo
 
 > **Warning:** Do not put TellOffice on a public address without a password in front of it. Each person who can open the address can read and change all files and can use your connected models. Refer to [Security](self-host/security.md) and [Put a password in front](self-host/put-a-password-in-front.md).
 
-Accounts, a passcode and share links are on the [roadmap](https://github.com/deepmehta11/telloffice/blob/main/ROADMAP.md).
+Accounts, a passcode and share links are on the [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md).
 
 ### Can 2 people work in the same file?
 
@@ -145,12 +145,12 @@ Not in this release. In a doc, use the search of your browser to find text. To r
 
 ### How do I report a bug or ask for a feature?
 
-Open an issue at <https://github.com/deepmehta11/telloffice/issues>.
+Open an issue at <https://github.com/mvplab-ai/telloffice/issues>. Look first at the [known problems](troubleshooting.md#known-problems-in-this-release). To report a security problem, use the **Security** tab of the repository.
+
+### Where do I ask a question?
+
+Ask in the discussions at <https://github.com/mvplab-ai/telloffice/discussions>. Use an issue only for a problem in TellOffice or for a feature request.
 
 ### How do I contribute?
 
-Read the `CONTRIBUTING.md` file in the repository at <https://github.com/deepmehta11/telloffice>.
-
-### Why is this documentation written in short sentences?
-
-The documentation follows the rules of ASD-STE100 Simplified Technical English. The rules make text clear for readers whose first language is not English, and for translation. Refer to [Writing style](contribute/writing-style.md).
+Read the `CONTRIBUTING.md` file in the repository at <https://github.com/mvplab-ai/telloffice>. The [good first issues](https://github.com/mvplab-ai/telloffice/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are small tasks that are a good start. The [wiki](https://github.com/mvplab-ai/telloffice/wiki) gives a short map of the project.

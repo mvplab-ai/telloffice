@@ -482,4 +482,4 @@ These items are not built:
 - Print settings for sheets
 - A new line inside a cell
 
-The [roadmap](https://github.com/deepmehta11/telloffice/blob/main/ROADMAP.md) lists them.
+The [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md) lists them.

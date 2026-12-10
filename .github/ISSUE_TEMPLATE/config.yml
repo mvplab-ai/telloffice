@@ -3,6 +3,9 @@ contact_links:
   - name: Documentation
     url: https://telloffice.com/docs/
     about: How to install, use and run TellOffice.
+  - name: Question
+    url: https://github.com/mvplab-ai/telloffice/discussions
+    about: Ask how to do something, or show what you made.
   - name: Security problem
-    url: https://github.com/deepmehta11/telloffice/security/advisories/new
+    url: https://github.com/mvplab-ai/telloffice/security/advisories/new
     about: Report a vulnerability in private. Do not open a public issue.

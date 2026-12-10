@@ -33,7 +33,7 @@ These items are not built. Do not expect them in this release.
 - Charts inside Excel files
 - A hosted service
 
-The [roadmap](https://github.com/deepmehta11/telloffice/blob/main/ROADMAP.md) shows what comes next.
+The [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md) shows what comes next.
 
 > **Warning:** Do not put TellOffice on the public internet without a password in front of it. TellOffice has no login. Each person who can open the address can read and change all files and spend your model credit. Refer to [Security](self-host/security.md).
 
@@ -58,9 +58,8 @@ If you are new, read these pages in order:
 ## Where to get the product
 
 - Website: <https://telloffice.com>
-- Source code: <https://github.com/deepmehta11/telloffice>
-- Roadmap: <https://github.com/deepmehta11/telloffice/blob/main/ROADMAP.md>
-
-## The writing rules of this documentation
-
-This documentation follows the rules of ASD-STE100 Simplified Technical English. The sentences are short, each word has one meaning, and each step gives one instruction. The aim is text that is clear for all readers, also for readers who use English as a second language. The documentation has no certification to that standard. The rules are in the [style guide for writers](contribute/writing-style.md).
+- Source code: <https://github.com/mvplab-ai/telloffice>
+- Roadmap: <https://telloffice.com/roadmap/>. Each row of the roadmap links to its issue.
+- Issues: <https://github.com/mvplab-ai/telloffice/issues>. Report a problem here, or ask for a feature.
+- Discussions: <https://github.com/mvplab-ai/telloffice/discussions>. Ask a question here, or show what you made.
+- Wiki: <https://github.com/mvplab-ai/telloffice/wiki>. The wiki is a short map of the project for contributors.
