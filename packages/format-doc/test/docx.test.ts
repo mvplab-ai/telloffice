@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+import * as Y from 'yjs';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { applyTool, docKit, findBlock, fontCss, listBlocks, lookOf, topLevel } from '../src/index.ts';
+import { grid } from '../src/table.ts';
+import { imageSize, parseXml } from '../src/docx.ts';
+
+const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+/** A stand-in for the server's picture store. */
+function store(seed: Record<string, { bytes: Uint8Array; mime: string }> = {}) {
+  const held = new Map(Object.entries(seed));
+  return { held, asset: async (url: string) => held.get(url) ?? null, saveAsset: async (bytes: Uint8Array, mime: string) => { const url = `/api/assets/in_${held.size + 1}`; held.set(url, { bytes, mime }); return url; } };
+}
+const run = (doc: Y.Doc, name: string, input: unknown) => { const r = applyTool(doc, name, input, 't'); expect(r.ok, r.message).toBe(true); return r; };
+const toWord = docKit.exports!.find(e => e.ext === 'docx')!, fromWord = docKit.imports!.find(i => i.ext === 'docx')!;
+const deltas = (doc: Y.Doc, id: string) => (findBlock(doc, id)!.node.get(0) as Y.XmlText).toDelta() as { insert: string; attributes?: Record<string, unknown> }[];
+const cells = (doc: Y.Doc, id: string) => grid(findBlock(doc, id)!.node).cells.map(c => ({ at: [c.row, c.col], name: c.el.nodeName, colspan: c.colspan, rowspan: c.rowspan, fill: c.el.getAttribute('backgroundColor'), width: c.el.getAttribute('colwidth'), align: (c.el.get(0) as Y.XmlElement).getAttribute('textAlign') }));
+
+describe('Word files', () => {
+  it('writes a document and reads it back as the same blocks', async () => {
+    const a = new Y.Doc(), pictures = store({ '/api/assets/a_1': { bytes: PNG, mime: 'image/png' } });
+    const ids = run(a, 'insert_blocks', { after: 'end', blocks: [
+      { type: 'heading', level: 1, text: 'Quarterly review', align: 'center', font: 'Fraunces', color: 'navy' },
+      { type: 'paragraph', text: 'Plain **bold** *italic* ~~struck~~ <u>under</u> `code` and [a link](https://example.com/page?a=1&b=2) & more.' },
+      { type: 'paragraph', text: 'Water is H2O, area is m2, and this matters.' },
+      { type: 'paragraph', text: 'Hollis & Reed Ltd\n14 Canal Street', align: 'right', size: 11 },
+      { type: 'heading', level: 2, text: 'What happened' },
+      { type: 'bullet_list', items: ['Fruit', '  Apples', '  Pears', 'Bread with **seeds**'] },
+      { type: 'numbered_list', items: ['First', 'Second', '  Second, part a', 'Third'] },
+      { type: 'numbered_list', items: ['A new list', 'that starts again at one'] },
+      { type: 'quote', text: 'It lasts for years.' },
+      { type: 'code', text: 'const a = 1;\n  return a * 2;' },
+      { type: 'divider' },
+      { type: 'table', rows: [['Item', 'Cost', 'Notes'], ['Design', '£12,000', 'Two *rounds*'], ['Build', '£21,500', ''], ['Total', '£33,500', 'Fixed']] },
+      { type: 'image', url: '/api/assets/a_1', alt: 'A bar chart of sales', caption: 'Figure 1. Sales by month', width: '50%', align: 'right' },
+      { type: 'heading', level: 3, text: 'Next' },
+      { type: 'paragraph', text: 'Justified closing words.', align: 'justify' },
+    ] }).changed;
+    run(a, 'format', { ids: [ids[2]], find: '2', occurrence: 1, subscript: true });
+    run(a, 'format', { ids: [ids[2]], find: '2', occurrence: 2, superscript: true });
+    run(a, 'format', { ids: [ids[2]], find: 'this matters', highlight: 'yellow', font: 'Inter', size: 14, color: '#B42318', underline: true });
+    run(a, 'format', { ids: [ids[3]], line_spacing: 2 });
+    const table = ids[11]!;
+    run(a, 'edit_table', { id: table, action: 'style_cells', row: 4, fill: '#BBF7D0' });
+    run(a, 'edit_table', { id: table, action: 'style_cells', column: 2, align: 'right' });
+    a.transact(() => { // by hand in the editor: column widths, and "Build" merged across its empty neighbour
+      const t = findBlock(a, table)!.node, rows = t.toArray() as Y.XmlElement[];
+      const build = rows[2]!.get(1) as Y.XmlElement; build.setAttribute('colspan', 2 as unknown as string); rows[2]!.delete(2, 1);
+      for (const c of grid(t).cells) c.el.setAttribute('colwidth', [200, 150, 150].slice(c.col, c.col + c.colspan) as unknown as string);
+    });
+
+    const bytes = await toWord.make(a, pictures);
+    expect(strFromU8(bytes.slice(0, 2))).toBe('PK');
+    const files = unzipSync(bytes), xml = strFromU8(files['word/document.xml']!);
+    expect(xml).toMatch(/<w:pgSz[^>]*w:w="12240"[^>]*w:h="15840"/);
+    expect(xml).toMatch(/<w:pgMar[^>]*w:top="1440"[^>]*w:right="1440"[^>]*w:bottom="1440"[^>]*w:left="1440"/);
+    expect(Object.keys(files).some(n => /^word\/media\/.+\.png$/.test(n))).toBe(true);
+    expect(xml).toContain('w:tblHeader');
+    expect(xml).toContain('Heading1');
+
+    const b = new Y.Doc(), kept = store();
+    await fromWord.read(bytes, b, kept);
+    const bare = (d: Y.Doc) => listBlocks(d).map(({ id: _, url: __, ...rest }) => rest);
+    expect(bare(b)).toEqual(bare(a));
+    expect(topLevel(b).map(n => lookOf(n))).toEqual(topLevel(a).map(n => lookOf(n)));
+    const back = listBlocks(b).map(x => x.id);
+    expect(deltas(b, back[2]!)).toEqual(deltas(a, ids[2]!));
+    expect(deltas(b, back[1]!)).toEqual(deltas(a, ids[1]!));
+    expect(deltas(b, back[0]!)[0]!.attributes).toEqual({ textStyle: { fontFamily: fontCss('Fraunces'), color: '#1E3A8A' } });
+    expect(findBlock(b, back[3]!)!.node.getAttributes()).toMatchObject({ textAlign: 'right', lineHeight: '2' });
+    expect(cells(b, back[11]!)).toEqual(cells(a, table));
+    expect(cells(b, back[11]!).find(c => c.at[0] === 2 && c.at[1] === 1)).toMatchObject({ colspan: 2, name: 'tableCell', align: 'right', width: [150, 150] });
+    const pic = listBlocks(b)[12]!;
+    expect(pic).toMatchObject({ type: 'image', alt: 'A bar chart of sales', caption: 'Figure 1. Sales by month', width: '50%', align: 'right' });
+    expect(kept.held.get(pic.url!)).toEqual({ bytes: PNG, mime: 'image/png' });
+    expect(new Set(back).size).toBe(back.length);
+  });
+
+  it('writes an empty document, and keeps the place of a picture Word cannot show', async () => {
+    const empty = await toWord.make(new Y.Doc(), store());
+    const b = new Y.Doc();
+    await fromWord.read(empty, b, store());
+    expect(listBlocks(b)).toEqual([]);
+    const a = new Y.Doc();
+    run(a, 'insert_blocks', { after: 'end', blocks: [{ type: 'image', url: 'https://example.com/drawing.svg', alt: 'The floor plan', caption: 'Ground floor' }, { type: 'image', url: '/api/assets/gone' }] });
+    const c = new Y.Doc();
+    await fromWord.read(await toWord.make(a, store()), c, store());
+    expect(listBlocks(c).map(x => x.text)).toEqual(['[*[Picture: The floor plan]*](https://example.com/drawing.svg)', 'Ground floor', '*[Picture]*']);
+  });
+
+  it('reads a file written by Word, with things the editor has no block for', async () => {
+    const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"';
+    const p = (inner: string, pPr = '') => `<w:p>${pPr ? `<w:pPr>${pPr}</w:pPr>` : ''}${inner}</w:p>`;
+    const r = (text: string, rPr = '') => `<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ''}<w:t xml:space="preserve">${text}</w:t></w:r>`;
+    const tc = (inner: string, tcPr = '') => `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/>${tcPr}</w:tcPr>${inner}</w:tc>`;
+    const drawing = (rid: string, cx: number, descr: string) => `<w:r><w:drawing><wp:inline><wp:extent cx="${cx}" cy="952500"/><wp:docPr id="1" name="Picture 1" descr="${descr}"/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="${rid}"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document ${W}><w:body>
+      ${p(r('Annual report'), '<w:pStyle w:val="Title"/><w:jc w:val="center"/>')}
+      ${p('')}
+      ${p(`${r('Sales rose ')}${r('18%', '<w:b/><w:i/>')}${r(' in ', '<w:b w:val="0"/>')}${r('Q3', '<w:highlight w:val="yellow"/><w:color w:val="C2410C"/><w:sz w:val="28"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>')}<w:del w:id="1" w:author="x"><w:r><w:delText>gone</w:delText></w:r></w:del><w:ins w:id="2" w:author="x">${r(', see ')}</w:ins><w:hyperlink r:id="rId5">${r('the site', '<w:rStyle w:val="Hyperlink"/><w:u w:val="single"/>')}</w:hyperlink><w:r><w:tab/><w:t>R&amp;D &lt;up&gt; &#233;</w:t><w:br/><w:t>next line</w:t><w:br w:type="page"/></w:r>`, '<w:spacing w:line="276" w:lineRule="auto"/>')}
+      <w:sdt><w:sdtContent>${p(r('Inside a content control'), '<w:pStyle w:val="Heading2"/>')}</w:sdtContent></w:sdt>
+      ${p(r('Milk'), '<w:pStyle w:val="ListBullet"/>')}
+      ${p(r('Oat'), '<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="1"/><w:numId w:val="1"/></w:numPr>')}
+      ${p(r('Eggs'), '<w:pStyle w:val="ListBullet"/>')}
+      ${p(r('Step one'), '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr>')}
+      ${p(r('Step two'), '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr>')}
+      ${p(r('Said someone.'), '<w:pStyle w:val="MyQuote"/>')}
+      ${p('', '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr>')}
+      <w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>
+        <w:tr><w:trPr><w:tblHeader/></w:trPr>${tc(p(r('Region', '<w:b/>')))}${tc(p(r('Sales', '<w:b/>')), '<w:gridSpan w:val="2"/>')}</w:tr>
+        <w:tr>${tc(p(r('North')), '<w:vMerge w:val="restart"/><w:shd w:val="clear" w:color="auto" w:fill="FFF2CC"/>')}${tc(p(r('10'), '<w:jc w:val="right"/>'))}${tc(`<w:tbl><w:tr><w:tc>${p(r('nested a'))}</w:tc><w:tc>${p(r('nested b'))}</w:tc></w:tr></w:tbl>${p('')}`)}</w:tr>
+        <w:tr>${tc(p(''), '<w:vMerge/>')}${tc(p(r('12')))}${tc(`${p(r('line one'))}${p(r('line two'))}`)}</w:tr>
+      </w:tbl>
+      ${p(drawing('rId7', 2971800, 'A photo of the &quot;team&quot;'), '<w:jc w:val="center"/>')}
+      ${p(r('Figure 2. The team'), '<w:pStyle w:val="Caption"/>')}
+      ${p(drawing('rId8', 100, 'An old drawing'))}
+      ${p(`<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:anchor><a:graphic/></wp:anchor></w:drawing></mc:Choice></mc:AlternateContent></w:r><w:r><w:object><o:OLEObject xmlns:o="urn:x"/></w:object></w:r>${r('After a text box and an embedded sheet.')}<w:bookmarkStart w:id="0" w:name="x"/><w:bookmarkEnd w:id="0"/>`)}
+      ${p(r('let x = 1;'), '<w:pStyle w:val="HTMLPreformatted"/>')}${p(r('let y = 2;'), '<w:pStyle w:val="HTMLPreformatted"/>')}
+      ${p(r('Small heading by outline level'), '<w:outlineLvl w:val="2"/>')}
+      <w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>
+    </w:body></w:document>`;
+    const styles = `<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>
+      <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
+      <w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:rPr><w:sz w:val="56"/></w:rPr></w:style>
+      <w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style>
+      <w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/></w:style>
+      <w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/><w:basedOn w:val="Normal"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>
+      <w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/></w:style>
+      <w:style w:type="paragraph" w:styleId="MyQuote"><w:name w:val="Pull out"/><w:basedOn w:val="Quote"/></w:style>
+      <w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:basedOn w:val="Normal"/></w:style>
+      <w:style w:type="paragraph" w:styleId="HTMLPreformatted"><w:name w:val="HTML Preformatted"/><w:basedOn w:val="Normal"/></w:style>
+      <w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style></w:styles>`;
+    const lvl = (i: number, fmt: string) => `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="%${i + 1}."/></w:lvl>`;
+    const numbering = `<w:numbering ${W}><w:abstractNum w:abstractNumId="0">${lvl(0, 'bullet')}${lvl(1, 'bullet')}</w:abstractNum><w:abstractNum w:abstractNumId="4">${lvl(0, 'decimal')}${lvl(1, 'lowerLetter')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="4"/></w:num></w:numbering>`;
+    const rels = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/report" TargetMode="External"/><Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/><Relationship Id="rId8" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image2.emf"/></Relationships>`;
+    const bytes = zipSync({ '[Content_Types].xml': strToU8('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'), 'word/document.xml': strToU8(document), 'word/styles.xml': strToU8(styles), 'word/numbering.xml': strToU8(numbering), 'word/_rels/document.xml.rels': strToU8(rels), 'word/media/image1.png': PNG, 'word/media/image2.emf': new Uint8Array([1, 2, 3]) });
+
+    const doc = new Y.Doc(), kept = store();
+    await fromWord.read(bytes, doc, kept);
+    const got = listBlocks(doc).map(({ id: _, ...rest }) => rest);
+    expect(got.map(b => b.type)).toEqual(['heading', 'paragraph', 'heading', 'bullet_list', 'numbered_list', 'quote', 'divider', 'table', 'image', 'paragraph', 'paragraph', 'code', 'heading']);
+    expect(got[0]).toEqual({ type: 'heading', level: 1, text: 'Annual report' });
+    expect(lookOf(topLevel(doc)[0]!)).toEqual({ align: 'center' });
+    expect(got[1]!.text).toBe('Sales rose ***18%*** in Q3, see [<u>the site</u>](https://example.com/report)\tR&D <up> é\nnext line');
+    const runs = (topLevel(doc)[1]!.get(0) as Y.XmlText).toDelta() as { insert: string; attributes?: Record<string, unknown> }[];
+    expect(runs.find(x => x.insert === 'Q3')!.attributes).toEqual({ textStyle: { fontFamily: fontCss('Arial'), fontSize: '14pt', color: '#C2410C', backgroundColor: '#FEF08A' } });
+    expect(runs[0]!.attributes).toBeUndefined();
+    expect(topLevel(doc)[1]!.getAttribute('lineHeight')).toBe('1.15');
+    expect(got[2]).toEqual({ type: 'heading', level: 2, text: 'Inside a content control' });
+    expect(got[3]!.items).toEqual(['Milk', '  Oat', 'Eggs']);
+    expect(got[4]!.items).toEqual(['Step one', 'Step two']);
+    expect(got[5]!.text).toBe('Said someone.');
+    expect(got[7]).toMatchObject({ header: true, rows: [['Region', 'Sales', ''], ['North', '10', 'nested a\nnested b'], ['', '12', 'line one\nline two']] });
+    const t = grid(topLevel(doc)[7]!);
+    expect(t.at[0]![1]).toMatchObject({ colspan: 2 });
+    expect(t.at[2]![0]).toBe(t.at[1]![0]);
+    expect(t.at[1]![0]).toMatchObject({ rowspan: 2 });
+    expect(t.at[1]![0]!.el.getAttribute('backgroundColor')).toBe('#FFF2CC');
+    expect(t.at[0]![0]!.el.nodeName).toBe('tableHeader');
+    expect(t.at[0]![0]!.el.getAttribute('colwidth')).toBeUndefined();
+    expect((t.at[1]![1]!.el.get(0) as Y.XmlElement).getAttribute('textAlign')).toBe('right');
+    expect(got[8]).toMatchObject({ type: 'image', alt: 'A photo of the "team"', caption: 'Figure 2. The team', width: '50%', align: 'center' });
+    expect(kept.held.get(got[8]!.url!)!.mime).toBe('image/png');
+    expect(kept.held.size).toBe(1);
+    expect(got[9]!.text).toBe('*[Picture: An old drawing]*');
+    expect(got[10]!.text).toBe('After a text box and an embedded sheet.');
+    expect(got[11]!.text).toBe('let x = 1;\nlet y = 2;');
+    expect(got[12]).toEqual({ type: 'heading', level: 3, text: 'Small heading by outline level' });
+    expect(new Set(listBlocks(doc).map(b => b.id)).size).toBe(13);
+    // The agent can go straight on editing what came in.
+    expect(applyTool(doc, 'edit_table', { id: listBlocks(doc)[7]!.id, action: 'set_cell', row: 3, column: 2, text: '14' }, 't').ok).toBe(true);
+  });
+
+  it('says plainly when a file is not a Word document', async () => {
+    const read = (bytes: Uint8Array) => fromWord.read(bytes, new Y.Doc(), store());
+    await expect(read(strToU8('Just some text, not a zip.'))).rejects.toThrow('not a Word document (.docx), or it is damaged');
+    await expect(read(new Uint8Array(0))).rejects.toThrow('not a Word document');
+    await expect(read(zipSync({ 'xl/workbook.xml': strToU8('<workbook/>') }))).rejects.toThrow('not a Word document');
+    await expect(read(zipSync({ 'word/document.xml': strToU8('<html>no body here') }))).rejects.toThrow('not a Word document');
+    const good = await toWord.make(new Y.Doc(), store());
+    await expect(read(good.slice(0, Math.floor(good.length / 2)))).rejects.toThrow('not a Word document');
+    await expect(read(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0]))).rejects.toThrow('old Word file (.doc)');
+    const doc = new Y.Doc();
+    await fromWord.read(strToU8('nope'), doc, store()).catch(() => {});
+    expect(listBlocks(doc)).toEqual([]);
+  });
+
+  it('keeps the Word code out of what the browser loads', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = (name: string) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8');
+    // The browser imports model.ts and what it reaches. None of that may load the Word libraries.
+    for (const name of ['model.ts', 'nodes.ts', 'table.ts', 'format.ts', 'inline.ts']) expect(src(name), name).not.toMatch(/from '(docx|fflate|\.\/docx\.ts|\.\/kit\.ts|\.\/text\.ts)'/);
+    for (const name of ['kit.ts', 'index.ts', 'tools.ts', 'templates.ts']) expect(src(name), name).not.toMatch(/from '(docx|fflate|\.\/docx\.ts)'/);
+    expect(src('kit.ts')).toContain("await import('./docx.ts')");
+    expect(docKit.exports!.map(e => e.ext)).toEqual(['docx']);
+    expect(docKit.imports!.map(i => i.ext)).toEqual(['docx', 'md', 'txt']);
+  });
+
+  it('measures pictures and reads XML safely', () => {
+    expect(imageSize(PNG)).toEqual({ type: 'png', width: 1, height: 1 });
+    expect(imageSize(Uint8Array.from(atob('R0lGODlhAgADAIAAAAAAAP///ywAAAAAAgADAAACAoRRADs='), c => c.charCodeAt(0)))).toEqual({ type: 'gif', width: 2, height: 3 });
+    expect(imageSize(new Uint8Array([1, 2, 3]))).toBeNull();
+    const x = parseXml('<?xml version="1.0"?><!DOCTYPE a [<!ENTITY big "boom">]><a k="1 &amp; 2"><!-- note --><b>one &big; &#65;</b><c/><![CDATA[<raw>]]></a>');
+    expect(x.kids[0]).toMatchObject({ name: 'a', attrs: { k: '1 & 2' }, text: '<raw>' });
+    expect(x.kids[0]!.kids.map(k => [k.name, k.text])).toEqual([['b', 'one &big; A'], ['c', '']]);
+  });
+});

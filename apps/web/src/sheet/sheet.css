@@ -1,0 +1,148 @@
+/* The sheet editor. Every class starts with sh- so nothing here can touch another format. Light only. */
+.main.sh-main{min-height:0;align-items:stretch;--canvas:var(--bg);background:var(--bg)}
+
+/* formula bar: where the selection is, and what the active cell really holds */
+.sh-bar{flex:none;display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;background:var(--surface);border-bottom:1px solid var(--line)}
+.sh-name{flex:none;width:86px;height:24px;padding:0 6px;border:0;border-radius:6px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line);text-align:center;font-size:12.5px;font-weight:500;color:var(--ink)}
+.sh-name:focus{outline:0;box-shadow:inset 0 0 0 1.5px var(--sel-line);background:var(--surface)}
+.sh-fx{flex:none;font-family:var(--serif);font-style:italic;font-size:14.5px;color:var(--muted);user-select:none}
+.sh-formula{flex:1;min-width:0;height:26px;padding:0 6px;border:0;border-radius:6px;background:transparent;font-size:13px;color:var(--ink)}
+.sh-formula::placeholder{color:var(--muted);opacity:.7}
+.sh-formula:focus{outline:0;box-shadow:inset 0 0 0 1.5px var(--sel-line)}
+
+/* the grid: one element scrolls; a stage the size of the window stays put inside it and is redrawn from the scroll position */
+.sh-grid{flex:1;min-height:0;width:100%;overflow:auto;position:relative;outline:0;background:var(--surface);overscroll-behavior:contain}
+.sh-space{position:relative}
+.sh-stage{position:sticky;left:0;top:0;overflow:hidden;user-select:none;-webkit-user-select:none;cursor:cell;font-family:var(--sans);font-size:10pt;color:var(--ink);font-variant-numeric:tabular-nums}
+.sh-body{position:absolute;right:0;bottom:0;overflow:hidden}
+.sh-cols{position:absolute;top:0;right:0;overflow:hidden;cursor:default;background:var(--bg);box-shadow:inset 0 -1px 0 var(--line2)}
+.sh-rows{position:absolute;left:0;bottom:0;overflow:hidden;cursor:default;background:var(--bg);box-shadow:inset -1px 0 0 var(--line2)}
+.sh-corner{position:absolute;left:0;top:0;cursor:pointer;background:var(--bg);box-shadow:inset -1px -1px 0 var(--line2)}
+.sh-over{pointer-events:none;background:transparent;box-shadow:none}
+.sh-v,.sh-h{position:absolute;background:var(--line)}
+.sh-v{top:0;bottom:0;width:1px}
+.sh-h{left:0;right:0;height:1px}
+.sh-ch,.sh-rh{position:absolute;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.sh-ch{top:0;height:100%;box-shadow:inset -1px 0 0 var(--line2)}
+.sh-rh{left:0;width:100%;font-size:11px;box-shadow:inset 0 -1px 0 var(--line2)}
+.sh-rz{position:absolute;z-index:1}
+.sh-ch .sh-rz{right:-4px;top:0;width:8px;height:100%;cursor:col-resize}
+.sh-rh .sh-rz{left:0;bottom:-3px;width:100%;height:6px;cursor:row-resize}
+/* frozen rows and columns: the body and the headers are each drawn in a part that stays put and a part that scrolls */
+.sh-pane{position:absolute;overflow:hidden}
+.sh-cs{position:absolute;top:0;bottom:0;overflow:hidden}
+.sh-rs{position:absolute;left:0;right:0;overflow:hidden}
+.sh-fz{position:absolute;z-index:3;pointer-events:none;background:#A39F91}
+.sh-fz.col{top:0;bottom:0;width:2px}
+.sh-fz.row{left:0;right:0;height:2px}
+/* a filtered table: where rows are hidden the numbers jump, a line marks the place, and the table's rows are numbered in colour */
+.sh-rh.flt{color:var(--sel-line);font-weight:600}
+.sh-rh.gap{box-shadow:inset 0 -1px 0 var(--line2),inset 0 2px 0 var(--sel-line)}
+.sh-fb{position:absolute;z-index:1;width:18px;height:18px;display:flex;align-items:center;justify-content:center;border-radius:4px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line2);color:var(--ink2);cursor:pointer}
+.sh-fb:hover{background:var(--hover)}
+.sh-fb.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--sel-line);color:var(--sel-line)}
+
+/* a cell that holds or shows something. It covers the gridlines round it, as a filled cell should. */
+.sh-c{position:absolute;display:flex;padding:0 5px 0 6px;overflow:hidden;white-space:nowrap;line-height:1.3}
+.sh-c>span{flex:none;min-width:0;overflow:hidden}
+.sh-c.spill{overflow:visible}
+.sh-c.wrap{white-space:pre-wrap;overflow-wrap:anywhere;padding-top:2px;padding-bottom:2px}
+.sh-c.wrap>span{flex:1 1 auto;max-height:100%}
+.sh-c.err{color:var(--bad)}
+.sh-b{position:absolute;pointer-events:none}
+/* a merged cell with no fill of its own still hides the gridlines that would run through it */
+.sh-mg{position:absolute;background:var(--surface)}
+
+/* drawn over the cells: the selection, what the agent changed, what was copied */
+.sh-range,.sh-active,.sh-tint,.sh-copied,.sh-fillto,.sh-hl{position:absolute}
+.sh-range{background:rgba(53,101,207,.09);box-shadow:inset 0 0 0 1px var(--sel-line)}
+.sh-active{box-shadow:inset 0 0 0 2px var(--sel-line)}
+.sh-tint{box-shadow:inset 0 0 0 2px var(--acc);border-radius:1px;opacity:.75}
+.sh-copied{outline:1.5px dashed var(--sel-line);outline-offset:-2px}
+.sh-fillto{outline:1.5px dashed var(--ink2);outline-offset:-1px}
+.sh-hl{background:var(--sel);mix-blend-mode:multiply}
+.sh-cols .sh-hl{top:0;bottom:0;box-shadow:inset 0 -2px 0 var(--sel-line)}
+.sh-rows .sh-hl{left:0;right:0;box-shadow:inset -2px 0 0 var(--sel-line)}
+.sh-handle{position:absolute;width:9px;height:9px;border:1.5px solid var(--surface);border-radius:2px;background:var(--sel-line);pointer-events:auto;cursor:crosshair}
+.sh-edit{position:absolute;z-index:2;pointer-events:auto;padding:0 5px 0 6px;border:0;outline:0;border-radius:0;background:var(--surface);box-shadow:inset 0 0 0 2px var(--sel-line),0 6px 16px -6px rgba(var(--sh),.35);font:inherit;color:var(--ink);cursor:text;user-select:text;-webkit-user-select:text}
+.sh-mirror{display:flex;align-items:center;white-space:pre;overflow:hidden}
+.sh-guide{position:absolute;z-index:5;pointer-events:none;background:var(--sel-line)}
+.sh-guide.col{top:0;bottom:0;width:1px}
+.sh-guide.row{left:0;right:0;height:1px}
+/* a comment on cells: a small corner on its first cell, and an outline round all of them while it is the one picked */
+.sh-note{position:absolute;width:11px;height:11px;pointer-events:auto;cursor:pointer;background:#D9A300;clip-path:polygon(0 0,100% 0,100% 100%)}
+.sh-note:hover,.sh-note.on{background:#B58500}
+.sh-noted{position:absolute;background:rgba(217,163,0,.1);box-shadow:inset 0 0 0 2px #D9A300}
+
+/* the grid and, beside it, the panel of conditional formatting rules */
+.sh-work{flex:1;min-height:0;display:flex;position:relative}
+.sh-work>.sh-grid{min-width:0;width:auto}
+.sh-side{flex:none;width:312px;display:flex;flex-direction:column;overflow:auto;background:var(--surface);border-left:1px solid var(--line);font-size:13px}
+.sh-side>header{flex:none;display:flex;align-items:center;justify-content:space-between;padding:8px 8px 8px 16px;border-bottom:1px solid var(--line)}
+.sh-side h3{margin:0;font-size:13.5px;font-weight:600}
+.sh-form{display:flex;flex-direction:column;gap:8px;padding:14px 16px 18px}
+.sh-lab{margin-top:4px;font-size:12px;font-weight:500;color:var(--muted)}
+.sh-in{flex:none;width:100%;min-width:0;height:32px;padding:0 9px;border:0;border-radius:8px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line2);font-size:13px;color:var(--ink)}
+.sh-in:focus{outline:0;box-shadow:inset 0 0 0 1.5px var(--sel-line)}
+select.sh-in{padding:0 5px}
+.sh-pair{display:flex;align-items:center;gap:8px}
+.sh-pair>.sh-in{flex:1 1 0;width:auto}
+.sh-pair>span{flex:none;font-size:12.5px;color:var(--muted)}
+.sh-pair.end{justify-content:flex-end;margin-top:8px}
+.sh-colour{flex:none;width:34px;height:32px;padding:0;border:0;background:none}
+.sh-hint,.sh-none,.sh-err{margin:0;font-size:12.5px;line-height:1.45;color:var(--muted)}
+.sh-none{padding:14px 12px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--line);text-align:center}
+.sh-err{color:var(--bad)}
+.sh-rules{list-style:none;margin:2px 0 4px;padding:0;display:flex;flex-direction:column;gap:6px}
+.sh-rules>li{display:flex;align-items:center;gap:10px;padding:8px 4px 8px 8px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--line)}
+.sh-rsw{flex:none;width:34px;height:26px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(var(--sh),.16);font-size:12px}
+.sh-rsw.wide{flex:1 1 auto;width:auto;min-height:30px}
+.sh-rtext{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.sh-rtext>b{font-size:12.5px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.sh-rtext>span{font-size:11.5px;color:var(--muted)}
+.sh-ract{flex:none;display:flex}
+.sh-ract .ib{width:24px;height:24px;border-radius:6px}
+.sh-ract .ib:disabled{opacity:.35}
+.sh-look{display:flex;align-items:center;gap:2px}
+.sh-look>.sh-rsw{margin-right:8px}
+
+/* the dropdown of a filtered table's header cell. It is a .menu, so it shares the look of every other one. */
+.sh-fp{gap:8px}
+.sh-fp hr{margin:2px 0}
+.sh-fp .sh-lab{margin:0 2px}
+.sh-flinks{display:flex;align-items:center;gap:12px;padding:0 2px;font-size:12px}
+.sh-flinks>button{padding:0;border:0;background:none;font-weight:500;color:var(--sel-line)}
+.sh-flinks>button:hover{text-decoration:underline}
+.sh-flinks>span{margin-left:auto;color:var(--muted)}
+.sh-fvals{flex:none;max-height:186px;overflow:auto;display:flex;flex-direction:column;margin:0 -4px}
+.sh-fvals>label{flex:none;display:flex;align-items:center;gap:8px;min-height:28px;padding:0 6px;border-radius:6px}
+.sh-fvals>label:hover{background:var(--hover)}
+.sh-fvals>label>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sh-fvals>label>small{flex:none;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.sh-fvals>p{margin:6px;font-size:12.5px;color:var(--muted)}
+
+/* along the bottom: sheet tabs, and a quick sum of the selection */
+.sh-foot{flex:none;display:flex;align-items:center;gap:4px;height:38px;padding:0 10px;background:var(--bg);border-top:1px solid var(--line)}
+.sh-foot .ib{width:28px;height:28px;border-radius:7px}
+.sh-tabs{min-width:0;display:flex;align-items:center;gap:2px;overflow-x:auto;scrollbar-width:none}
+.sh-tabs::-webkit-scrollbar{display:none}
+.sh-tab{flex:none;max-width:220px;height:28px;display:inline-flex;align-items:center;gap:7px;padding:0 12px;border:0;border-radius:7px;background:transparent;font-size:12.5px;color:var(--ink2);white-space:nowrap}
+.sh-tab>span{overflow:hidden;text-overflow:ellipsis}
+.sh-tab:hover{background:var(--hover)}
+.sh-tab.on{background:var(--surface);box-shadow:0 0 0 1px var(--line2);font-weight:600;color:var(--ink)}
+.sh-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--acc)}
+.sh-tabin{flex:none;width:150px;height:28px;padding:0 10px;border:0;border-radius:7px;background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--sel-line);font-size:12.5px;font-weight:600;outline:0}
+.sh-stat{flex:none;margin-left:auto;display:flex;gap:16px;padding-left:12px;font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.sh-stat b{margin-left:5px;font-weight:600;color:var(--ink2)}
+/* a line of plain words in place of the quick sum, when something could not be done */
+.sh-stat.sh-notice{flex:0 1 auto;min-width:0;display:block;overflow:hidden;text-overflow:ellipsis;color:var(--ink2)}
+@media (max-width:760px){.sh-bar{padding:0 8px;gap:6px}.sh-name{width:64px}.sh-stat span:nth-child(2){display:none}.sh-foot{padding:0 6px}.sh-side{position:absolute;right:0;top:0;bottom:0;z-index:6;width:min(312px,92vw);box-shadow:-14px 0 30px -18px rgba(var(--sh),.45)}}
+@media (max-width:520px){.sh-stat:not(.sh-notice){display:none}}
+
+/* the miniature on a file card. Sizes are in container units so it is the same picture at any card size. */
+.sh-thumb{position:absolute;inset:0;container-type:size;display:grid;overflow:hidden;background:var(--surface);font-family:var(--sans);color:var(--ink)}
+.sh-thumb>*{display:flex;align-items:center;min-width:0;overflow:hidden;white-space:nowrap;box-shadow:inset -1px -1px 0 var(--line)}
+.sh-thumb>i{justify-content:center;background:var(--bg);font-style:normal;font-size:3.3cqh;color:var(--muted)}
+.sh-thumb>span{padding:0 1.1cqw;font-size:4.3cqh}
+
+@media print{.sh-bar,.sh-foot,.sh-side,.sh-fb,.sh-note{display:none!important}}

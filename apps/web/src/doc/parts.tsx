@@ -1,0 +1,286 @@
+// What the Doc editor adds to plain text: tables, pictures, and the marks that show where comments are.
+// Each stores exactly what the agent's tools store (see packages/format-doc), so either can change the other's work.
+import { useEffect, useRef, useState } from 'react';
+import { Extension, Node, mergeAttributes, type Editor } from '@tiptap/core';
+import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
+import { Table, TableCell, TableHeader, TableRow, TableView } from '@tiptap/extension-table';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
+import type { Node as PMNode } from '@tiptap/pm/model';
+import { I, addIcons } from '../icons.tsx';
+import type { ViewNote } from '../views.tsx';
+
+addIcons({
+  table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.500" r="1.600"/><path d="m4 18 5.500-5.500 4 4 2.500-2.500 4 4"/>',
+  comment: '<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6l-4.500 3.500V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>',
+  fill: '<path d="m12 4 6.500 6.500a2 2 0 0 1 0 2.800l-4 4a2 2 0 0 1-2.800 0l-5-5a2 2 0 0 1 0-2.800z"/><path d="M5.500 12.500h13.500"/>',
+  swap: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
+});
+
+// ---------------------------------------------------------------- tables
+
+/** The table's own view (it draws the column widths), with the block id on the outer element like every other block. */
+class DocTableView extends TableView {
+  constructor(node: PMNode, cellMinWidth: number, view?: EditorView, attrs?: Record<string, unknown>) {
+    super(node, cellMinWidth, view, attrs);
+    if (node.attrs.id) this.dom.setAttribute('data-id', String(node.attrs.id));
+  }
+  update(node: PMNode): boolean {
+    const kept = super.update(node);
+    if (kept && node.attrs.id) this.dom.setAttribute('data-id', String(node.attrs.id));
+    return kept;
+  }
+}
+const hex = (css: string): string | null => {
+  const m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(css);
+  if (m) return '#' + [m[1], m[2], m[3]].map(n => Number(n).toString(16).padStart(2, '0')).join('').toUpperCase();
+  return /^#[0-9a-f]{6}$/i.test(css) ? css.toUpperCase() : null;
+};
+/** A cell's fill colour, stored as `backgroundColor`, the attribute the agent's edit_table tool writes. */
+const cellFill = {
+  backgroundColor: {
+    default: null,
+    parseHTML: (el: HTMLElement) => el.getAttribute('data-fill') ?? hex(el.style.backgroundColor),
+    renderHTML: (a: { backgroundColor?: string | null }) => (a.backgroundColor ? { 'data-fill': a.backgroundColor, style: `background-color:${a.backgroundColor}` } : {}),
+  },
+};
+export const TableParts = [
+  Table.configure({ resizable: true, cellMinWidth: 48, View: DocTableView }),
+  TableRow,
+  TableCell.extend({ addAttributes() { return { ...this.parent?.(), ...cellFill }; } }),
+  TableHeader.extend({ addAttributes() { return { ...this.parent?.(), ...cellFill }; } }),
+];
+
+/** After a table or picture is put at the very end, add an empty line under it so there is somewhere to keep writing. */
+function keepLineBelow(editor: Editor) {
+  const last = editor.state.doc.lastChild;
+  if (last && (last.type.name === 'table' || last.type.name === 'image')) editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, editor.schema.nodes.paragraph!.create()));
+}
+export function insertTable(editor: Editor, rows: number, cols: number) {
+  editor.chain().focus().insertTable({ rows, cols, withHeaderRow: true }).run();
+  keepLineBelow(editor);
+}
+
+/** A grid to drag across: pick how many rows and columns the new table has. */
+export function TablePicker({ onPick }: { onPick(rows: number, cols: number): void }) {
+  const [at, setAt] = useState<[number, number]>([3, 3]);
+  const ROWS = 8, COLS = 8;
+  return (
+    <div className="tpick" onMouseLeave={() => setAt([3, 3])}>
+      <div className="tgrid" role="grid" aria-label="Table size">
+        {Array.from({ length: ROWS * COLS }, (_, i) => {
+          const r = Math.floor(i / COLS) + 1, c = (i % COLS) + 1;
+          return <button key={i} type="button" className={r <= at[0] && c <= at[1] ? 'on' : ''} aria-label={`${r} rows by ${c} columns`} onMouseEnter={() => setAt([r, c])} onFocus={() => setAt([r, c])} onMouseDown={e => e.preventDefault()} onClick={() => onPick(r, c)} />;
+        })}
+      </div>
+      <p className="muted">{at[0]} rows by {at[1]} columns</p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- pictures
+
+const KINDS = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml'];
+const MAX = 10 * 1024 * 1024;
+/** Messages for the person from parts of the editor that have no place of their own to show them. */
+export const notices = new EventTarget();
+const say = (message: string) => notices.dispatchEvent(new CustomEvent('note', { detail: message }));
+
+/** Send a picture to the server and get back the address the document stores. */
+export async function uploadImage(file: File): Promise<string> {
+  if (!KINDS.includes(file.type)) throw new Error('That file is not a picture this document can show. Use a PNG, JPEG, GIF, WebP or SVG file.');
+  if (file.size > MAX) throw new Error('That picture is larger than 10 MB. Make it smaller and try again.');
+  const res = await fetch('/api/assets', { method: 'POST', headers: { 'content-type': file.type }, body: file });
+  const body = await res.json().catch(() => ({})) as { url?: string; error?: string };
+  if (!res.ok || !body.url) throw new Error(body.error ?? `The picture could not be saved (the server answered ${res.status}).`);
+  return body.url;
+}
+/** Upload pictures and put them in the document, at `pos` when given (a drop), otherwise where the cursor is. */
+export async function insertImages(editor: Editor, files: File[], pos?: number) {
+  for (const file of files) {
+    try {
+      const src = await uploadImage(file);
+      const node = { type: 'image', attrs: { src } };
+      if (pos === undefined) editor.chain().focus().insertContent(node).run();
+      else editor.chain().focus().insertContentAt(Math.min(pos, editor.state.doc.content.size), node).run();
+      keepLineBelow(editor);
+    } catch (e) { say(e instanceof Error ? e.message : 'The picture could not be added.'); }
+  }
+}
+const pictures = (list: FileList | null | undefined) => Array.from(list ?? []).filter(f => f.type.startsWith('image/'));
+/** Open the computer's file chooser for one picture. */
+export function pickImage(then: (file: File) => void) {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = KINDS.join(','); input.hidden = true;
+  input.onchange = () => { const f = input.files?.[0]; input.remove(); if (f) then(f); };
+  input.addEventListener('cancel', () => input.remove());
+  document.body.append(input); // some browsers open the chooser only for an input that is in the page
+  input.click();
+}
+
+const WIDTHS: [string, string | null][] = [['Small', '25%'], ['Half', '50%'], ['Large', '75%'], ['Full', '100%'], ['Own size', null]];
+function ImageView({ node, selected, updateAttributes, deleteNode, editor }: ReactNodeViewProps) {
+  const a = node.attrs as { src: string | null; alt: string | null; caption: string | null; width: string | null; align: string | null };
+  const frame = useRef<HTMLDivElement>(null);
+  const [live, setLive] = useState<number | null>(null); // the width while a corner is being dragged, as a share of the page
+  const [caption, setCaption] = useState(a.caption ?? ''), [alt, setAlt] = useState(a.alt ?? ''), [asking, setAsking] = useState(false);
+  useEffect(() => setCaption(a.caption ?? ''), [a.caption]);
+  useEffect(() => setAlt(a.alt ?? ''), [a.alt]);
+  const align = a.align === 'left' || a.align === 'right' ? a.align : 'center';
+  const can = editor.isEditable;
+  const resize = (e: React.PointerEvent, side: 1 | -1) => {
+    e.preventDefault();
+    const box = frame.current, page = box?.closest('.ProseMirror');
+    if (!box || !page) return;
+    const whole = page.getBoundingClientRect().width, from = box.getBoundingClientRect().width, x0 = e.clientX, pull = align === 'center' ? 2 : 1;
+    let pct = Math.round(from / whole * 100);
+    const move = (ev: PointerEvent) => { pct = Math.min(100, Math.max(5, Math.round((from + (ev.clientX - x0) * side * pull) / whole * 100))); setLive(pct); };
+    const up = () => { removeEventListener('pointermove', move); setLive(null); updateAttributes({ width: `${pct}%` }); };
+    addEventListener('pointermove', move); addEventListener('pointerup', up, { once: true });
+  };
+  const commit = (key: 'caption' | 'alt', v: string) => { if ((v.trim() || null) !== (a[key] ?? null)) updateAttributes({ [key]: v.trim() || null }); };
+  // Clicking away can take the alt text box off the page before it reports losing focus, so what was typed is kept here.
+  useEffect(() => { if (!selected && asking) { commit('alt', alt); setAsking(false); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [selected]);
+  const onEnter = (e: React.KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur(); } };
+  const bar = (label: string, on: boolean, run: () => void, body: React.ReactNode) => <button type="button" className={`ib${on ? ' on' : ''}`} title={label} aria-label={label} aria-pressed={on} onClick={run}>{body}</button>;
+  return (
+    <NodeViewWrapper className={`fig a-${align}${selected ? ' sel' : ''}`} data-image="">
+      <div className="frame" ref={frame} style={{ width: live ? `${live}%` : a.width ?? undefined }}>
+        {a.src ? <img src={a.src} alt={a.alt ?? ''} draggable={false} /> : <div className="noimg">No picture</div>}
+        {selected && can && (['nw', 'ne', 'sw', 'se'] as const).map(c => <button key={c} type="button" tabIndex={-1} className={`grip ${c}`} aria-label="Drag to resize" onPointerDown={e => resize(e, c[1] === 'e' ? 1 : -1)} />)}
+        {live !== null && <span className="dim">{live}% of the page</span>}
+        {selected && can && live === null && (
+          <div className="imgbar" contentEditable={false}>
+            {bar('Left', align === 'left', () => updateAttributes({ align: 'left' }), <I n="alignl" s={15} />)}
+            {bar('Centre', align === 'center', () => updateAttributes({ align: 'center' }), <I n="alignc" s={15} />)}
+            {bar('Right', align === 'right', () => updateAttributes({ align: 'right' }), <I n="alignr" s={15} />)}
+            <span className="sep" />
+            <label className="vh" htmlFor={`w${node.attrs.id}`}>Width</label>
+            <select id={`w${node.attrs.id}`} title="Width" value={a.width ?? ''} onChange={e => updateAttributes({ width: e.target.value || null })}>
+              {a.width && !WIDTHS.some(([, v]) => v === a.width) && <option value={a.width}>{a.width}</option>}
+              {WIDTHS.map(([name, v]) => <option key={name} value={v ?? ''}>{name}</option>)}
+            </select>
+            <span className="sep" />
+            <button type="button" className={`tb${asking || a.alt ? ' on' : ''}`} title="Describe the picture for people who cannot see it" aria-pressed={asking} onClick={() => setAsking(o => !o)}>Alt text</button>
+            {bar('Replace the picture', false, () => pickImage(f => { uploadImage(f).then(src => updateAttributes({ src }), e => say(e instanceof Error ? e.message : 'The picture could not be replaced.')); }), <I n="swap" s={15} />)}
+            {bar('Delete the picture', false, deleteNode, <I n="trash" s={15} />)}
+            {asking && <input className="altin" autoFocus value={alt} placeholder="What does the picture show?" aria-label="Alt text" onChange={e => setAlt(e.target.value)} onBlur={() => commit('alt', alt)} onKeyDown={onEnter} />}
+          </div>
+        )}
+      </div>
+      {can && (selected || a.caption || caption) ? <input className="cap" value={caption} placeholder="Add a caption" aria-label="Caption" onChange={e => setCaption(e.target.value)} onBlur={() => commit('caption', caption)} onKeyDown={onEnter} />
+        : a.caption ? <div className="cap">{a.caption}</div> : null}
+    </NodeViewWrapper>
+  );
+}
+
+const plainAttr = { default: null, rendered: false };
+/** A picture: one block that stores where the file is, what it shows, its caption, its width and where it sits. */
+export const DocImage = Node.create({
+  name: 'image', group: 'block', atom: true, selectable: true, draggable: false,
+  addAttributes() { return { src: plainAttr, alt: plainAttr, caption: plainAttr, width: plainAttr, align: { default: 'center', rendered: false } }; },
+  parseHTML() {
+    return [
+      { tag: 'figure[data-image]', getAttrs: el => { const img = el.querySelector('img'); return img ? { src: img.getAttribute('src'), alt: img.getAttribute('alt') || null, caption: el.querySelector('figcaption')?.textContent || null, width: el.getAttribute('data-width'), align: el.getAttribute('data-align') ?? 'center' } : false; } },
+      // A picture pasted from elsewhere is kept by its web address. One written into the page as data is left out: paste or drop the file itself to store it.
+      { tag: 'img[src]', getAttrs: el => { const src = el.getAttribute('src') ?? ''; return /^(https?:\/\/|\/api\/assets\/)/.test(src) ? { src, alt: el.getAttribute('alt') || null } : false; } },
+    ];
+  },
+  renderHTML({ node, HTMLAttributes }) {
+    const a = node.attrs as { src: string; alt: string | null; caption: string | null; width: string | null; align: string };
+    const fig = mergeAttributes(HTMLAttributes, { 'data-image': '', 'data-align': a.align, ...(a.width ? { 'data-width': a.width } : {}), style: `margin:1em 0;text-align:${a.align}` });
+    const img = ['img', { src: a.src, alt: a.alt ?? '', style: `max-width:100%;height:auto${a.width ? `;width:${a.width}` : ''}` }] as const;
+    return a.caption ? ['figure', fig, img, ['figcaption', { style: 'font-size:.85em;color:#6B6A63;margin-top:.4em' }, a.caption]] : ['figure', fig, img];
+  },
+  addNodeView() { return ReactNodeViewRenderer(ImageView, { attrs: ({ node }): Record<string, string> => (node.attrs.id ? { 'data-id': String(node.attrs.id) } : {}) }); },
+  addProseMirrorPlugins() {
+    const editor = this.editor;
+    return [new Plugin({
+      key: new PluginKey('docImageFiles'),
+      props: {
+        handlePaste(_view, event) {
+          const files = pictures(event.clipboardData?.files);
+          // Copying from a word processor or a sheet also puts a picture of the text on the clipboard; the text is what is wanted then.
+          if (!files.length || event.clipboardData?.getData('text/plain').trim()) return false;
+          void insertImages(editor, files);
+          return true;
+        },
+        handleDrop(view, event, _slice, moved) {
+          const files = pictures(event.dataTransfer?.files);
+          if (moved || !files.length) return false;
+          event.preventDefault();
+          void insertImages(editor, files, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos);
+          return true;
+        },
+      },
+    })];
+  },
+});
+
+// ---------------------------------------------------------------- comment marks
+
+interface Marked { notes: ViewNote[]; set: DecorationSet }
+const noteKey = new PluginKey<Marked>('noteMarks');
+
+/** Where a phrase sits inside one block, as document positions. Leaves that are not text count as one space, as in the selection that made the comment. */
+function findPhrase(block: PMNode, pos: number, text: string): { from: number; to: number } | null {
+  let hit: { from: number; to: number } | null = null;
+  const scan = (node: PMNode, start: number) => {
+    let s = '';
+    node.forEach(child => { s += child.isText ? child.text ?? '' : ' '.repeat(child.nodeSize); });
+    const i = s.indexOf(text);
+    if (i >= 0) hit = { from: start + 1 + i, to: start + 1 + i + text.length };
+  };
+  if (block.isTextblock) scan(block, pos);
+  else block.descendants((node, at) => { if (hit) return false; if (node.isTextblock) { scan(node, pos + 1 + at); return false; } return true; });
+  return hit;
+}
+function build(doc: PMNode, notes: ViewNote[]): DecorationSet {
+  const show = notes.filter(n => n.open || n.active).sort((x, y) => Number(x.active) - Number(y.active)); // the active one last, so it is drawn on top
+  if (!show.length) return DecorationSet.empty;
+  const blocks = new Map<string, { node: PMNode; pos: number }>();
+  doc.forEach((node, pos) => { if (node.attrs.id) blocks.set(String(node.attrs.id), { node, pos }); });
+  const out: Decoration[] = [];
+  for (const n of show) {
+    const mine = n.blockIds.map(id => blocks.get(id)).filter((b): b is { node: PMNode; pos: number } => !!b);
+    const state = `${n.active ? ' on' : ''}${n.open ? '' : ' done'}`;
+    const phrase = n.text ? mine.map(b => findPhrase(b.node, b.pos, n.text!)).find(Boolean) : null;
+    if (phrase) out.push(Decoration.inline(phrase.from, phrase.to, { class: `cmt${state}`, 'data-note': n.id }));
+    else for (const b of mine) out.push(Decoration.node(b.pos, b.pos + b.node.nodeSize, { class: `cmtb${state}`, 'data-note': n.id }));
+  }
+  return DecorationSet.create(doc, out);
+}
+/** Draws comments as highlights over the text. They are decorations: nothing is written into the document. */
+export const NoteMarks = Extension.create<Record<string, never>, { onNote: ((id: string) => void) | null }>({
+  name: 'noteMarks',
+  addStorage() { return { onNote: null }; },
+  addProseMirrorPlugins() {
+    const storage = this.storage;
+    return [new Plugin<Marked>({
+      key: noteKey,
+      state: {
+        init: () => ({ notes: [], set: DecorationSet.empty }),
+        apply(tr, old) {
+          const notes = tr.getMeta(noteKey) as ViewNote[] | undefined;
+          if (!notes && !tr.docChanged) return old;
+          const list = notes ?? old.notes;
+          return { notes: list, set: list.length ? build(tr.doc, list) : DecorationSet.empty };
+        },
+      },
+      props: {
+        decorations: state => noteKey.getState(state)?.set,
+        handleClick(_view, _pos, event) {
+          const id = (event.target as HTMLElement | null)?.closest?.('[data-note]')?.getAttribute('data-note');
+          if (id) storage.onNote?.(id);
+          return false; // the click still places the cursor
+        },
+      },
+    })];
+  },
+});
+/** Tell the editor which comments to draw. */
+export function showNotes(editor: Editor, notes: ViewNote[]) {
+  if (editor.isDestroyed) return;
+  editor.view.dispatch(editor.state.tr.setMeta(noteKey, notes).setMeta('addToHistory', false));
+}

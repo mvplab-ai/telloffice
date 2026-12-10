@@ -1,0 +1,321 @@
+---
+title: Docs
+description: Use each part of the Doc editor: the page, the menus, the toolbar, text formats, fonts, lists, tables, pictures, links and print.
+section: Use TellOffice
+order: 2
+---
+
+A doc is a text document. The Doc editor has the layout of a word processor: a menu bar, a toolbar, an outline and a page. This page describes each part. You can do each task by hand, and you can ask the agent to do it.
+
+## Make a doc
+
+On the Home screen, do one of these:
+
+- Type an instruction with **Doc** selected, and press Enter. The agent writes the doc.
+- Below **Start blank**, click **Doc**. You get an empty doc with the name "Untitled doc".
+- Below **Start from a template**, click a doc template. Refer to [Templates](templates.md).
+- Click **Open a file**, and select a `.docx`, `.md` or `.txt` file. Refer to [Files in and out](files-in-and-out.md).
+
+In an open doc, **File** > **New doc** makes a new empty doc.
+
+## The layout
+
+<!-- screenshot: the full Doc editor with labels on the header, menu bar, toolbar, outline, page, instruction box and Activity list -->
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Header | Top | Shows **Files**, the file name, the save status, the menu bar and the tabs of the file. |
+| Toolbar | Below the header | Has the controls for text, tables and pictures. |
+| Outline | Left | Lists the headings. Click a heading to go to it. |
+| Page | Centre | Shows the doc on a letter-size page. |
+| Word count | Bottom left of the page area | Shows the number of words in the doc. |
+| Instruction box | Bottom | Sends an instruction to the agent. |
+| Side panel | Right | Shows **Activity** or **Comments**. |
+
+### The header
+
+- Click **Files** to go back to the Home screen.
+- Click the file name to change it. Press Enter to keep the new name, or Escape to cancel.
+- The status next to the name shows **Saved**, **Saving**, **Opening** or **Offline. Your edits are kept and sent when the server is back**. TellOffice saves automatically. It has no save button.
+
+### The outline
+
+The outline shows each title, heading and subheading of the doc. If the doc has no headings, it shows **Headings will appear here.** A dot next to a heading shows that an open run of the agent changed it.
+
+To show or hide the outline, click **View** > **Show outline**.
+
+### Zoom
+
+The zoom control in the toolbar has these steps: 50%, 75%, 90%, 100%, 125%, 150% and 200%. The **View** menu has **Zoom in**, **Zoom out** and **Actual size (100%)**. TellOffice remembers the zoom in your browser.
+
+## The menus
+
+### File
+
+| Item | What it does |
+| --- | --- |
+| **New doc** | Makes a new empty doc in a new file. |
+| **Download as Word (.docx)** | Saves the doc as a Word file. |
+| **Download as Markdown (.md)** | Saves the doc as a Markdown file. |
+| **Download as web page (.html)** | Saves the doc as 1 HTML file with its pictures inside. |
+| **Download as plain text (.txt)** | Saves only the text. |
+| **Print or save as PDF** | Opens the print window of the browser. |
+
+### Edit
+
+| Item | Windows and Linux | Mac |
+| --- | --- | --- |
+| **Undo** | Ctrl+Z | ⌘Z |
+| **Redo** | Ctrl+Shift+Z | ⇧⌘Z |
+| **Select all** | Ctrl+A | ⌘A |
+
+**Undo** and **Redo** apply to your own edits by hand. To undo the work of the agent, use **Undo** in the **Activity** list.
+
+### View
+
+**Show outline**, **Zoom in**, **Zoom out** and **Actual size (100%)**.
+
+### Insert
+
+| Item | What it does |
+| --- | --- |
+| **Table** | Adds a table with 3 rows and 3 columns. |
+| **Picture from this computer** | Opens the file window so that you can select a picture. |
+| **Comment** | Starts a comment on the selected text. It is available only when text is selected. |
+| **Link** | Makes the selected web address a link. |
+| **Divider** | Adds a horizontal line. |
+| **Bulleted list** | Changes the block to a list with bullets, or back. |
+| **Numbered list** | Changes the block to a list with numbers, or back. |
+| **Quote** | Changes the block to a quote, or back. |
+| **Code block** | Changes the block to a code block, or back. |
+
+### Format
+
+- **Bold** (Ctrl+B, ⌘B), **Italic** (Ctrl+I, ⌘I), **Underline** (Ctrl+U, ⌘U)
+- **Strikethrough**, **Superscript**, **Subscript**
+- **Align left**, **Centre**, **Align right**, **Justify**
+- **Line spacing normal**, **Line spacing 1**, **Line spacing 1.15**, **Line spacing 1.5**, **Line spacing 2**
+- **Clear formatting**
+
+A check mark shows which items are active at the cursor.
+
+### Table
+
+For the **Table** menu, refer to [Tables](#tables).
+
+## The toolbar
+
+The toolbar has these controls, from left to right:
+
+1. **Undo** and **Redo** for your own edits
+2. **Print or save as PDF**
+3. **Zoom**
+4. **Text style**: **Normal text**, **Title**, **Heading** or **Subheading**
+5. **Font**
+6. **Smaller text**, **Font size** and **Larger text**
+7. **Bold**, **Italic**, **Underline** and **Strikethrough**
+8. **Text colour** and **Highlight**
+9. **Link**
+10. **Align left**, **Centre**, **Align right**, **Justify** and **Line spacing**
+11. **Bulleted list** and **Numbered list**
+12. **Insert a table**, **Insert a picture from this computer** and **Comment on the selection**
+13. **Quote**, **Divider**, **Code**, **Superscript**, **Subscript** and **Clear formatting**
+
+Hold the pointer on a button to see its name. If the window is narrow, the last group moves into the **More formatting** button. When the cursor is in a table, the toolbar also shows **Cell background**.
+
+## Format text
+
+### Text styles
+
+A text style sets the role of a block.
+
+| Style | Use it for | Size if you set none |
+| --- | --- | --- |
+| **Title** | The title of the doc | 26 points |
+| **Heading** | A main section | 17 points |
+| **Subheading** | A part of a section | 13.5 points |
+| **Normal text** | Body text | 12 points |
+
+To set a style:
+
+1. Click in the block.
+2. Select the style in the **Text style** control.
+
+The title, headings and subheadings appear in the outline.
+
+### Fonts
+
+TellOffice includes 66 fonts. These fonts look the same for each person, on each computer.
+
+1. Select the text.
+2. Click the **Font** control. It shows **Default font** if no font is set.
+3. Type a part of a font name in **Find a font**, or scroll the list.
+4. Click a font.
+
+The list has these groups: **Serif**, **Sans serif**, **Display**, **Handwriting** and **Monospace**. A last group, **On this computer only**, holds 12 system fonts. A font from that group shows only on a computer that has it.
+
+To go back, select **Default font**.
+
+### Font size
+
+- Select a size in the **Font size** control. The sizes go from 8 to 96 points.
+- Click **Smaller text** or **Larger text** to change the size by 1 point.
+
+### Colour and highlight
+
+1. Select the text.
+2. Click **Text colour** or **Highlight**.
+3. Click a colour. For a different colour, click **Another colour**.
+
+To remove the colour, click **Automatic**. To remove the highlight, click **No highlight**.
+
+### Alignment and line spacing
+
+Alignment and line spacing apply to the full paragraph or heading. Click in the block, then click an alignment button, or select a value in **Line spacing**: **Normal**, 1, 1.15, 1.5 or 2.
+
+### Remove formats
+
+Select the text, and click **Clear formatting**. This removes bold, italic, underline, strikethrough, code, superscript, subscript, font, size, colour and highlight. It does not change the text style, the alignment or links.
+
+### Ask the agent
+
+The agent can set all these formats. Examples:
+
+```text
+Set the whole doc in Lora, 11 points, with line spacing 1.5
+```
+
+```text
+Make each heading dark blue
+```
+
+With a selection: `Highlight this in yellow`.
+
+## Lists, quotes, code and dividers
+
+- For a list, click **Bulleted list** or **Numbered list**. Press Enter for a new item. Press Enter 2 times to end the list.
+- For a quote, click **Quote**.
+- For code inside a line, select the text and click **Code**. For a block of code, click **Insert** > **Code block**.
+- For a horizontal line, click **Divider**.
+
+## Links
+
+- Type a web address and then a space. The editor makes the address a link.
+- To make an address in the text a link, select the full address, and click the **Link** button.
+- To remove a link, click in the link, and click the button again. Its name is then **Remove link**.
+
+A click on a link in the editor does not open the page. This lets you edit the link text.
+
+## Tables
+
+### Add a table
+
+1. Click where you want the table.
+2. Click **Insert a table** in the toolbar. A grid opens.
+3. Move the pointer across the grid to set the size. The text below the grid shows, for example, **4 rows by 3 columns**.
+4. Click.
+
+The grid goes to a maximum of 8 rows by 8 columns. You can add more rows and columns later. **Insert** > **Table** and **Table** > **Insert table** add a table of 3 rows by 3 columns. A new table has a header row.
+
+### Change a table
+
+Click in a cell, then use the **Table** menu.
+
+| Item | What it does |
+| --- | --- |
+| **Insert row above**, **Insert row below** | Adds a row next to the row of the cursor. |
+| **Insert column left**, **Insert column right** | Adds a column next to the column of the cursor. |
+| **Delete row**, **Delete column** | Removes the row or column of the cursor. |
+| **Delete table** | Removes the full table. |
+| **Merge cells** | Makes 1 cell from the selected cells. Select 2 or more cells first. |
+| **Split cell** | Divides a merged cell again. |
+| **Header row** | Sets or removes the header look of the first row. |
+| **Header column** | Sets or removes the header look of the first column. |
+
+Other actions:
+
+- To go to the next cell, press Tab.
+- To change a column width, drag the line between 2 columns.
+- To colour cells, select them and click **Cell background** in the toolbar. **No fill** removes the colour.
+
+### Ask the agent for a table
+
+The agent can make a full table and can change 1 part of it. Examples:
+
+```text
+Add a table that compares the 3 plans by price, storage and support
+```
+
+```text
+Add a column "Owner" to the timeline table
+```
+
+```text
+Make the header row of the budget table light blue
+```
+
+A table that the agent makes can have a maximum of 200 rows and 26 columns.
+
+## Pictures
+
+### Add a picture
+
+Do one of these:
+
+- Click **Insert a picture from this computer** in the toolbar, and select a file.
+- Drag a picture file from your computer onto the page.
+- Copy a picture, and paste it into the doc.
+
+TellOffice accepts PNG, JPEG, GIF, WebP and SVG files. A picture can have a maximum size of 10 MB. TellOffice keeps the picture in the data folder on the server.
+
+If a file is not accepted, a message appears at the bottom of the page, for example `That picture is larger than 10 MB. Make it smaller and try again.`
+
+### Change a picture
+
+Click the picture. A bar appears on it.
+
+| Control | What it does |
+| --- | --- |
+| **Left**, **Centre**, **Right** | Sets where the picture sits on the page. |
+| **Width** | Sets the width: **Small** (25%), **Half** (50%), **Large** (75%), **Full** (100%) or **Own size**. |
+| **Alt text** | Opens a field where you describe the picture for people who cannot see it. |
+| **Replace the picture** | Lets you select a different file. |
+| **Delete the picture** | Removes the picture. |
+
+You can also drag a corner of the picture to change its width. While you drag, a label shows the width as a percent of the page.
+
+To add a caption, click the picture, and type in **Add a caption** below it.
+
+### Ask the agent
+
+The agent can change the size, position, caption and alt text of a picture that is in the doc. Example: `Make the picture half width, align it right, and add the caption "Figure 1"`. The agent cannot make a new picture.
+
+## Comments
+
+Select text, and click **Comment on the selection** in the toolbar. Refer to [Comments](comments.md).
+
+## Templates
+
+The Home screen has 8 doc templates, for example **Project proposal** and **Meeting notes**. Refer to [Templates](templates.md).
+
+## Print and PDF
+
+1. Click **File** > **Print or save as PDF**. As an alternative, press Ctrl+P (⌘P on a Mac).
+2. In the print window of the browser, select your printer. For a PDF, select the option of your browser that saves a PDF.
+3. Start the print.
+
+The print shows only the doc, with margins of 1 inch. It does not show the menus, the toolbar or the side panel.
+
+## What is not available in Docs
+
+These items are not built:
+
+- Page size and margins
+- Page breaks
+- Headers, footers and page numbers
+- Footnotes
+- A table of contents
+- Find and replace
+- Suggested edits
+
+The [roadmap](https://github.com/deepmehta11/telloffice/blob/main/ROADMAP.md) lists them.

@@ -1,0 +1,294 @@
+<section class="hero">
+  <div class="hero-text">
+    <h1>The office suite that you tell what to do.</h1>
+    <p class="hero-sub">Write an instruction. An AI agent does the work in a live document or spreadsheet while you watch. Keep the result, or undo it with one click.</p>
+    <div class="hero-cta">
+      <a class="btn ink big" href="/docs/get-started/install/">Run it on your computer</a>
+      <a class="btn big" href="#how">See how it works</a>
+    </div>
+    <p class="hero-note">Open source under Apache-2.0. No account. It works with the model that you select.</p>
+  </div>
+
+  <div class="tw" id="replay" data-tab="doc">
+    <div class="tw-bar">
+      <svg class="tw-logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#141413"/><path d="M20.5 11.5H37L49.500 24V39.500a5.500 5.500 0 0 1-5.500 5.500H31L20.500 54V45a5.500 5.500 0 0 1-5.500-5.500V17a5.500 5.500 0 0 1 5.500-5.500Z" fill="#FAF9F5"/><rect x="22" y="27.5" width="20.5" height="4.6" rx="2.3" fill="#141413"/><rect x="22" y="35.4" width="12.5" height="4.6" rx="2.3" fill="#E07B50"/></svg>
+      <p class="tw-name"><span>Files /</span> <b>Spring launch</b> <i>Saved</i></p>
+      <div class="tw-tabs" role="tablist" aria-label="Tabs of this file">
+        <button type="button" role="tab" id="tw-tab-doc" aria-selected="true" aria-controls="tw-doc" data-tab="doc"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.500h5.500L13 5v8.500a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1ZM9.500 1.500V5H13M5.500 8.500h5M5.500 11h3.500"/></svg>Doc</button>
+        <button type="button" role="tab" id="tw-tab-sheet" aria-selected="false" aria-controls="tw-sheet" data-tab="sheet"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 2.500h11v11h-11zM2.500 6.500h11M2.500 10h11M6.500 2.500v11"/></svg>Sheet</button>
+      </div>
+      <span class="tw-flag">A replay in your browser</span>
+    </div>
+
+    <div class="tw-body">
+      <div class="tw-stage">
+        <div class="tw-doc" id="tw-doc" role="tabpanel" aria-labelledby="tw-tab-doc">
+          <article class="tw-page" id="tw-page">
+            <h2 class="tw-title">Spring launch plan</h2>
+            <p id="tw-intro">We will launch the monthly coffee subscription on 14 April, after two months of tests with a small group of customers who told us what they liked, what they did not like, and what they wanted to pay for each box.</p>
+            <h3>What we ship</h3>
+            <ul>
+              <li>A subscription page with three box sizes</li>
+              <li>A welcome email with brewing notes</li>
+              <li>Free delivery on the first box</li>
+            </ul>
+            <h3>How we will know it worked</h3>
+            <ul>
+              <li>300 subscribers in the first month</li>
+              <li>Fewer than 1 in 10 cancel after the first box</li>
+            </ul>
+          </article>
+        </div>
+
+        <div class="tw-sheet" id="tw-sheet" role="tabpanel" aria-labelledby="tw-tab-sheet" hidden>
+          <div class="tw-fx"><span class="tw-ref" id="tw-ref">A1</span><span class="tw-fx-mark" aria-hidden="true">fx</span><span class="tw-fx-text" id="tw-fx"></span></div>
+          <div class="tw-grid-wrap">
+            <table class="tw-grid" id="tw-grid" aria-label="The Launch budget sheet"></table>
+            <div class="tw-chart" id="tw-chart" hidden></div>
+          </div>
+          <p class="tw-empty" id="tw-sheet-empty">This sheet is empty. Ask for a budget below.</p>
+        </div>
+      </div>
+
+      <aside class="tw-act" aria-label="Activity">
+        <h2>Activity</h2>
+        <ol class="tw-runs" id="tw-runs" aria-live="polite"></ol>
+        <p class="tw-quiet" id="tw-quiet">Nothing yet. Give the agent an instruction.</p>
+        <p class="tw-foot"><span class="tw-dot" aria-hidden="true"></span>Each agent run is one step that you can undo.<button type="button" class="tw-again" id="tw-again" hidden>Start again</button></p>
+      </aside>
+    </div>
+
+    <div class="tw-ask">
+      <div class="tw-chips" id="tw-chips">
+        <button type="button" data-run="risks">Add a Risks section</button>
+        <button type="button" data-run="budget">Make a launch budget</button>
+        <button type="button" data-run="shorter">Shorten the first paragraph</button>
+      </div>
+      <form class="tw-comp" id="tw-form">
+        <label class="vh" for="tw-input">Tell the agent what to write or change</label>
+        <textarea id="tw-input" rows="1" placeholder="Tell the agent what to write or change"></textarea>
+        <div class="tw-comp-bar">
+          <span class="tw-scope" id="tw-scope">Whole doc</span>
+          <span class="tw-model">replay, no model</span>
+          <button class="tw-send" type="submit" aria-label="Send the instruction"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.500M3.500 7.500 8 3l4.500 4.500"/></svg></button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <p class="tw-note">This window is a replay. No model runs on this page. The steps and their names are the ones that the real agent uses.</p>
+</section>
+
+<section class="sec" id="how">
+  <header class="sec-head">
+    <h2>You give the instruction. The agent does the work.</h2>
+    <p>TellOffice is not a chat window beside a document. The agent is in the file with you. It changes the file through small edits that you can see, and you decide what stays.</p>
+  </header>
+  <ol class="steps">
+    <li>
+      <div class="step-text">
+        <h3>Tell it what you need</h3>
+        <p>Type what you need on the Home screen, or in a file that is open. “A trip budget for two people, four days in Lisbon” is enough.</p>
+        <p>You can also start from one of 14 templates, or open a Word, Excel, Markdown, text or CSV file.</p>
+      </div>
+      <figure class="shot"><img src="/img/home.webp" width="2880" height="1800" loading="lazy" alt="The Home screen of TellOffice: a box in which you describe what you need, a row of templates and the recent files."></figure>
+    </li>
+    <li>
+      <div class="step-text">
+        <h3>Watch each change</h3>
+        <p>The agent works in the live file. The Activity list shows each step, and the new parts have a colour until you decide.</p>
+        <p>You can type in the same file while the agent works. You can stop it at any time.</p>
+      </div>
+      <figure class="shot"><img src="/img/doc-run.webp" width="2880" height="1800" loading="lazy" alt="A doc in TellOffice after an agent run: the new section has a colour, and the Activity list shows what the agent did with the Keep and Undo buttons."></figure>
+    </li>
+    <li>
+      <div class="step-text">
+        <h3>Keep it, or undo it</h3>
+        <p>Each run is one step. Click <b>Keep</b> to accept it. Click <b>Undo</b> to remove the full run. The text that you typed stays.</p>
+        <p>Until you decide, the new parts keep their colour. You always see what the agent changed.</p>
+      </div>
+      <figure class="shot crop-act"><img src="/img/doc-run.webp" width="2880" height="1800" loading="lazy" alt="The Activity list with one finished run and its Keep and Undo buttons."></figure>
+    </li>
+    <li>
+      <div class="step-text">
+        <h3>Point at a part</h3>
+        <p>Select a paragraph or some cells, and the instruction applies only there.</p>
+        <p>Or leave a comment on the selection. Address it to the agent to get an edit. Leave it as a note, and your team reads it.</p>
+      </div>
+      <figure class="shot"><img src="/img/comment.webp" width="2880" height="1800" loading="lazy" alt="A doc in TellOffice with a comment attached to one paragraph."></figure>
+    </li>
+  </ol>
+</section>
+
+<section class="sec" id="today">
+  <header class="sec-head">
+    <h2>What it does today</h2>
+    <p>The first release is Docs and Sheets. Each item in this list works now. The agent can do it through a tool, and you can do it by hand.</p>
+  </header>
+  <div class="grid-wrap">
+    <div class="fx" aria-hidden="true"><span class="fx-ref">B13</span><span class="fx-mark">fx</span><span class="fx-text">=COUNTA(B2:C10)&amp;" things that work today"</span></div>
+    <table class="grid">
+      <thead>
+        <tr class="letters" aria-hidden="true"><td></td><td>A</td><td>B</td><td>C</td></tr>
+        <tr><td class="n" aria-hidden="true">1</td><th scope="col"><span class="vh">Area</span></th><th scope="col">Docs</th><th scope="col">Sheets</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="n" aria-hidden="true">2</td><th scope="row">The editor</th><td>A menu bar, a toolbar and a real page, like a word processor</td><td>A grid, a formula bar and sheet tabs, like a spreadsheet</td></tr>
+        <tr><td class="n" aria-hidden="true">3</td><th scope="row">Content</th><td>Headings, lists, tables, pictures and links</td><td>Formulas with 114 functions, on one sheet or across sheets</td></tr>
+        <tr><td class="n" aria-hidden="true">4</td><th scope="row">Formatting</th><td>66 fonts, sizes, colours, alignment and line spacing</td><td>Number formats, cell styles, borders and merged cells</td></tr>
+        <tr><td class="n" aria-hidden="true">5</td><th scope="row">Structure</th><td>An outline of the headings and a word count</td><td>Frozen rows and columns, a filter and sort</td></tr>
+        <tr><td class="n" aria-hidden="true">6</td><th scope="row">Charts and rules</th><td>Tables that the agent can change one cell at a time</td><td>8 chart types, and conditional formatting</td></tr>
+        <tr><td class="n" aria-hidden="true">7</td><th scope="row">Comments</th><td>On a selection, to the agent or to a teammate</td><td>On cells, to the agent or to a teammate</td></tr>
+        <tr><td class="n" aria-hidden="true">8</td><th scope="row">Templates</th><td>8 templates, from a proposal to a status report</td><td>6 templates, from a budget to a sales pipeline</td></tr>
+        <tr><td class="n" aria-hidden="true">9</td><th scope="row">Files in</th><td>Word, Markdown and plain text</td><td>Excel and CSV</td></tr>
+        <tr><td class="n" aria-hidden="true">10</td><th scope="row">Files out</th><td>Word, Markdown, web page, plain text, and PDF by print</td><td>Excel and CSV</td></tr>
+        <tr class="later"><td class="n" aria-hidden="true">11</td><th scope="row">Not built yet</th><td>Page setup, headers and footers, suggesting mode</td><td>Pivot tables, charts inside Excel files</td></tr>
+        <tr class="blank" aria-hidden="true"><td class="n">12</td><td></td><td></td><td></td></tr>
+        <tr class="sum"><td class="n" aria-hidden="true">13</td><th scope="row">Count</th><td class="sel" colspan="2">18 things that work today</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <figure class="shot wide"><img src="/img/sheet.webp" width="2880" height="1800" loading="lazy" alt="A sheet in TellOffice: a table with formulas and number formats, and a chart drawn from it."></figure>
+  <p class="after">Slides, Whiteboard, Design, Data and Motion are not built. They are on the <a href="/roadmap/">roadmap</a>.</p>
+</section>
+
+<section class="sec" id="tools">
+  <header class="sec-head">
+    <h2>The agent uses tools. It does not paste text.</h2>
+    <p>Each feature is a tool that the agent calls. A doc has 9 tools and a sheet has 17. Each tool has a test that runs with no model. A feature gets a button only after the agent can do it.</p>
+    <p><a href="/docs/reference/sheet-agent-tools/">Read the tools of a sheet</a> or <a href="/docs/reference/doc-agent-tools/">the tools of a doc</a>.</p>
+  </header>
+  <div class="trace" role="img" aria-label="An example of one agent run in a sheet. You ask for a budget for the launch with a total. The agent reads the sheet, fills cells A1 to D6, fills the formula B2 times C2 down D2 to D6, formats the cells as currency, and adds a column chart. Then you click Keep.">
+    <div class="trace-row who"><span>You</span><p>A budget for the launch, with a total</p></div>
+    <div class="trace-row"><span>Agent</span><code>read_cells</code><p>Reading the sheet</p></div>
+    <div class="trace-row"><span></span><code>set_cells</code><p>Filling cells <em>A1:D6</em></p></div>
+    <div class="trace-row"><span></span><code>fill_formula</code><p>Filling a formula down <em>D2:D6</em> <em>=B2*C2</em></p></div>
+    <div class="trace-row"><span></span><code>format_cells</code><p>Formatting cells <em>B2:D7</em></p></div>
+    <div class="trace-row"><span></span><code>add_chart</code><p>A column chart of <em>A1:A6</em> and <em>D1:D6</em></p></div>
+    <div class="trace-row who"><span>You</span><p>Keep</p></div>
+  </div>
+</section>
+
+<section class="sec" id="models">
+  <header class="sec-head">
+    <h2>Use the model that you already have.</h2>
+    <p>TellOffice does not sell a model. You connect one on the Models screen, and you can change it at any time.</p>
+  </header>
+  <div class="cols3">
+    <div>
+      <h3>With a key</h3>
+      <p>Paste a key and select a model.</p>
+      <ul class="plain">
+        <li>Anthropic</li><li>OpenAI</li><li>Kimi</li><li>DeepSeek</li><li>OpenRouter</li><li>Any OpenAI-compatible server</li>
+      </ul>
+      <p><a href="/docs/models/keys/">How to connect a key</a></p>
+    </div>
+    <div>
+      <h3>With a plan that you pay for</h3>
+      <p>Sign in, and the agent runs on your plan.</p>
+      <ul class="plain">
+        <li>A ChatGPT plan</li><li>OpenRouter credits</li><li>A GitHub Copilot plan</li>
+      </ul>
+      <p class="fine">These three sign-ins are new. They pass their tests against stand-ins of the providers. They were not yet checked with real accounts. A Claude Pro or Max plan cannot be connected, because Anthropic does not permit it.</p>
+    </div>
+    <div>
+      <h3>On your computer</h3>
+      <p>Use a local model with Ollama. Then the content of your files does not leave your computer.</p>
+      <p><a href="/docs/models/local-models/">How to use a local model</a></p>
+    </div>
+  </div>
+  <figure class="shot wide"><img src="/img/models.webp" width="2880" height="1800" loading="lazy" alt="The Models screen of TellOffice, where you connect a model with a key or with a sign-in."></figure>
+</section>
+
+<section class="sec" id="run">
+  <header class="sec-head">
+    <h2>It runs where you put it.</h2>
+    <p>TellOffice is one program and one folder. There is no account and no sign-up. You need Node 22.13 or later and pnpm.</p>
+  </header>
+  <div class="run">
+    <div class="code" data-lang="sh"><pre><code>git clone {{REPO}}.git
+cd telloffice
+pnpm install
+pnpm start</code></pre></div>
+    <dl class="facts">
+      <div><dt>Then open</dt><dd><code>http://127.0.0.1:4300</code></dd></div>
+      <div><dt>Your files</dt><dd>One folder, <code>telloffice-data</code>. Copy the folder to make a backup.</dd></div>
+      <div><dt>Your keys</dt><dd>Encrypted in the same folder.</dd></div>
+      <div><dt>What leaves your computer</dt><dd>Only the content that the agent sends to the model that you selected.</dd></div>
+    </dl>
+  </div>
+  <p class="caution"><b>TellOffice has no login.</b> Each person who can open the address can read and change each file. Keep it on your computer, or <a href="/docs/self-host/put-a-password-in-front/">put a password in front of it</a>.</p>
+</section>
+
+<section class="sec" id="next">
+  <header class="sec-head">
+    <h2>What comes next</h2>
+    <p>Docs and Sheets come first. The other formats use the same agent, the same Keep and Undo, and the same comments.</p>
+  </header>
+  <dl class="next">
+    <div><dt>Slides</dt><dd>Decks on a fixed canvas, with themes, layouts and a Present mode.</dd></div>
+    <div><dt>Whiteboard</dt><dd>Notes, shapes and connectors that the agent arranges for you.</dd></div>
+    <div><dt>Design</dt><dd>Posters, social images and one-page layouts.</dd></div>
+    <div><dt>Data</dt><dd>Load a CSV file, ask a question in words, get a table and a chart.</dd></div>
+    <div><dt>Motion</dt><dd>Short animated videos that you make with an instruction.</dd></div>
+    <div><dt>Forms</dt><dd>A form that people fill in. The answers go to a sheet.</dd></div>
+    <div><dt>PDF</dt><dd>Read, comment and fill a PDF. Move its text and tables to a doc or a sheet.</dd></div>
+  </dl>
+  <p class="after">None of these is built. <a href="/roadmap/">Read the full roadmap</a>, where each row is an issue that you can pick up.</p>
+</section>
+
+<section class="sec" id="hosted">
+  <header class="sec-head">
+    <h2>Run it yourself now. A hosted version comes later.</h2>
+    <p>The version that you run yourself is the full product, and it stays free. A hosted TellOffice is planned for people who do not want to run a server.</p>
+  </header>
+  <div class="plans">
+    <div class="plan">
+      <p class="plan-state now">Available now</p>
+      <h3>On your computer or your server</h3>
+      <p class="plan-price">Free</p>
+      <ul class="ticks">
+        <li>All features of Docs and Sheets</li>
+        <li>Your model, your key or your plan</li>
+        <li>Your files stay in your folder</li>
+        <li>The source code, under Apache-2.0</li>
+      </ul>
+      <a class="btn ink" href="/docs/get-started/install/">Install TellOffice</a>
+    </div>
+    <div class="plan">
+      <p class="plan-state">Planned</p>
+      <h3>Hosted at telloffice.com</h3>
+      <p class="plan-price">No price yet</p>
+      <ul class="ticks">
+        <li>Nothing to install or update</li>
+        <li>An account, with files that are private to you</li>
+        <li>Bring a model, or use one that is included</li>
+        <li>The same open-source product</li>
+      </ul>
+      <a class="btn" href="{{REPO}}/issues?q=is%3Aissue+%22Hosted+TellOffice%22" rel="noopener">Follow the hosted version on GitHub</a>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="questions">
+  <header class="sec-head">
+    <h2>Questions</h2>
+    <p>More answers are in the <a href="/docs/faq/">documentation</a>.</p>
+  </header>
+  <div class="faq">
+    <details><summary>Is TellOffice free?</summary><p>Yes. The source code has the Apache-2.0 licence. You pay only for the model that you use, if that model costs money.</p></details>
+    <details><summary>Does my content leave my computer?</summary><p>Your files stay in one folder on the machine that runs TellOffice. When the agent works on a file, the text of that file goes to the model that you selected. With a local model, nothing leaves your computer.</p></details>
+    <details><summary>Can it open my Word and Excel files?</summary><p>Yes. It opens Word, Excel, Markdown, text and CSV files, and it saves Word and Excel files. Some parts of a file are not kept. The <a href="/docs/reference/file-formats/">file formats</a> page lists them.</p></details>
+    <details><summary>Which model gives the best result?</summary><p>The agent needs a model that can call tools. The project runs a set of real instructions through a real model to check the agent. Small local models can fail on long instructions.</p></details>
+    <details><summary>Can my team use it?</summary><p>Yes, if you run it on a server that your team can open. There is no login yet, so you must put a password in front of it. Each person who can open the server uses the model that you connected.</p></details>
+    <details><summary>Is there a dark mode?</summary><p>No. TellOffice has one look, and it is light.</p></details>
+  </div>
+</section>
+
+<section class="end">
+  <h2>Tell it what you need.</h2>
+  <p>Four commands start TellOffice on your computer.</p>
+  <div class="hero-cta">
+    <a class="btn ink big" href="/docs/get-started/install/">Install TellOffice</a>
+    <a class="btn big" href="{{REPO}}" rel="noopener">Read the source code</a>
+  </div>
+</section>

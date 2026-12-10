@@ -1,0 +1,87 @@
+import { createHash } from 'node:crypto';
+// Puts the pieces together: one process, one port, one data folder.
+import { serve } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import type { Server as HttpServer } from 'node:http';
+import type { LanguageModel } from 'ai';
+import type { Provider } from '@telloffice/kernel';
+import { languageModel, chatgptModel } from '@telloffice/agent';
+import * as Y from 'yjs';
+import { kitFor, saved } from './formats.ts';
+import { openDb } from './db.ts';
+import { Vault } from './secret.ts';
+import { Store } from './store.ts';
+import { attachSync, createSync } from './sync.ts';
+import { RunManager } from './runs.ts';
+import { Assets } from './assets.ts';
+import { Connect, type ConnectUrls } from './connect.ts';
+import { createApp } from './app.ts';
+import { demoModel } from './demo-model.ts';
+
+export const VERSION = '0.0.1';
+export interface ServerOptions { /** Where the sign-in services are, for tests. */ connect?: Partial<ConnectUrls>; dataDir: string; port?: number; host?: string; webDir?: string | null; demo?: boolean; modelFor?: (p: Provider) => LanguageModel }
+export interface Running { url: string; port: number; store: Store; runs: RunManager; close(): Promise<void> }
+
+export async function startServer(o: ServerOptions): Promise<Running> {
+  const dataDir = resolve(o.dataDir);
+  const db = openDb(dataDir);
+  const store = new Store(db, new Vault(dataDir));
+  store.failInterruptedRuns();
+  for (const id of store.tabsWithoutThumb()) {
+    const tab = store.getTab(id), kit = tab && kitFor(tab.format), state = store.loadDocument(id);
+    if (!kit || !state) continue;
+    const doc = new Y.Doc(); Y.applyUpdate(doc, state);
+    store.setThumb(id, saved(kit, doc).thumb);
+  }
+  const demo = !!o.demo;
+  const connect = new Connect(store, dataDir, o.connect);
+  const modelFor = o.modelFor ?? ((p: Provider) => (p.kind === 'mock' ? demoModel() : p.kind === 'chatgpt' ? chatgptModel(p.model, connect.access(p.id)) : languageModel({ kind: p.kind, baseUrl: p.baseUrl, model: p.model, effort: p.effort, apiKey: store.providerKey(p.id) })));
+  const sync = createSync(store);
+  const runs = new RunManager(store, sync, modelFor);
+  // The page names its script and style files by their contents, so it changes whenever the browser app is rebuilt.
+  const index = o.webDir && existsSync(join(o.webDir, 'index.html')) ? readFileSync(join(o.webDir, 'index.html'), 'utf8') : null;
+  const build = index ? createHash('sha1').update(index).digest('hex').slice(0, 12) : 'dev';
+  const docFor = (tabId: string): Y.Doc | null => {
+    const live = sync.documents.get(tabId);
+    if (live) return live;
+    const state = store.loadDocument(tabId);
+    if (!state) return null;
+    const doc = new Y.Doc(); Y.applyUpdate(doc, state);
+    return doc;
+  };
+  const app = createApp({ store, runs, modelFor, demo, version: VERSION, build, assets: new Assets(dataDir), connect, docFor });
+
+  if (o.webDir && index) {
+    app.use('*', async (c, next) => {
+      await next();
+      if (!c.req.path.startsWith('/api/')) c.header('Cache-Control', c.req.path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
+    });
+    app.use('/assets/*', serveStatic({ root: o.webDir }));
+    app.use('/*', serveStatic({ root: o.webDir }));
+    app.get('*', c => c.html(index)); // the browser app handles its own page addresses
+  } else {
+    app.get('/', c => c.text('TellOffice server is running. The browser app has not been built yet: run "pnpm build".'));
+  }
+
+  const host = o.host ?? '127.0.0.1';
+  const http = await new Promise<HttpServer>((ok, fail) => {
+    const s = serve({ fetch: app.fetch, port: o.port ?? 4300, hostname: host }, () => ok(s as HttpServer));
+    (s as HttpServer).once('error', fail);
+  });
+  const wss = attachSync(http, sync);
+  const address = http.address();
+  const port = typeof address === 'object' && address ? address.port : (o.port ?? 4300);
+  connect.port = port;
+  return {
+    url: `http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`, port, store, runs,
+    async close() {
+      await runs.close();
+      for (const ws of wss.clients) ws.terminate();
+      wss.close();
+      await new Promise<void>(r => http.close(() => r()));
+      db.close();
+    },
+  };
+}

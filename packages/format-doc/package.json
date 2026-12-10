@@ -1,0 +1,22 @@
+{
+  "name": "@telloffice/format-doc",
+  "version": "0.0.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./model": "./src/model.ts",
+    "./format": "./src/format.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@telloffice/kernel": "workspace:*",
+    "docx": "^9.16.2",
+    "fflate": "^0.8.4",
+    "yjs": "^13.6.33",
+    "zod": "^4.6.7"
+  }
+}

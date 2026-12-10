@@ -1,0 +1,25 @@
+# Dependencies and builds
+node_modules
+dist
+
+# Your files, your model keys and the key that unlocks them. Never commit this folder.
+telloffice-data
+*.log
+
+# Local settings and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.claude/
+.wrangler/
+.cloudflare/
+
+# Working notes that are not part of the published project
+PLAN.md
+DEVELOPMENT.md
+mockups/
+
+# Machine files
+.DS_Store

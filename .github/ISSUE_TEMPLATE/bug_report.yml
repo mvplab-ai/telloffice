@@ -1,0 +1,44 @@
+name: Bug report
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Do not put a model key, a token or a private document in this report. For a security problem, use the Security tab.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: Give the steps, one in each line. If you gave the agent an instruction, write the instruction.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What occurred?
+      description: Add a screenshot or the message that you saw.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where is the problem?
+      options: [Docs, Sheets, The agent, Models and sign-in, Files in and out, Comments, Install and run, Website and documentation, Other]
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      description: The provider and the model name, if the agent is part of the problem.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The commit, and how you run TellOffice (pnpm start, Docker), your system and your browser.

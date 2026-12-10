@@ -1,0 +1,27 @@
+name: Feature request
+description: Something that you want TellOffice to do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What did you try to do?
+      description: Describe the task, not the button.
+    validations:
+      required: true
+  - type: textarea
+    id: blocker
+    attributes:
+      label: What stopped you?
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: When is it done?
+      description: Tell us what the agent must be able to do and what a person must be able to do by hand.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Docs, Sheets, The agent, Models and sign-in, Files in and out, Working together, Running it, A new format, Other]

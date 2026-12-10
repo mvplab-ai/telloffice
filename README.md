@@ -1,0 +1,79 @@
+<p align="center"><img src="brand/telloffice-mark.svg" width="72" alt=""></p>
+
+# TellOffice
+
+**The office suite that you tell what to do.** You write an instruction. An AI agent does the work in a live document or spreadsheet. You watch each change, and you keep it or undo it with one click.
+
+TellOffice is open source. It runs on your computer or on your server, it has no account, and it works with the model that you select: Claude, OpenAI, Kimi, DeepSeek, a local model with Ollama, or a ChatGPT, OpenRouter or GitHub Copilot plan.
+
+[Website](https://telloffice.com) · [Documentation](https://telloffice.com/docs/) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
+
+![A doc in TellOffice after an agent run: the new section has a colour, and the Activity list shows the Keep and Undo buttons](docs/screenshots/doc.jpg)
+
+![A sheet in TellOffice: a monthly budget with formulas, and a chart that the agent added](docs/screenshots/sheet.jpg)
+
+## What it does today
+
+The first release is **Docs and Sheets**.
+
+- **Docs** have the layout of a word processor: a menu bar, a toolbar and a real page. They have text formatting with 66 fonts, tables, pictures, comments, templates, and Word files in and out.
+- **Sheets** work like a spreadsheet: formulas with 114 functions, number formats, charts, conditional formatting, filters, frozen rows and columns, merged cells, comments, templates, and Excel and CSV files in and out.
+- **The agent** can do each of these things through its own tools. You can limit it to a selection, stop it, and undo a full run as one step. You can also work by hand in the same file.
+- **Comments** attach to a part of a file. Address a comment to the agent, and the agent answers with an edit. Leave a comment as a note, and your team reads it.
+
+Slides, Whiteboard, Design, Data and Motion are on the [roadmap](ROADMAP.md). They are not built.
+
+## Run it
+
+You need Node 22.13 or newer and pnpm.
+
+```
+git clone https://github.com/deepmehta11/telloffice.git
+cd telloffice
+pnpm install
+pnpm start
+```
+
+Open http://127.0.0.1:4300, go to **Models**, and connect a model. Then describe what you need on the Home screen.
+
+### Connecting a model
+
+| How | What it uses | What you do |
+| --- | --- | --- |
+| A key | Anthropic, OpenAI, Kimi, DeepSeek, OpenRouter, Ollama, or any OpenAI-compatible server | Paste the key and pick a model |
+| Continue with ChatGPT | Your ChatGPT plan (Go, Plus, Pro or Business), with no API key and no separate bill | Sign in at OpenAI and approve TellOffice |
+| Sign in with OpenRouter | Your OpenRouter credits, for GPT, Claude, Gemini, DeepSeek and many more | Approve TellOffice at OpenRouter; it receives a key of its own |
+| Use GitHub Copilot | The Copilot plan of the GitHub account this machine is signed in to | Run `pnpm --filter @telloffice/agent add @microsoft/copilot-sdk` once (it brings GitHub's 245 MB runtime), sign in with GitHub's Copilot CLI (`copilot`, then `/login`), restart, then press the button |
+
+The three sign-ins are new and have been tested against stand-ins for the providers, not yet with real accounts. Claude plans (Pro, Max) cannot be connected: Anthropic does not allow other apps to use them, so Claude needs an API key.
+
+A connected account belongs to the server, not to a person. Everyone who can open this TellOffice server uses it, so connect a plan only on a machine that is yours alone.
+
+Your files and settings live in one folder, `./telloffice-data`. Back that folder up and you have backed up everything. Model keys are encrypted in it; the key that unlocks them is `secret.key` in the same folder.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `PORT` | `4300` | Port to listen on |
+| `HOST` | `127.0.0.1` | Set to `0.0.0.0` to accept connections from other machines |
+| `TELLOFFICE_DATA` | `./telloffice-data` | Where files and settings are kept |
+| `TELLOFFICE_DEMO_MODEL` | off | Set to `1` to add a scripted "Demo" model with no AI in it, for trying the app without a key |
+
+## Put it on a server
+
+```
+docker build -f docker/Dockerfile -t telloffice .
+docker run -p 4300:4300 -v telloffice-data:/data telloffice
+```
+
+The project does not test or publish the Docker image yet. You build it from the source.
+
+There is no login yet. Anyone who can reach the address can read and change every file and spend your model credit, so keep it on a private network or behind something that asks for a password.
+
+## Work on it
+
+```
+pnpm dev        # server on 4300, browser app with live reload on 4301
+pnpm test       # tool tests and the full agent loop against a real live document
+pnpm typecheck
+MODEL_NAME=qwen3.5:9b pnpm check:model   # real instructions through a real model (Ollama by default)
+```

@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+  - site
+allowBuilds:
+  esbuild: true
+  # Comes with the optional Copilot add-on. Its prebuilt binary is used, so its build script never needs to run.
+  koffi: false

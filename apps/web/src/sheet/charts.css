@@ -1,0 +1,48 @@
+/* Charts on a sheet. Every class starts with sh-ch- so nothing here can touch the grid or another format. Light only. */
+
+/* the chart itself: a quiet card that sits on the cells and scrolls with them */
+.sh-ch-box{position:absolute;pointer-events:auto;cursor:default;outline:0;border-radius:8px;background:var(--surface);box-shadow:0 0 0 1px var(--line2),0 1px 2px rgba(var(--sh),.05),0 10px 22px -16px rgba(var(--sh),.3)}
+.sh-ch-box.tint{box-shadow:0 0 0 2px var(--acc),0 10px 22px -16px rgba(var(--sh),.3)}
+.sh-ch-box.on{cursor:move;box-shadow:0 0 0 2px var(--sel-line),0 12px 26px -14px rgba(var(--sh),.34)}
+.sh-ch-svg{display:block;border-radius:8px;font-family:var(--sans);font-variant-numeric:tabular-nums}
+
+/* shown on the chart when the mouse is over it or it is selected */
+.sh-ch-edit{position:absolute;top:8px;right:8px;height:24px;padding:0 10px;border:0;border-radius:6px;background:var(--surface);box-shadow:0 0 0 1px var(--line2),0 2px 6px -2px rgba(var(--sh),.2);font-size:12px;font-weight:500;color:var(--ink2);opacity:0;cursor:pointer;transition:opacity .12s}
+.sh-ch-box:hover .sh-ch-edit,.sh-ch-box.on .sh-ch-edit,.sh-ch-edit:focus-visible{opacity:1}
+.sh-ch-edit:hover{background:var(--hover);color:var(--ink)}
+.sh-ch-grip{position:absolute;width:10px;height:10px;border-radius:50%;background:var(--surface);box-shadow:0 0 0 1.5px var(--sel-line)}
+.sh-ch-grip.nw{left:-5px;top:-5px;cursor:nwse-resize}
+.sh-ch-grip.se{right:-5px;bottom:-5px;cursor:nwse-resize}
+.sh-ch-grip.ne{right:-5px;top:-5px;cursor:nesw-resize}
+.sh-ch-grip.sw{left:-5px;bottom:-5px;cursor:nesw-resize}
+
+/* the editor that opens beside a chart */
+.menu.sh-ch-pop{gap:12px;padding:12px;font-size:13px}
+.sh-ch-types{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.sh-ch-type{height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0 2px;border:0;border-radius:8px;background:transparent;font-size:10.5px;line-height:1.1;text-align:center;color:var(--ink2)}
+.sh-ch-type:hover{background:var(--hover)}
+.sh-ch-type.on{background:var(--hover);color:var(--ink);font-weight:600;box-shadow:inset 0 0 0 1px var(--line2)}
+.sh-ch-field{min-width:0;display:flex;flex-direction:column;gap:4px;font-size:11.5px;font-weight:500;color:var(--muted)}
+.sh-ch-field input,.sh-ch-field select{width:100%;min-width:0;height:30px;padding:0 9px;border:0;border-radius:7px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line2);font-size:13px;font-weight:400;color:var(--ink)}
+.sh-ch-field select{padding:0 5px}
+.sh-ch-field input:focus,.sh-ch-field select:focus{outline:0;background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--sel-line)}
+.sh-ch-field input[aria-invalid="true"]{box-shadow:inset 0 0 0 1.5px var(--bad)}
+.sh-ch-note{margin-top:-6px;font-size:11.5px;font-weight:400;line-height:1.35;color:var(--muted)}
+.sh-ch-field .sh-ch-note{margin-top:0}
+.sh-ch-note.bad{color:var(--bad)}
+.sh-ch-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sh-ch-ticks{display:flex;flex-direction:column;gap:7px}
+.sh-ch-tick{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink2)}
+.sh-ch-tick input{flex:none;width:15px;height:15px;margin:0;accent-color:var(--acc)}
+.sh-ch-pals{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.sh-ch-pal{height:26px;display:flex;align-items:center;padding:0 6px;border:0;border-radius:7px;background:transparent}
+.sh-ch-pal:hover{background:var(--hover)}
+.sh-ch-pal.on{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.sh-ch-pal i{flex:1;height:12px}
+.sh-ch-pal i:first-child{border-radius:3px 0 0 3px}
+.sh-ch-pal i:last-child{border-radius:0 3px 3px 0}
+.sh-ch-foot{display:flex;align-items:center;justify-content:space-between;margin-top:2px}
+.sh-ch-del{height:28px;padding:0 8px;margin-left:-8px;border:0;border-radius:7px;background:transparent;font-size:12.5px;font-weight:500;color:var(--bad)}
+.sh-ch-del:hover{background:var(--hover)}
+
+@media print{.sh-ch-edit,.sh-ch-grip,.sh-ch-pop{display:none!important}.sh-ch-box{box-shadow:0 0 0 1px var(--line2)}}

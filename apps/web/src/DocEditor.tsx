@@ -1,0 +1,367 @@
+// The Doc editor: a Tiptap editor bound to the tab's live document, laid out the way word processors are:
+// a menu bar, a toolbar docked across the top, an outline at the side and a real page on a canvas.
+import { useEffect, useReducer, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type * as Y from 'yjs';
+import { EditorContent, useEditor, type Editor } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import Collaboration, { isChangeOrigin } from '@tiptap/extension-collaboration';
+import UniqueID from '@tiptap/extension-unique-id';
+import Placeholder from '@tiptap/extension-placeholder';
+import { Extension } from '@tiptap/core';
+import { TextStyleKit } from '@tiptap/extension-text-style';
+import TextAlign from '@tiptap/extension-text-align';
+import Subscript from '@tiptap/extension-subscript';
+import Superscript from '@tiptap/extension-superscript';
+import type { FileSummary } from '@telloffice/kernel';
+import { ID_NODES, blockId, toMarkdown } from '@telloffice/format-doc/model';
+import { api, download, go } from './lib.ts';
+import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, key, type MenuItem } from './ui.tsx';
+import type { ViewProps } from './views.tsx';
+import { DocImage, NoteMarks, TableParts, TablePicker, insertImages, insertTable, notices, pickImage, showNotes } from './doc/parts.tsx';
+import './doc/doc.css';
+
+const ZOOMS = [50, 75, 90, 100, 125, 150, 200];
+const SPACINGS = ['1', '1.15', '1.5', '2'];
+const sep: MenuItem = { sep: true };
+
+export function DocView(props: ViewProps) {
+  const { tabId, doc, tinted, dock, menus, onScope, onEmpty, notes, onNote } = props;
+  const [editor, setEditor] = useState<Editor | null>(null);
+  // Comments are drawn over the text they are about. The comments themselves live in the file page, which passes them in.
+  const notesKey = JSON.stringify(notes ?? []), activeNote = notes?.find(n => n.active)?.id;
+  useEffect(() => { if (editor) showNotes(editor, notes ?? []); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [editor, notesKey]);
+  useEffect(() => { if (editor) (editor.storage as unknown as { noteMarks: { onNote: ((id: string) => void) | null } }).noteMarks.onNote = onNote ?? null; }, [editor, onNote]);
+  useEffect(() => {
+    if (!editor || !activeNote) return;
+    const t = requestAnimationFrame(() => editor.view.dom.querySelector(`[data-note="${CSS.escape(activeNote)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    return () => cancelAnimationFrame(t);
+  }, [editor, activeNote]);
+  const onComment = () => (props as { onComment?: () => void }).onComment?.();
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    let t = 0;
+    const on = (e: Event) => { setNotice((e as CustomEvent<string>).detail); clearTimeout(t); t = window.setTimeout(() => setNotice(''), 7000); };
+    notices.addEventListener('note', on);
+    return () => { notices.removeEventListener('note', on); clearTimeout(t); };
+  }, []);
+  // The toolbar and the selection read the cursor, so redraw whenever it moves, not only when the text changes.
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => { if (!editor) return; editor.on('transaction', redraw); return () => { editor.off('transaction', redraw); }; }, [editor]);
+  const [zoom, setZoomState] = useState(() => Number(localStorage.getItem('telloffice.zoom')) || 100);
+  const [rail, setRail] = useState(() => localStorage.getItem('telloffice.outline') !== 'off');
+  const setZoom = (z: number) => { const v = Math.min(200, Math.max(50, z)); setZoomState(v); localStorage.setItem('telloffice.zoom', String(v)); };
+  const selected = editor ? selectedBlocks(editor) : [];
+  const phrase = editor && selected.length ? selectedPhrase(editor) : '';
+  const scopeKey = `${selected.join(' ')}|${phrase}`;
+  useEffect(() => {
+    const short = (n: number) => (phrase.length > n ? phrase.slice(0, n).trimEnd() + '…' : phrase);
+    onScope(selected.length ? { chip: phrase ? `“${short(28)}”` : selected.length === 1 ? '1 block' : `${selected.length} blocks`, label: phrase ? `“${short(40)}”` : selected.length === 1 ? 'One selected block' : `${selected.length} selected blocks`, blockIds: selected, text: phrase || null } : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopeKey, onScope]);
+  const empty = editor ? editor.isEmpty : true;
+  useEffect(() => { onEmpty(empty); }, [empty, onEmpty]);
+  const outline = editor ? headings(editor) : [];
+  const words = editor ? (editor.getText().match(/\S+/g) ?? []).length : 0;
+  const view = { zoom, setZoom, rail, setRail: (on: boolean) => { setRail(on); localStorage.setItem('telloffice.outline', on ? 'on' : 'off'); } };
+  return (
+    <div className="work">
+      {editor && menus && createPortal(<Menus editor={editor} doc={doc} view={view} tabId={tabId} onComment={onComment} />, menus)}
+      {editor && <div className="toolrow"><Toolbar editor={editor} view={view} onComment={onComment} /></div>}
+      <div className="cols">
+        {rail && <nav className="rail" aria-label="Outline">
+          <h3>Outline</h3>
+          {outline.length === 0 && <p className="muted" style={{ padding: '0 10px', fontSize: 12.5 }}>Headings will appear here.</p>}
+          {outline.map(h => <button key={h.id} className={`nav l${h.level}`} onClick={() => document.querySelector(`[data-id="${CSS.escape(h.id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{h.text}{tinted.includes(h.id) && <span className="dot end" title="Changed by the agent" />}</button>)}
+        </nav>}
+        <main className="main canvas">
+          <div className="scroll pages"><article className="paper doc" style={{ zoom: zoom / 100 }}><Inner doc={doc} tinted={tinted} onEditor={setEditor} /></article></div>
+          {notice && <div className="docnote" role="alert">{notice}</div>}
+          {editor && <span className="wc" role="status">{words === 1 ? '1 word' : `${words.toLocaleString()} words`}</span>}
+          {dock}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+interface ViewState { zoom: number; setZoom(z: number): void; rail: boolean; setRail(on: boolean): void }
+const fileName = () => document.title.replace(/ · TellOffice$/, '').replace(/[\\/:*?"<>|]/g, ' ').trim() || 'Untitled';
+const MARKS = ['bold', 'italic', 'underline', 'strike', 'code', 'subscript', 'superscript', 'textStyle'];
+const clearLook = (editor: Editor) => { let ch = editor.chain().focus(); for (const m of MARKS) ch = ch.unsetMark(m); ch.run(); };
+const setSpacing = (editor: Editor, v: string) => editor.chain().focus().updateAttributes('paragraph', { lineHeight: v || null }).updateAttributes('heading', { lineHeight: v || null }).run();
+function setLink(editor: Editor) {
+  const c = editor.chain().focus();
+  if (editor.isActive('link')) { c.unsetLink().run(); return; }
+  const sel = editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to).trim();
+  if (/^https?:\/\/\S+$/.test(sel)) c.setLink({ href: sel }).run();
+  else c.insertContent('[label](https://)').run();
+}
+
+/** File, Edit, View, Insert, Format. Every command here also has a toolbar button, a shortcut, or can be asked of the agent. */
+function Menus({ editor, doc, view, tabId, onComment }: { editor: Editor; doc: Y.Doc; view: ViewState; tabId: string; onComment(): void }) {
+  const c = () => editor.chain().focus();
+  const align = (['center', 'right', 'justify'] as const).find(a => editor.isActive({ textAlign: a })) ?? 'left';
+  const spacing = String(editor.getAttributes('paragraph').lineHeight ?? editor.getAttributes('heading').lineHeight ?? '');
+  const say = (message: string) => notices.dispatchEvent(new CustomEvent('note', { detail: message }));
+  // The web page download carries its pictures inside it, so the one file can be sent to anyone.
+  const html = async () => {
+    const page = new DOMParser().parseFromString(editor.getHTML(), 'text/html');
+    await Promise.all([...page.querySelectorAll('img')].map(async img => {
+      const src = img.getAttribute('src') ?? '';
+      if (!src.startsWith('/api/assets/')) return;
+      try {
+        const blob = await (await fetch(src)).blob();
+        img.setAttribute('src', await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(r.error); r.readAsDataURL(blob); }));
+      } catch { img.setAttribute('src', location.origin + src); }
+    }));
+    return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${fileName().replace(/[<&]/g, '')}</title><style>body{max-width:6.5in;margin:1in auto;padding:0 24px;font:12pt/1.5 Georgia,serif;color:#222}h1{font-size:26pt;line-height:1.2}h2{font-size:17pt}h3{font-size:13.5pt}blockquote{margin-left:0;padding-left:14px;border-left:2px solid #ccc;color:#555}table{border-collapse:collapse;width:100%;margin:1em 0}td,th{border:1px solid #aaa;padding:6px 9px;text-align:left;vertical-align:top}th{background:#f3f2ec}td p,th p{margin:0}figure{margin:1em 0}img{max-width:100%;height:auto}figcaption{font-size:.85em;color:#666;margin-top:.4em}</style></head><body>\n${page.body.innerHTML}\n</body></html>\n`;
+  };
+  const word = async () => {
+    try {
+      const res = await fetch(`/api/tabs/${tabId}/export/docx`);
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `The Word file could not be made (the server answered ${res.status}).`);
+      const url = URL.createObjectURL(await res.blob()), a = document.createElement('a');
+      a.href = url; a.download = `${fileName()}.docx`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { say(e instanceof Error ? e.message : 'The Word file could not be made.'); }
+  };
+  const hasSelection = !editor.state.selection.empty;
+  const inTable = editor.isActive('table'), can = editor.can();
+  const file: MenuItem[] = [
+    { label: 'New doc', icon: 'plus', run: () => { void api<FileSummary>('/files', { json: { name: 'Untitled doc', format: 'doc' } }).then(f => go(`/f/${f.id}`)); } },
+    sep,
+    { label: 'Download as Word (.docx)', run: () => { void word(); } },
+    { label: 'Download as Markdown (.md)', run: () => download(`${fileName()}.md`, toMarkdown(doc).replaceAll('](/api/assets/', `](${location.origin}/api/assets/`), 'text/markdown') },
+    { label: 'Download as web page (.html)', run: () => { void html().then(page => download(`${fileName()}.html`, page, 'text/html')); } },
+    { label: 'Download as plain text (.txt)', run: () => download(`${fileName()}.txt`, editor.getText({ blockSeparator: '\n\n' }), 'text/plain') },
+    sep,
+    { label: 'Print or save as PDF', icon: 'print', hint: key('P'), run: () => print() },
+  ];
+  const edit: MenuItem[] = [
+    { label: 'Undo', icon: 'undo', hint: key('Z'), disabled: !editor.can().undo(), run: () => c().undo().run() },
+    { label: 'Redo', icon: 'redo', hint: key('Z', true), disabled: !editor.can().redo(), run: () => c().redo().run() },
+    sep,
+    { label: 'Select all', hint: key('A'), run: () => c().selectAll().run() },
+  ];
+  const see: MenuItem[] = [
+    { label: 'Show outline', on: view.rail, run: () => view.setRail(!view.rail) },
+    sep,
+    { label: 'Zoom in', run: () => view.setZoom(ZOOMS.find(z => z > view.zoom) ?? 200) },
+    { label: 'Zoom out', run: () => view.setZoom([...ZOOMS].reverse().find(z => z < view.zoom) ?? 50) },
+    { label: 'Actual size (100%)', on: view.zoom === 100, run: () => view.setZoom(100) },
+  ];
+  const insert: MenuItem[] = [
+    { label: 'Table', icon: 'table', run: () => insertTable(editor, 3, 3) },
+    { label: 'Picture from this computer', icon: 'image', run: () => pickImage(f => { void insertImages(editor, [f]); }) },
+    { label: 'Comment', icon: 'comment', disabled: !hasSelection, run: onComment },
+    sep,
+    { label: 'Link', icon: 'link', hint: key('K', true), run: () => setLink(editor) },
+    { label: 'Divider', icon: 'rule', run: () => c().setHorizontalRule().run() },
+    sep,
+    { label: 'Bulleted list', icon: 'ul', on: editor.isActive('bulletList'), run: () => c().toggleBulletList().run() },
+    { label: 'Numbered list', icon: 'ol', on: editor.isActive('orderedList'), run: () => c().toggleOrderedList().run() },
+    { label: 'Quote', icon: 'quote', on: editor.isActive('blockquote'), run: () => c().toggleBlockquote().run() },
+    { label: 'Code block', icon: 'code', on: editor.isActive('codeBlock'), run: () => c().toggleCodeBlock().run() },
+  ];
+  const format: MenuItem[] = [
+    { label: 'Bold', on: editor.isActive('bold'), hint: key('B'), run: () => c().toggleBold().run() },
+    { label: 'Italic', on: editor.isActive('italic'), hint: key('I'), run: () => c().toggleItalic().run() },
+    { label: 'Underline', on: editor.isActive('underline'), hint: key('U'), run: () => c().toggleUnderline().run() },
+    { label: 'Strikethrough', on: editor.isActive('strike'), run: () => c().toggleStrike().run() },
+    { label: 'Superscript', on: editor.isActive('superscript'), run: () => c().unsetSubscript().toggleSuperscript().run() },
+    { label: 'Subscript', on: editor.isActive('subscript'), run: () => c().unsetSuperscript().toggleSubscript().run() },
+    sep,
+    { label: 'Align left', on: align === 'left', run: () => c().unsetTextAlign().run() },
+    { label: 'Centre', on: align === 'center', run: () => c().setTextAlign('center').run() },
+    { label: 'Align right', on: align === 'right', run: () => c().setTextAlign('right').run() },
+    { label: 'Justify', on: align === 'justify', run: () => c().setTextAlign('justify').run() },
+    sep,
+    ...['', ...SPACINGS].map(v => ({ label: v ? `Line spacing ${v}` : 'Line spacing normal', on: spacing === v, run: () => setSpacing(editor, v) })),
+    sep,
+    { label: 'Clear formatting', icon: 'clear', run: () => clearLook(editor) },
+  ];
+  const cell = (label: string, run: () => void, disabled = !inTable, more: Partial<MenuItem> = {}): MenuItem => ({ label, disabled, run, ...more });
+  const table: MenuItem[] = [
+    { label: 'Insert table', icon: 'table', run: () => insertTable(editor, 3, 3) },
+    sep,
+    cell('Insert row above', () => c().addRowBefore().run()),
+    cell('Insert row below', () => c().addRowAfter().run()),
+    cell('Insert column left', () => c().addColumnBefore().run()),
+    cell('Insert column right', () => c().addColumnAfter().run()),
+    sep,
+    cell('Delete row', () => c().deleteRow().run()),
+    cell('Delete column', () => c().deleteColumn().run()),
+    cell('Delete table', () => c().deleteTable().run(), !inTable, { icon: 'trash' }),
+    sep,
+    cell('Merge cells', () => c().mergeCells().run(), !inTable || !can.mergeCells()),
+    cell('Split cell', () => c().splitCell().run(), !inTable || !can.splitCell()),
+    sep,
+    cell('Header row', () => c().toggleHeaderRow().run(), !inTable, { on: inTable && headerRow(editor) }),
+    cell('Header column', () => c().toggleHeaderColumn().run(), !inTable, { on: inTable && headerColumn(editor) }),
+  ];
+  return <><Menu label="File" items={file} width={268} /><Menu label="Edit" items={edit} /><Menu label="View" items={see} /><Menu label="Insert" items={insert} width={252} /><Menu label="Format" items={format} /><Menu label="Table" items={table} /></>;
+}
+
+/** The table the cursor is in, if any. */
+function tableAt(editor: Editor) {
+  const { $from } = editor.state.selection;
+  for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'table') return $from.node(d);
+  return null;
+}
+function headerRow(editor: Editor): boolean {
+  const first = tableAt(editor)?.firstChild;
+  let all = !!first?.childCount;
+  first?.forEach(cellNode => { if (cellNode.type.name !== 'tableHeader') all = false; });
+  return all;
+}
+function headerColumn(editor: Editor): boolean {
+  const t = tableAt(editor);
+  let all = !!t?.childCount;
+  t?.forEach(row => { if (row.firstChild?.type.name !== 'tableHeader') all = false; });
+  return all;
+}
+
+/** A doc's miniature: the first lines of the page, in their own fonts and colours. */
+export function DocThumb({ data }: { data: { t: string; level?: number; text: string; align?: string; font?: string; color?: string; rows?: string[][] }[] | null }) {
+  return (
+    <div className="pm" aria-hidden="true">
+      {(data ?? []).map((l, i) => {
+        const style = { textAlign: l.align as 'left' | undefined, fontFamily: l.font, color: l.color };
+        if (l.t === 'divider') return <hr key={i} />;
+        if (l.t === 'table') return <table key={i} style={{ fontFamily: l.font }}><tbody>{(l.rows ?? []).map((r, y) => <tr key={y}>{r.map((cellText, x) => <td key={x}>{cellText}</td>)}</tr>)}</tbody></table>;
+        if (l.t === 'image') return <div key={i} className="img" />;
+        if (l.t === 'heading') return <div key={i} className={`h${l.level ?? 1}`} style={style}>{l.text}</div>;
+        if (l.t === 'bullet_list' || l.t === 'numbered_list') return <div key={i} className="li" style={style}>{l.text.split('\n').map((x, n) => `${l.t === 'numbered_list' ? `${n + 1}.` : '•'} ${x}`).join('\n')}</div>;
+        return <p key={i} className={l.t === 'quote' ? 'q' : undefined} style={style}>{l.text}</p>;
+      })}
+    </div>
+  );
+}
+
+function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEditor(e: Editor | null): void }) {
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({ undoRedo: false, trailingNode: false, link: { openOnClick: false, autolink: true } }),
+      Collaboration.configure({ document: doc, field: 'default' }),
+      UniqueID.configure({ types: ID_NODES, attributeName: 'id', generateID: () => blockId(), filterTransaction: tr => !isChangeOrigin(tr) }),
+      TextStyleKit.configure({ lineHeight: false }), // line spacing belongs to the paragraph, as in Word; see LineSpacing
+      TextAlign.configure({ types: ['heading', 'paragraph'] }),
+      LineSpacing, Subscript, Superscript,
+      ...TableParts, DocImage, NoteMarks,
+      Placeholder.configure({ placeholder: 'Write here, or tell the agent what to make in the box below' }),
+    ],
+    editorProps: { attributes: { 'aria-label': 'Document', spellcheck: 'true' } },
+    shouldRerenderOnTransaction: true,
+  }, [doc]);
+  useEffect(() => { onEditor(editor); return () => onEditor(null); }, [editor, onEditor]);
+  return (
+    <>
+      {tinted.length > 0 && <style>{`${tinted.map(id => `.ProseMirror>[data-id="${CSS.escape(id)}"]`).join(',')}{background:var(--acc-tint);box-shadow:-10px 0 0 var(--acc-tint),10px 0 0 var(--acc-tint)}`}</style>}
+      <EditorContent editor={editor} />
+    </>
+  );
+}
+
+/** Line spacing as a paragraph setting. Stored as the `lineHeight` attribute, the same one the agent's format tool writes. */
+const LineSpacing = Extension.create({
+  name: 'lineSpacing',
+  addGlobalAttributes() {
+    return [{ types: ['paragraph', 'heading'], attributes: { lineHeight: { default: null, parseHTML: (el: HTMLElement) => el.style.lineHeight || null, renderHTML: (a: { lineHeight?: string | null }) => (a.lineHeight ? { style: `line-height:${a.lineHeight}` } : {}) } } }];
+  },
+});
+
+/** Hand controls for text, in the order word processors use. Everything here can also be asked of the agent, which stores the same formatting. */
+export function Toolbar({ editor, view, onComment }: { editor: Editor; view: ViewState; onComment?(): void }) {
+  const style = editor.isActive('heading', { level: 1 }) ? '1' : editor.isActive('heading', { level: 2 }) ? '2' : editor.isActive('heading', { level: 3 }) ? '3' : 'p';
+  const ts = editor.getAttributes('textStyle') as { fontFamily?: string | null; fontSize?: string | null; color?: string | null; backgroundColor?: string | null };
+  const font = ts.fontFamily ?? '', size = /^([\d.]+)pt$/.exec(ts.fontSize ?? '')?.[1] ?? '';
+  const normal = style === '1' ? 26 : style === '2' ? 17 : style === '3' ? 13.5 : 12; // the size text has when none is set
+  const align = (['center', 'right', 'justify'] as const).find(a => editor.isActive({ textAlign: a })) ?? 'left';
+  const spacing = String(editor.getAttributes('paragraph').lineHeight ?? editor.getAttributes('heading').lineHeight ?? '');
+  const c = () => editor.chain().focus();
+  const setSize = (v: number | null) => { if (v) c().setFontSize(`${v}pt`).run(); else c().unsetFontSize().run(); };
+  const step = (by: number) => setSize(Math.min(200, Math.max(1, Math.round((size ? Number(size) : normal) + by))));
+  const rest = (
+    <>
+      <B n="quote" label="Quote" on={editor.isActive('blockquote')} run={() => c().toggleBlockquote().run()} />
+      <B n="rule" label="Divider" run={() => c().setHorizontalRule().run()} />
+      <B n="code" label="Code" on={editor.isActive('code')} run={() => c().toggleCode().run()} />
+      <B text="x²" label="Superscript" on={editor.isActive('superscript')} run={() => c().unsetSubscript().toggleSuperscript().run()} />
+      <B text="x₂" label="Subscript" on={editor.isActive('subscript')} run={() => c().unsetSuperscript().toggleSubscript().run()} />
+      <B n="clear" label="Clear formatting" run={() => clearLook(editor)} />
+    </>
+  );
+  return (
+    <div className="tools" role="toolbar" aria-label="Formatting">
+      <B n="undo" label={`Undo your last edit (${key('Z')})`} run={() => c().undo().run()} disabled={!editor.can().undo()} />
+      <B n="redo" label={`Redo (${key('Z', true)})`} run={() => c().redo().run()} disabled={!editor.can().redo()} />
+      <B n="print" label={`Print or save as PDF (${key('P')})`} run={() => print()} />
+      <label className="vh" htmlFor="tzoom">Zoom</label>
+      <select id="tzoom" style={{ width: 68 }} value={view.zoom} title="Zoom" onChange={e => view.setZoom(Number(e.target.value))}>
+        {!ZOOMS.includes(view.zoom) && <option value={view.zoom}>{view.zoom}%</option>}
+        {ZOOMS.map(z => <option key={z} value={z}>{z}%</option>)}
+      </select>
+      <span className="sep" />
+      <label className="vh" htmlFor="tstyle">Text style</label>
+      <select id="tstyle" style={{ width: 112 }} value={style} title="Text style" onChange={e => { const v = e.target.value; if (v === 'p') c().setParagraph().run(); else c().setHeading({ level: Number(v) as 1 | 2 | 3 }).run(); }}>
+        <option value="p">Normal text</option><option value="1">Title</option><option value="2">Heading</option><option value="3">Subheading</option>
+      </select>
+      <span className="sep" />
+      <FontPick value={font} onPick={v => { if (v) c().setFontFamily(v).run(); else c().unsetFontFamily().run(); }} />
+      <span className="sep" />
+      <B text="−" label="Smaller text" run={() => step(-1)} />
+      <SizePick value={size} onPick={setSize} auto={String(normal)} />
+      <B text="+" label="Larger text" run={() => step(1)} />
+      <span className="sep" />
+      <B n="bold" label={`Bold (${key('B')})`} on={editor.isActive('bold')} run={() => c().toggleBold().run()} />
+      <B n="italic" label={`Italic (${key('I')})`} on={editor.isActive('italic')} run={() => c().toggleItalic().run()} />
+      <B n="underline" label={`Underline (${key('U')})`} on={editor.isActive('underline')} run={() => c().toggleUnderline().run()} />
+      <B n="strike" label="Strikethrough" on={editor.isActive('strike')} run={() => c().toggleStrike().run()} />
+      <ColourPick icon="color" label="Text colour" value={ts.color ?? null} onPick={v => { if (v) c().setColor(v).run(); else c().unsetColor().run(); }} />
+      <ColourPick icon="marker" label="Highlight" value={ts.backgroundColor ?? null} colours={SOFT_COLOURS} none="No highlight" onPick={v => { if (v) c().setBackgroundColor(v).run(); else c().unsetBackgroundColor().run(); }} />
+      <span className="sep" />
+      <B n="link" label={editor.isActive('link') ? 'Remove link' : 'Link: select a web address, then press this'} on={editor.isActive('link')} run={() => setLink(editor)} />
+      <span className="sep" />
+      <B n="alignl" label="Align left" on={align === 'left'} run={() => c().unsetTextAlign().run()} />
+      <B n="alignc" label="Centre" on={align === 'center'} run={() => c().setTextAlign('center').run()} />
+      <B n="alignr" label="Align right" on={align === 'right'} run={() => c().setTextAlign('right').run()} />
+      <B n="alignj" label="Justify" on={align === 'justify'} run={() => c().setTextAlign('justify').run()} />
+      <Pop icon="spacing" label="Line spacing">{close => <div className="col">{[['', 'Normal'], ...SPACINGS.map(v => [v, v])].map(([v, name]) => <button key={v} type="button" className={`mi${spacing === v ? ' on' : ''}`} onMouseDown={e => e.preventDefault()} onClick={() => { setSpacing(editor, v!); close(); }}>{name}</button>)}</div>}</Pop>
+      <span className="sep" />
+      <B n="ul" label="Bulleted list" on={editor.isActive('bulletList')} run={() => c().toggleBulletList().run()} />
+      <B n="ol" label="Numbered list" on={editor.isActive('orderedList')} run={() => c().toggleOrderedList().run()} />
+      <span className="sep" />
+      <Pop icon="table" label="Insert a table" width={196}>{close => <TablePicker onPick={(rows, cols) => { insertTable(editor, rows, cols); close(); }} />}</Pop>
+      <B n="image" label="Insert a picture from this computer" run={() => pickImage(f => { void insertImages(editor, [f]); })} />
+      <B n="comment" label="Comment on the selection" disabled={editor.state.selection.empty} run={() => onComment?.()} />
+      {editor.isActive('table') && <ColourPick icon="fill" label="Cell background" value={(editor.getAttributes('tableCell').backgroundColor ?? editor.getAttributes('tableHeader').backgroundColor ?? null) as string | null} colours={SOFT_COLOURS} none="No fill" onPick={v => { c().setCellAttribute('backgroundColor', v).run(); }} />}
+      {/* The last group folds into a "More" button when the toolbar is too narrow to show it. */}
+      <span className="xtra">{rest}</span>
+      <span className="xmore"><Pop icon="more" label="More formatting" width={212}>{() => <div className="row" style={{ gap: 2, flexWrap: 'wrap' }}>{rest}</div>}</Pop></span>
+    </div>
+  );
+}
+
+/** Ids of the top-level blocks touched by the current selection. Empty when nothing is selected. */
+export function selectedBlocks(editor: Editor): string[] {
+  const { from, to, empty } = editor.state.selection;
+  if (empty) return [];
+  const ids: string[] = [];
+  editor.state.doc.forEach((node, offset) => { if (offset < to && offset + node.nodeSize > from && node.attrs.id) ids.push(node.attrs.id as string); });
+  return ids;
+}
+
+/** The selected words, when the selection sits inside one block and is only part of it. Empty otherwise. */
+export function selectedPhrase(editor: Editor): string {
+  const { from, to, empty, $from, $to } = editor.state.selection;
+  if (empty || !$from.sameParent($to)) return '';
+  const text = editor.state.doc.textBetween(from, to, ' ');
+  return text.trim() && text.length < $from.parent.textContent.length ? text : '';
+}
+
+export function headings(editor: Editor): { id: string; level: number; text: string }[] {
+  const out: { id: string; level: number; text: string }[] = [];
+  editor.state.doc.forEach(node => { if (node.type.name === 'heading' && node.textContent.trim()) out.push({ id: node.attrs.id as string, level: node.attrs.level as number, text: node.textContent }); });
+  return out;
+}
