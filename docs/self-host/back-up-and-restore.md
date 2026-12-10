@@ -169,26 +169,31 @@ A backup that you did not test is not a backup. Test a backup on a different por
 
 This procedure puts the backup in a new volume, so that the old volume stays as it is.
 
-1. Stop and remove the container.
+1. Stop the container.
 
    ```sh
    docker stop telloffice
+   ```
+
+2. Remove the container. The old volume stays.
+
+   ```sh
    docker rm telloffice
    ```
 
-2. Unpack the backup into a new volume with the name `telloffice-data-restored`. Run the command in the folder of the backup file.
+3. Unpack the backup into a new volume with the name `telloffice-data-restored`. Run the command in the folder of the backup file.
 
    ```sh
    docker run --rm -v telloffice-data-restored:/data -v "$PWD":/backup node:24-slim tar -xzf /backup/telloffice-backup.tar.gz -C /data
    ```
 
-3. Start a container with the new volume.
+4. Start a container with the new volume.
 
    ```sh
    docker run -d --name telloffice --restart unless-stopped -p 4300:4300 -v telloffice-data-restored:/data telloffice
    ```
 
-4. Open TellOffice in a browser. Make sure that your files show on the Home screen.
+5. Open TellOffice in a browser. Make sure that your files show on the Home screen.
 
 > **Caution:** Do not put an old `telloffice.db` in a folder that still has `telloffice.db-wal` and `telloffice.db-shm` files from a different database. The database can become damaged. Step 2 prevents this, because it moves the full folder away.
 

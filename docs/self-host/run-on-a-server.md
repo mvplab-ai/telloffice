@@ -239,7 +239,7 @@ When systemd stops the service, TellOffice stops each agent run, closes the live
 Some ways to connect a model send your browser to the provider and back.
 
 - **ChatGPT** sends the browser back to an address that starts with `http://127.0.0.1`. When your browser is on a different computer than the server, that page cannot open. Copy the full address from the address bar and paste it on the **Models** screen. See [Sign in with ChatGPT](../models/sign-in-with-chatgpt.md).
-- **OpenRouter** sends the browser back only to an address that starts with `https://`, or to the computer of the server itself. In other cases, the **Models** screen asks you to paste a code. See [Sign in with OpenRouter](../models/sign-in-with-openrouter.md).
+- **OpenRouter** sends the browser back only to an address that starts with `https://`, or to a local address such as `http://localhost:4300`. In other cases, the **Models** screen asks you to paste a code. See [Sign in with OpenRouter](../models/sign-in-with-openrouter.md).
 - **GitHub Copilot** uses the GitHub sign-in of the server, not of your computer. See [GitHub Copilot](../models/github-copilot.md).
 
 ## Set the firewall
