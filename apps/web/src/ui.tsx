@@ -110,3 +110,43 @@ export function SizePick({ value, onPick, id = 'tsize', auto = 'Auto' }: { value
     </>
   );
 }
+
+/** A question that needs an answer before the work goes on: a confirmation, or one value to type. */
+export interface AskOptions { title: string; body?: string; ok: string; danger?: boolean; field?: { label: string; value?: string; placeholder?: string; type?: 'text' | 'url' | 'password' } }
+const asks = new EventTarget();
+/** With a `field`, resolves to the typed text, or null when cancelled. Without one, resolves to true or false. */
+export function ask(o: AskOptions & { field: NonNullable<AskOptions['field']> }): Promise<string | null>;
+export function ask(o: AskOptions): Promise<boolean>;
+export function ask(o: AskOptions): Promise<string | boolean | null> {
+  return new Promise(done => asks.dispatchEvent(new CustomEvent('ask', { detail: { o, done } })));
+}
+
+/** Shows the questions from `ask`. Mounted once, at the top of the app. */
+export function Asks() {
+  const [cur, setCur] = useState<{ o: AskOptions; done(v: string | boolean | null): void } | null>(null);
+  const [val, setVal] = useState('');
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const on = (e: Event) => { const d = (e as CustomEvent).detail as NonNullable<typeof cur>; setVal(d.o.field?.value ?? ''); setCur(d); };
+    asks.addEventListener('ask', on);
+    return () => asks.removeEventListener('ask', on);
+  }, []);
+  useEffect(() => { if (cur && box.current && !box.current.open) box.current.showModal(); }, [cur]);
+  if (!cur) return null;
+  const { o } = cur, no = o.field ? null : false;
+  const end = (v: string | boolean | null) => { box.current?.close(); setCur(null); cur.done(v); };
+  return (
+    <dialog ref={box} className="ask" aria-labelledby="ask-t" onCancel={e => { e.preventDefault(); end(no); }}>
+      {/* noValidate: an address without https:// is fine, the caller adds it. */}
+      <form noValidate onSubmit={e => { e.preventDefault(); end(o.field ? val.trim() : true); }}>
+        <h2 id="ask-t">{o.title}</h2>
+        {o.body && <p className="muted">{o.body}</p>}
+        {o.field && <div className="fld"><label htmlFor="ask-f">{o.field.label}</label><input className="inp" id="ask-f" type={o.field.type === 'password' ? 'password' : 'text'} inputMode={o.field.type === 'url' ? 'url' : undefined} autoFocus autoComplete="off" spellCheck={false} value={val} placeholder={o.field.placeholder} onChange={e => setVal(e.target.value)} /></div>}
+        <div className="row ask-b">
+          <button type="button" className="btn" onClick={() => end(no)}>Cancel</button>
+          <button type="submit" className={`btn ${o.danger ? 'bad' : 'pri'}`} autoFocus={!o.field} disabled={!!o.field && !val.trim()}>{o.ok}</button>
+        </div>
+      </form>
+    </dialog>
+  );
+}

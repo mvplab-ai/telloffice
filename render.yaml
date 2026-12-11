@@ -1,0 +1,22 @@
+# Deploy TellOffice on Render with one click:
+#   https://render.com/deploy?repo=https://github.com/mvplab-ai/telloffice
+# Render makes a web service from the published image, with a disk for the data.
+# A disk needs a paid plan. TELLOFFICE_PASSWORD gets a random value: find it under
+# Environment in the Render dashboard. The browser asks for it; any user name works.
+services:
+  - type: web
+    name: telloffice
+    runtime: image
+    image:
+      url: ghcr.io/mvplab-ai/telloffice:latest
+    plan: 0.5c-512mb
+    healthCheckPath: /api/health
+    disk:
+      name: telloffice-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: "4300"
+      - key: TELLOFFICE_PASSWORD
+        generateValue: true

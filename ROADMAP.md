@@ -41,6 +41,8 @@ These rows come first when work starts again. The Docs and Sheets rows are the f
 
 **Models**: any model that speaks the OpenAI-compatible protocol or Anthropic's, with your own key (checked with Ollama, local and cloud). Or sign in with no key to paste: **Continue with ChatGPT** runs the agent on a ChatGPT plan through OpenAI's sign-in for open-source apps, **Sign in with OpenRouter** gives TellOffice a key of its own on your OpenRouter account, and **Use GitHub Copilot** runs it on the Copilot plan of the GitHub account the server's machine is signed in to (an add-on to install, because it brings GitHub's 245 MB runtime). All three are built and tested against stand-ins for the providers. None has been through a real sign-in yet: see "Next: the agent".
 
+**Running it**: a published image, `ghcr.io/mvplab-ai/telloffice`, for Intel and ARM, which CI starts and checks before it is published ([#66](https://github.com/mvplab-ai/telloffice/issues/66)); deploy to Render with one click, or to Fly.io with the `fly.toml` in the repo; one shared password for a server, `TELLOFFICE_PASSWORD`, with a warning at start when other machines can reach a server that has none ([#61](https://github.com/mvplab-ai/telloffice/issues/61)).
+
 ## Next: Docs
 
 | Issue | Done when | Size |
@@ -336,7 +338,6 @@ The other sections make TellOffice as complete as the office suites that people 
 
 | Issue | Done when | Size |
 |---|---|---|
-| [Passcode for a deployed instance](https://github.com/mvplab-ai/telloffice/issues/61) | One instance passcode, set by an environment variable, required when the server is not on localhost | S |
 | [Share links](https://github.com/mvplab-ai/telloffice/issues/62) | A link to one file with view, comment or edit access; the visitor types a name, no account | M |
 | [Live cursors and names](https://github.com/mvplab-ai/telloffice/issues/63) | See who else is in a file and where; the agent appears as a participant | M |
 | [Sign-in with your own identity provider](https://github.com/mvplab-ai/telloffice/issues/64) | OpenID Connect for teams that want named accounts; no email-and-password accounts in TellOffice itself | M |
@@ -356,7 +357,6 @@ The other sections make TellOffice as complete as the office suites that people 
 
 | Issue | Done when | Size |
 |---|---|---|
-| [Docker image](https://github.com/mvplab-ai/telloffice/issues/66) | `docker run` with one volume starts a working instance; image published for amd64 and arm64 | S |
 | [One-line install](https://github.com/mvplab-ai/telloffice/issues/67) | `npx telloffice` starts it with no clone and no build | S |
 | [Backups](https://github.com/mvplab-ai/telloffice/issues/68) | A documented way to copy the data folder while the server runs, and to restore it | S |
 | [Translations](https://github.com/mvplab-ai/telloffice/issues/69) | The interface text can be translated; a second language ships | M |

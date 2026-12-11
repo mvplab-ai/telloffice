@@ -26,7 +26,7 @@ HOST=0.0.0.0 PORT=8080 TELLOFFICE_DATA=/var/lib/telloffice node apps/server/dist
 With Docker, use the option `-e` for each setting:
 
 ```sh
-docker run -e PORT=8080 -p 8080:8080 -v telloffice-data:/data telloffice
+docker run -e PORT=8080 -p 8080:8080 -v telloffice-data:/data ghcr.io/mvplab-ai/telloffice:latest
 ```
 
 In a systemd service file, use one `Environment=` line for each setting. See [Run TellOffice on a server](../self-host/run-on-a-server.md).
@@ -40,6 +40,7 @@ A setting is read only when the server starts. To change a setting, stop the ser
 | `PORT` | `4300` | The port that the server listens on. |
 | `HOST` | `127.0.0.1` | The network address that the server listens on. |
 | `TELLOFFICE_DATA` | `./telloffice-data` | The folder for the database, the key file and the pictures. |
+| `TELLOFFICE_PASSWORD` | Not set | A password that the browser asks for before TellOffice opens. |
 | `TELLOFFICE_WEB` | Found automatically | The folder that contains the built browser app. |
 | `TELLOFFICE_DEMO_MODEL` | Not set | The value `1` adds a demo model that needs no key. |
 
@@ -73,6 +74,22 @@ A path that is not a full path starts at the folder that you start the server fr
 
 For the content of the folder, see [Back up and restore](../self-host/back-up-and-restore.md).
 
+### `TELLOFFICE_PASSWORD`
+
+A password for the server. When you set it, the browser shows its own sign-in box before TellOffice opens. Type the password in the password field. The user name can be any text.
+
+```sh
+TELLOFFICE_PASSWORD="choose a long password" HOST=0.0.0.0 pnpm start
+```
+
+All the people on the team use the same password. TellOffice does not make accounts. Each person who knows the password can read and change each file, and can use the models that you connect.
+
+The check applies to each address of the server, including the live connection on `/sync`. Only `/api/health` stays open, so that a hosting service can see that the server runs. That address shows only the name and the version.
+
+> **Caution:** Use the password only with HTTPS. Without HTTPS, other people on the network can read the password. A hosting service such as Render or Fly gives HTTPS. On your own server, put a proxy with HTTPS in front. See [Put a password in front](../self-host/put-a-password-in-front.md).
+
+If `HOST` lets other computers connect and the password is not set, the server shows a warning when it starts.
+
 ### `TELLOFFICE_WEB`
 
 The folder that contains the built browser app. The folder must contain the file `index.html`.
@@ -100,7 +117,7 @@ TELLOFFICE_DEMO_MODEL=1 pnpm start
 
 ## Values in the Docker image
 
-The file `docker/Dockerfile` sets 3 settings in the image:
+The file `docker/Dockerfile` sets 3 settings in the image. It does not set `TELLOFFICE_PASSWORD`:
 
 | Setting | Value in the image |
 | --- | --- |
@@ -114,7 +131,7 @@ These settings are for people who change the code of TellOffice.
 
 ### `PORT` with `pnpm dev`
 
-The command `pnpm dev` starts 2 programs: the server, and a development server for the browser app on port 4301. The development server sends the paths `/api` and `/sync` to the server on `127.0.0.1` and the port in `PORT`. The port 4301 is fixed.
+The command `pnpm dev` starts 2 programs: the server, and a development server for the browser app on port 4301. The development server sends the paths `/api` and `/sync` to the server on `127.0.0.1` and the port in `PORT`. It keeps the `Host` header of the browser, so that the server accepts the requests. The port 4301 is fixed.
 
 See [Development setup](../contribute/development-setup.md).
 

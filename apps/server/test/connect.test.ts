@@ -1,8 +1,8 @@
 // Signing in to OpenRouter and to a ChatGPT plan, against stand-ins for their servers that check what the real ones check.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createHash, createSign, generateKeyPairSync } from 'node:crypto';
+import { createHash, createSign, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as Y from 'yjs';
@@ -217,6 +217,21 @@ describe('signing in instead of pasting a key', () => {
 
   it('cannot be given a ChatGPT plan by hand', async () => {
     expect((await api('/providers', { json: { kind: 'chatgpt', label: 'x', model: 'y' } })).status).toBe(400);
+  });
+
+  it('removes a sign-in, and signs in again, after secret.key was lost', async () => {
+    expect((await chatgptSignIn({ code: 'good-code', client_id: 'oaiapp_issued' })).to.searchParams.get('connected')).toBeTruthy();
+    const id = (await api<Provider[]>('/providers')).body.find(x => x.kind === 'chatgpt')!.id;
+    // A new secret.key: every saved key can no longer be read.
+    await server.close();
+    writeFileSync(join(dir, 'secret.key'), randomBytes(32));
+    server = await startServer({ dataDir: dir, port: 0, webDir: null, connect: { openrouter: base, openaiAuth: base, openaiApi: `${base}/v1` } });
+    expect((await api<Provider[]>('/providers')).status).toBe(200);
+    const removed = await api<{ ok: boolean; revoked: boolean }>(`/providers/${id}`, { method: 'DELETE' });
+    expect(removed.status).toBe(200);
+    expect(removed.body).toEqual({ ok: true, revoked: false });
+    expect((await chatgptSignIn({ code: 'good-code', client_id: 'oaiapp_issued' })).to.searchParams.get('connected')).toBeTruthy();
+    expect((await api<Provider[]>('/providers')).body.filter(x => x.kind === 'chatgpt')).toHaveLength(1);
   });
 });
 

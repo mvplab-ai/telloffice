@@ -13,7 +13,7 @@ import {
 } from '@telloffice/format-sheet/model';
 import { I } from '../icons.tsx';
 import { download } from '../lib.ts';
-import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, key, type MenuItem } from '../ui.tsx';
+import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, type MenuItem } from '../ui.tsx';
 import type { ViewProps } from '../views.tsx';
 import { useCharts } from './Charts.tsx';
 import { Grid, type Edit, type GridHandle, type GridNote, type GridOn } from './Grid.tsx';
@@ -714,7 +714,7 @@ function Book({ tabId, doc, tinted, dock, menus, onScope, onEmpty, onWhere, note
               <button type="button" className="mi" onClick={() => { close(); let made = ''; hand(() => { made = copySheet(doc, id); }); if (made) setActive(made); }}>Duplicate</button>
               <button type="button" className="mi" disabled={at <= 0} onClick={() => { close(); hand(() => moveSheet(doc, id, at - 1)); }}>Move left</button>
               <button type="button" className="mi" disabled={at >= ids.length - 1} onClick={() => { close(); hand(() => moveSheet(doc, id, at + 1)); }}>Move right</button>
-              <button type="button" className="mi" disabled={ids.length < 2} onClick={() => { close(); hand(() => deleteSheet(doc, id)); }}>Delete</button>
+              <button type="button" className="mi" disabled={ids.length < 2} onClick={async () => { close(); if (await ask({ title: `Delete the sheet ${name}?`, body: 'Its cells, charts and filters are deleted with it. Formulas in other sheets that read it will show #REF!.', ok: 'Delete sheet', danger: true })) hand(() => deleteSheet(doc, id)); }}>Delete</button>
             </div>)}
           </Pop>
           {notice ? <div className="sh-stat sh-notice" role="status">{notice}</div> : (stats || hidden.size > 0) && <div className="sh-stat" role="status">

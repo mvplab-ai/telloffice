@@ -7,7 +7,9 @@ order: 1
 
 TellOffice is one program. It listens on one port and it keeps all its data in one folder. This page tells you how to run it on a server, so that the people on your team can open it in a browser.
 
-> **Warning:** Do not put TellOffice on the public internet without a password in front of it. TellOffice has no login. Each person who can open the address can read and change each file, and can use the models that you connect. See [Put a password in front](put-a-password-in-front.md).
+> **Warning:** Do not put TellOffice on the public internet without a password. TellOffice has no accounts. Each person who can open the address can read and change each file, and can use the models that you connect. Set `TELLOFFICE_PASSWORD`, or see [Put a password in front](put-a-password-in-front.md).
+
+To run TellOffice on a hosting service such as Render or Fly, see [Deploy to a hosting service](deploy-to-a-host.md).
 
 ## Before you start
 
@@ -15,7 +17,7 @@ You need these items:
 
 - A server that the people on your team can get to. A small Linux server is sufficient.
 - Docker, or Node 22.13 or newer with pnpm. The sections below give the procedure for each.
-- `git`, to get the source.
+- `git`, to get the source, if you build the image yourself or use Node.
 - A model for the agent. You connect the model after the server starts. See [Connect a model](../get-started/connect-a-model.md).
 
 If you want TellOffice only on your own computer, see [Install](../get-started/install.md).
@@ -34,31 +36,34 @@ For all the settings, see [Settings](../reference/settings.md).
 
 ## Run it with Docker
 
-> **Note:** The project does not test the Docker image yet. The project does not publish an image to a registry. You build the image from the source on your server.
+The project publishes an image for each release at `ghcr.io/mvplab-ai/telloffice`. The image works on Intel and ARM computers. Each change to the project starts the image, makes a file, starts the image again and finds the file, before the image is published.
 
-1. Get the source.
+| Tag | What it is |
+| --- | --- |
+| `latest` | The newest release. |
+| `0.1.0`, `0.1` | A specific release. Use a specific release on a server, so that an update occurs only when you choose. |
+| `edge` | The newest change on the main branch. It is not a release. |
 
-   ```sh
-   git clone https://github.com/mvplab-ai/telloffice.git
-   cd telloffice
-   ```
-
-2. Build the image.
-
-   ```sh
-   docker build -f docker/Dockerfile -t telloffice .
-   ```
-
-3. Start a container.
+1. Start a container.
 
    ```sh
-   docker run -p 4300:4300 -v telloffice-data:/data telloffice
+   docker run -p 4300:4300 -v telloffice-data:/data ghcr.io/mvplab-ai/telloffice:latest
    ```
 
-4. Open `http://<address of the server>:4300` in a browser.
-5. Go to **Models** and connect a model.
+2. Open `http://<address of the server>:4300` in a browser.
+3. Go to **Models** and connect a model.
 
 <!-- screenshot: the Home screen in a browser, opened from the address of a server -->
+
+### Build the image yourself
+
+To build the image from the source, do these commands. Then use the name `telloffice` in place of `ghcr.io/mvplab-ai/telloffice:latest`.
+
+```sh
+git clone https://github.com/mvplab-ai/telloffice.git
+cd telloffice
+docker build -f docker/Dockerfile -t telloffice .
+```
 
 ### What the image contains
 
@@ -74,6 +79,14 @@ The image sets these values:
 
 The image declares `/data` as a volume and port 4300 as the port of the program.
 
+The program does not run as `root`. When the container starts, it gives the folder `/data` to the user `node`, and then it starts TellOffice as `node`. The image also has a health check on `/api/health`, so `docker ps` shows `healthy` when TellOffice answers.
+
+To add the password, give `TELLOFFICE_PASSWORD` with the option `-e`:
+
+```sh
+docker run -p 4300:4300 -e TELLOFFICE_PASSWORD="choose a long password" -v telloffice-data:/data ghcr.io/mvplab-ai/telloffice:latest
+```
+
 ### Keep the data
 
 The option `-v telloffice-data:/data` puts the data in a Docker volume with the name `telloffice-data`. The data stays in the volume when you remove the container.
@@ -83,7 +96,7 @@ The option `-v telloffice-data:/data` puts the data in a Docker volume with the 
 To keep the data in a folder of the server, give the folder in the `-v` option:
 
 ```sh
-docker run -p 4300:4300 -v /srv/telloffice-data:/data telloffice
+docker run -p 4300:4300 -v /srv/telloffice-data:/data ghcr.io/mvplab-ai/telloffice:latest
 ```
 
 ### Run the container in the background
@@ -91,7 +104,7 @@ docker run -p 4300:4300 -v /srv/telloffice-data:/data telloffice
 To keep the container in operation after you close the terminal, add 3 options:
 
 ```sh
-docker run -d --name telloffice --restart unless-stopped -p 4300:4300 -v telloffice-data:/data telloffice
+docker run -d --name telloffice --restart unless-stopped -p 4300:4300 -v telloffice-data:/data ghcr.io/mvplab-ai/telloffice:latest
 ```
 
 - `-d` runs the container in the background.
@@ -105,7 +118,7 @@ To stop the container, run `docker stop telloffice`.
 If a reverse proxy on the same server asks for the password, publish the port only on the server itself:
 
 ```sh
-docker run -d --name telloffice --restart unless-stopped -p 127.0.0.1:4300:4300 -v telloffice-data:/data telloffice
+docker run -d --name telloffice --restart unless-stopped -p 127.0.0.1:4300:4300 -v telloffice-data:/data ghcr.io/mvplab-ai/telloffice:latest
 ```
 
 Then other computers cannot connect to port 4300 directly. They must go through the proxy.

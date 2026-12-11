@@ -2,7 +2,7 @@
 title: Update
 description: How to update TellOffice to a newer version with git and pnpm or with Docker, what the update does to your data, and how to go back.
 section: Run it for a team
-order: 4
+order: 5
 ---
 
 To update TellOffice, get the new source, build it and start the server again. The server changes the database to the new layout by itself when it starts. This page gives the procedure for each way to run TellOffice.
@@ -83,38 +83,33 @@ Use this procedure if you run TellOffice as the service of [Run TellOffice on a 
 
 ## Update a Docker installation
 
-> **Note:** The project does not test the Docker image yet. This procedure uses the container name `telloffice` and the volume name `telloffice-data` from [Run TellOffice on a server](run-on-a-server.md).
+This procedure uses the container name `telloffice` and the volume name `telloffice-data` from [Run TellOffice on a server](run-on-a-server.md).
 
 1. Back up the data volume. See [Back up and restore](back-up-and-restore.md#with-docker).
-2. Go to the TellOffice folder.
-3. Get the new source.
+2. Get the new image.
 
    ```sh
-   git pull
+   docker pull ghcr.io/mvplab-ai/telloffice:latest
    ```
 
-4. Build the new image.
+   If you build the image yourself, go to the TellOffice folder, do `git pull`, and then do `docker build -f docker/Dockerfile -t telloffice .`
 
-   ```sh
-   docker build -f docker/Dockerfile -t telloffice .
-   ```
-
-5. Stop the old container.
+3. Stop the old container.
 
    ```sh
    docker stop telloffice
    ```
 
-6. Remove the old container. The data stays in the volume.
+4. Remove the old container. The data stays in the volume.
 
    ```sh
    docker rm telloffice
    ```
 
-7. Start a new container with the same options as before.
+5. Start a new container with the same options as before.
 
    ```sh
-   docker run -d --name telloffice --restart unless-stopped -p 4300:4300 -v telloffice-data:/data telloffice
+   docker run -d --name telloffice --restart unless-stopped -p 4300:4300 -v telloffice-data:/data ghcr.io/mvplab-ai/telloffice:latest
    ```
 
 > **Caution:** Give the same `-v` option as before. If you give a different volume name, TellOffice starts with no files.

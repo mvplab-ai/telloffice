@@ -59,11 +59,11 @@ Copy the data folder while TellOffice is stopped. Refer to [Back up and restore]
 
 ## Security
 
-### Why does TellOffice have no login?
+### Why does TellOffice have no accounts?
 
-This release is for 1 person on 1 computer, or for a small group behind a password that a different program supplies. TellOffice thus has no accounts and no login screen.
+This release is for 1 person on 1 computer, or for a small group that shares one password. TellOffice thus has no accounts and no login screen of its own. On a server, set `TELLOFFICE_PASSWORD`: the browser then asks for the password before TellOffice opens. Refer to [Settings](reference/settings.md#telloffice_password).
 
-> **Warning:** Do not put TellOffice on a public address without a password in front of it. Each person who can open the address can read and change all files and can use your connected models. Refer to [Security](self-host/security.md) and [Put a password in front](self-host/put-a-password-in-front.md).
+> **Warning:** Do not put TellOffice on a public address without a password. Each person who can open the address can read and change all files and can use your connected models. Refer to [Security](self-host/security.md) and [Put a password in front](self-host/put-a-password-in-front.md).
 
 Accounts, a passcode and share links are on the [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md).
 

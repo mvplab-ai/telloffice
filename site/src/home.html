@@ -216,7 +216,7 @@ pnpm start</code></pre></div>
       <div><dt>What leaves your computer</dt><dd>Only the content that the agent sends to the model that you selected.</dd></div>
     </dl>
   </div>
-  <p class="caution"><b>TellOffice has no login.</b> Each person who can open the address can read and change each file. Keep it on your computer, or <a href="/docs/self-host/put-a-password-in-front/">put a password in front of it</a>.</p>
+  <p class="caution"><b>TellOffice has no accounts.</b> Each person who can open the address can read and change each file. Keep it on your computer, or on a server give it a password with the setting <a href="/docs/reference/settings/#telloffice_password"><code>TELLOFFICE_PASSWORD</code></a>.</p>
 </section>
 
 <section class="sec" id="next">
@@ -291,7 +291,7 @@ pnpm start</code></pre></div>
     <details><summary>Does my content leave my computer?</summary><p>Your files stay in one folder on the machine that runs TellOffice. When the agent works on a file, the text of that file goes to the model that you selected. With a local model, nothing leaves your computer.</p></details>
     <details><summary>Can it open my Word and Excel files?</summary><p>Yes. It opens Word, Excel, Markdown, text and CSV files, and it saves Word and Excel files. Some parts of a file are not kept. The <a href="/docs/reference/file-formats/">file formats</a> page lists them.</p></details>
     <details><summary>Which model gives the best result?</summary><p>The agent needs a model that can call tools. The project runs a set of real instructions through a real model to check the agent. Small local models can fail on long instructions.</p></details>
-    <details><summary>Can my team use it?</summary><p>Yes, if you run it on a server that your team can open. There is no login yet, so you must put a password in front of it. Each person who can open the server uses the model that you connected.</p></details>
+    <details><summary>Can my team use it?</summary><p>Yes, if you run it on a server that your team can open. There are no accounts yet, so give the server one shared password. Each person who can open the server uses the model that you connected.</p></details>
     <details><summary>Is there a dark mode?</summary><p>No. TellOffice has one look, and it is light.</p></details>
   </div>
 </section>

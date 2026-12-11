@@ -219,6 +219,10 @@ describe('server', () => {
 
     expect((await api<FileSummary>(`/tabs/${second}`, { method: 'DELETE' })).body.tabs.length).toBe(1);
     expect((await api(`/tabs/${file.tabs[0]!.id}`, { method: 'DELETE' })).status).toBe(400);
+    expect((await api(`/files/${file.id}`, { method: 'DELETE' })).status).toBe(200);
+    const gone = await api<{ error: string }>(`/files/${file.id}`, { method: 'DELETE' });
+    expect(gone.status).toBe(404);
+    expect(gone.body.error).toBe('That file does not exist.');
   });
   it('runs the agent on a sheet with the same loop, tells it where the person is, and undoes it', async () => {
     const cards = (await api<{ id: string; format: string }[]>('/templates')).body;

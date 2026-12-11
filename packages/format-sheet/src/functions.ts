@@ -63,10 +63,10 @@ const count = (pairs: Val[]): number => { const ok = passing(pairs), n = grid(pa
 
 const same = (a: Scalar, b: Scalar): boolean => { try { return a !== null && b !== null && typeof a === typeof b && compare(a, b) === 0; } catch { return false; } };
 /** Position of `key` in a list. mode 0: equal; 1: the last item not above it (list sorted upward); -1: the first item not below it. */
-function find(key: Scalar, list: Scalar[], mode: number): number {
+function find(key: Scalar, list: Scalar[], mode: number, wildcards = true): number {
   if (key instanceof FErr) throw key;
   if (mode === 0) {
-    const wild = typeof key === 'string' && /[*?]/.test(key) ? criterion(key) : null;
+    const wild = wildcards && typeof key === 'string' && /[*?]/.test(key) ? criterion(key) : null;
     return list.findIndex(v => (wild ? typeof v === 'string' && wild(v) : same(v, key)));
   }
   let best = -1;
@@ -179,7 +179,14 @@ export const FUNCTIONS: Record<string, Fn> = {
   XLOOKUP: a => {
     need(a, 3, 6);
     const keys = grid(a[1]!), back = grid(a[2]!), down = keys.length > 1 || (keys[0]?.length ?? 0) <= 1;
-    const i = find(one(a[0]!), keys.flat(), -whole(N(a[4], 0))); // XLOOKUP counts the other way: -1 is the next smaller item
+    // match: 0 equal, -1 equal or next smaller, 1 equal or next larger, 2 equal with * and ? as wildcards.
+    // search: 1 first to last, -1 last to first; 2 and -2 are binary searches, which give the same answer as 1 over sorted keys.
+    const match = whole(N(a[4], 0)), search = whole(N(a[5], 1));
+    if (![0, -1, 1, 2].includes(match) || ![1, -1, 2, -2].includes(search)) throw E.value;
+    const list = keys.flat(), mode = match === 2 ? 0 : -match; // find counts the other way: -1 is the next smaller item
+    let i: number;
+    if (search === -1) { const j = find(one(a[0]!), [...list].reverse(), mode, match === 2); i = j < 0 ? -1 : list.length - 1 - j; }
+    else i = find(one(a[0]!), list, mode, match === 2);
     if (i < 0) { if (a[3] !== undefined && a[3] !== null) return a[3]; throw E.na; }
     return (down ? back[i]?.[0] : back[0]?.[i]) ?? null;
   },

@@ -80,9 +80,12 @@ export class Connect {
     if (!existsSync(path)) writeFileSync(path, `urn:uuid:${randomUUID()}`, { mode: 0o600 });
     return readFileSync(path, 'utf8').trim();
   }
+  /** The saved tokens, or null when there are none or they cannot be read (secret.key was lost or replaced). */
   private tokens(providerId: string): PlanTokens | null {
-    const raw = this.store.providerKey(providerId);
-    try { return raw ? JSON.parse(raw) as PlanTokens : null; } catch { return null; }
+    try { const raw = this.store.providerKey(providerId); return raw ? JSON.parse(raw) as PlanTokens : null; } catch { return null; }
+  }
+  private unreadable(providerId: string): boolean {
+    try { this.store.providerKey(providerId); return false; } catch { return true; }
   }
   /** `providerId` signs the same account in again, keeping its registration. `port` is the one the browser reaches this server on, when that is not the one it listens on (a container's published port). */
   chatgptStart(providerId?: string, port = this.port): { url: string; redirect: string } {
@@ -183,7 +186,8 @@ export class Connect {
   /** Ends the session at OpenAI, so a removed model cannot be used with tokens left behind. True when OpenAI confirmed it. */
   async signOut(providerId: string): Promise<boolean> {
     const t = this.tokens(providerId);
-    if (!t) return true;
+    // Tokens that cannot be read cannot be ended at OpenAI either; the person can end the session in their ChatGPT settings.
+    if (!t) return !this.unreadable(providerId);
     try {
       const conf = await this.discover();
       if (!conf.revocation_endpoint) return false;

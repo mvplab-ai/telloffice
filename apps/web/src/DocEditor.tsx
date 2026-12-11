@@ -16,7 +16,7 @@ import Superscript from '@tiptap/extension-superscript';
 import type { FileSummary } from '@telloffice/kernel';
 import { ID_NODES, blockId, toMarkdown } from '@telloffice/format-doc/model';
 import { api, download, go } from './lib.ts';
-import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, key, type MenuItem } from './ui.tsx';
+import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, type MenuItem } from './ui.tsx';
 import type { ViewProps } from './views.tsx';
 import { DocImage, NoteMarks, TableParts, TablePicker, insertImages, insertTable, notices, pickImage, showNotes } from './doc/parts.tsx';
 import './doc/doc.css';
@@ -90,13 +90,21 @@ const fileName = () => document.title.replace(/ · TellOffice$/, '').replace(/[\
 const MARKS = ['bold', 'italic', 'underline', 'strike', 'code', 'subscript', 'superscript', 'textStyle'];
 const clearLook = (editor: Editor) => { let ch = editor.chain().focus(); for (const m of MARKS) ch = ch.unsetMark(m); ch.run(); };
 const setSpacing = (editor: Editor, v: string) => editor.chain().focus().updateAttributes('paragraph', { lineHeight: v || null }).updateAttributes('heading', { lineHeight: v || null }).run();
-function setLink(editor: Editor) {
-  const c = editor.chain().focus();
-  if (editor.isActive('link')) { c.unsetLink().run(); return; }
-  const sel = editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to).trim();
-  if (/^https?:\/\/\S+$/.test(sel)) c.setLink({ href: sel }).run();
-  else c.insertContent('[label](https://)').run();
+/** Removes the link under the cursor, or asks for an address and links the selected text (or inserts the address as a link). */
+async function setLink(editor: Editor) {
+  if (editor.isActive('link')) { editor.chain().focus().extendMarkRange('link').unsetLink().run(); return; }
+  const { from, to, empty } = editor.state.selection;
+  const sel = editor.state.doc.textBetween(from, to).trim();
+  const typed = /^https?:\/\/\S+$/.test(sel) ? sel : await ask({ title: empty ? 'Insert a link' : 'Link the selected text', ok: 'Add link', field: { label: 'Web address', type: 'url', placeholder: 'https://example.com' } });
+  if (!typed) { editor.commands.focus(); return; }
+  const href = /^[a-z][\w+.-]*:/i.test(typed) ? typed : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typed) ? `mailto:${typed}` : `https://${typed}`;
+  if (!/^(https?:|mailto:)/i.test(href)) { notices.dispatchEvent(new CustomEvent('note', { detail: 'Only web and email addresses can be links.' })); editor.commands.focus(); return; }
+  const c = editor.chain().focus().setTextSelection({ from, to });
+  if (empty) c.insertContent({ type: 'text', text: typed, marks: [{ type: 'link', attrs: { href } }] }).run();
+  else c.setLink({ href }).run();
 }
+/** The link shortcut. The file page keeps Ctrl/⌘+K without Shift for the instruction box. */
+const LinkKey = Extension.create({ name: 'linkKey', addKeyboardShortcuts() { return { 'Mod-Shift-k': () => { void setLink(this.editor as Editor); return true; } }; } });
 
 /** File, Edit, View, Insert, Format. Every command here also has a toolbar button, a shortcut, or can be asked of the agent. */
 function Menus({ editor, doc, view, tabId, onComment }: { editor: Editor; doc: Y.Doc; view: ViewState; tabId: string; onComment(): void }) {
@@ -156,7 +164,7 @@ function Menus({ editor, doc, view, tabId, onComment }: { editor: Editor; doc: Y
     { label: 'Picture from this computer', icon: 'image', run: () => pickImage(f => { void insertImages(editor, [f]); }) },
     { label: 'Comment', icon: 'comment', disabled: !hasSelection, run: onComment },
     sep,
-    { label: 'Link', icon: 'link', hint: key('K', true), run: () => setLink(editor) },
+    { label: editor.isActive('link') ? 'Remove link' : 'Link', icon: 'link', hint: key('K', true), run: () => void setLink(editor) },
     { label: 'Divider', icon: 'rule', run: () => c().setHorizontalRule().run() },
     sep,
     { label: 'Bulleted list', icon: 'ul', on: editor.isActive('bulletList'), run: () => c().toggleBulletList().run() },
@@ -247,7 +255,7 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
       UniqueID.configure({ types: ID_NODES, attributeName: 'id', generateID: () => blockId(), filterTransaction: tr => !isChangeOrigin(tr) }),
       TextStyleKit.configure({ lineHeight: false }), // line spacing belongs to the paragraph, as in Word; see LineSpacing
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
-      LineSpacing, Subscript, Superscript,
+      LineSpacing, LinkKey, Subscript, Superscript,
       ...TableParts, DocImage, NoteMarks,
       Placeholder.configure({ placeholder: 'Write here, or tell the agent what to make in the box below' }),
     ],
@@ -321,7 +329,7 @@ export function Toolbar({ editor, view, onComment }: { editor: Editor; view: Vie
       <ColourPick icon="color" label="Text colour" value={ts.color ?? null} onPick={v => { if (v) c().setColor(v).run(); else c().unsetColor().run(); }} />
       <ColourPick icon="marker" label="Highlight" value={ts.backgroundColor ?? null} colours={SOFT_COLOURS} none="No highlight" onPick={v => { if (v) c().setBackgroundColor(v).run(); else c().unsetBackgroundColor().run(); }} />
       <span className="sep" />
-      <B n="link" label={editor.isActive('link') ? 'Remove link' : 'Link: select a web address, then press this'} on={editor.isActive('link')} run={() => setLink(editor)} />
+      <B n="link" label={editor.isActive('link') ? 'Remove link' : 'Link'} on={editor.isActive('link')} run={() => void setLink(editor)} />
       <span className="sep" />
       <B n="alignl" label="Align left" on={align === 'left'} run={() => c().unsetTextAlign().run()} />
       <B n="alignc" label="Centre" on={align === 'center'} run={() => c().setTextAlign('center').run()} />

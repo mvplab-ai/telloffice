@@ -2,10 +2,15 @@
 title: Put a password in front
 description: How to put a reverse proxy that asks for a password in front of TellOffice, with full examples for Caddy and nginx and an outline for Cloudflare Tunnel.
 section: Run it for a team
-order: 2
+order: 3
 ---
 
-TellOffice has no login. To let a team use it across a network, put a reverse proxy in front of it. The proxy asks for a password before it sends a request to TellOffice. This page gives 3 ways to do that.
+TellOffice has no accounts. To let a team use it across a network, the team needs a password. You can get it in 2 ways:
+
+- **The setting `TELLOFFICE_PASSWORD`.** TellOffice itself asks for one shared password. This is the shortest way. You still need HTTPS: on your own server, put a proxy with HTTPS in front, as this page shows, but without the password part. See [Settings](../reference/settings.md#telloffice_password).
+- **A reverse proxy that asks for the password.** The proxy asks before it sends a request to TellOffice. Use this way when you want a different password for each person, or a sign-in with email.
+
+This page gives 3 ways to put a proxy in front.
 
 | Way | Use it when |
 | --- | --- |

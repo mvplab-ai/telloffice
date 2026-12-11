@@ -26,6 +26,14 @@ h1,h2,h3,p{margin:0}
 .btn.pri{background:var(--pri);color:var(--on-pri);box-shadow:none}
 .btn.acc{background:var(--acc);color:var(--on-acc);box-shadow:none}
 .btn.pri:hover:not(:disabled),.btn.acc:hover:not(:disabled){filter:brightness(1.12)}
+.btn.bad{background:var(--bad);color:#fff;box-shadow:none}
+.btn.bad:hover:not(:disabled){filter:brightness(1.1)}
+.ask{width:min(420px,calc(100vw - 32px));padding:22px 22px 18px;border:0;border-radius:14px;background:var(--surface);color:var(--ink);box-shadow:0 24px 60px rgba(var(--sh),.22),0 0 0 1px var(--line)}
+.ask::backdrop{background:rgba(var(--sh),.28)}
+.ask form{display:flex;flex-direction:column;gap:14px}
+.ask h2{font:500 21px/1.2 var(--serif);letter-spacing:-.01em}
+.ask p{font-size:13.5px;line-height:1.5}
+.ask-b{justify-content:flex-end;gap:8px;margin-top:4px}
 .btn.sm{height:28px;padding:0 10px;border-radius:7px;font-size:12.5px}
 .ghost{height:28px;display:inline-flex;align-items:center;gap:5px;padding:0 8px;border:0;border-radius:7px;background:transparent;font-size:12.5px;color:var(--muted)}
 .ghost:hover{background:var(--hover);color:var(--ink)}

@@ -3,6 +3,10 @@ import { CHATGPT_USAGE_URL, EFFORTS, type Effort, type Provider, type ProviderKi
 import { api } from './lib.ts';
 import { I } from './icons.tsx';
 import { useShared } from './App.tsx';
+import { ask } from './ui.tsx';
+
+/** The kinds of model that run on a pasted key, which can be replaced. */
+const KEYED: ProviderKind[] = ['anthropic', 'openai', 'openai-compatible'];
 
 type Test = { ok: true; reply: string; ms: number } | { ok: false; error: string } | 'running';
 
@@ -41,11 +45,20 @@ export function Models() {
     setEditing(id); void test(id);
   }
   async function remove(p: Provider) {
+    const sure = await ask({ title: `Remove ${p.model}?`, body: p.kind === 'chatgpt' ? 'TellOffice signs out of your ChatGPT plan and deletes the sign-in from this server. To use the plan again, sign in again.' : p.kind === 'copilot' ? 'TellOffice stops using Copilot. The sign-in of this machine stays as it is.' : 'The key is deleted from this server. To use this model again, add it with its key again.', ok: 'Remove', danger: true });
+    if (!sure) return;
     const r = await api<{ revoked?: boolean }>(`/providers/${p.id}`, { method: 'DELETE' }).catch(() => ({ revoked: true }));
     setNotice(r.revoked === false ? 'Removed from TellOffice. ChatGPT did not confirm the sign-out, so also disconnect TellOffice in ChatGPT under Settings, Security and login.' : '');
     void reload();
   }
 
+  /** A new key for a model, when the old one expired or was replaced. The model and its settings stay. */
+  async function changeKey(p: Provider) {
+    const key = await ask({ title: `New key for ${p.model}`, body: `The key for ${p.label} is replaced, and the model is tested with it.`, ok: 'Save key', field: { label: 'API key', type: 'password', placeholder: 'Paste your key' } });
+    if (!key) return;
+    try { await api(`/providers/${p.id}`, { method: 'PATCH', json: { apiKey: key } }); setNotice(''); void test(p.id); }
+    catch (e) { setNotice((e as Error).message); }
+  }
   function choose(id: string) { const p = presets.find(x => x.id === id)!; setPick(id); setBaseUrl(p.baseUrl ?? ''); setModel(p.kind === 'mock' ? 'scripted' : ''); setEffort(p.effort ?? 'default'); setFound([]); setError(''); }
   async function test(id: string) { setTests(t => ({ ...t, [id]: 'running' })); const r = await api<Test>(`/providers/${id}/test`, { method: 'POST' }).catch(e => ({ ok: false as const, error: (e as Error).message })); setTests(t => ({ ...t, [id]: r })); }
   async function find() {
@@ -112,7 +125,7 @@ export function Models() {
                   {editing === p.id
                     ? <PickModel p={p} onDone={async changed => { setEditing(''); if (changed) { await reload(); void test(p.id); } }} />
                     : <div style={{ fontWeight: 600, fontSize: 13.5, overflowWrap: 'anywhere' }}>{p.model}</div>}
-                  <div className="muted" style={{ fontSize: 12.5, marginTop: 1 }}>{p.label}{p.kind === 'mock' ? ', a fixed script' : ''}{p.kind !== 'mock' && editing !== p.id && <button type="button" className="lnk" onClick={() => setEditing(p.id)}>Change model</button>}{p.kind === 'chatgpt' && <a className="lnk" href={CHATGPT_USAGE_URL} target="_blank" rel="noreferrer">Manage usage</a>}</div>
+                  <div className="muted" style={{ fontSize: 12.5, marginTop: 1 }}>{p.label}{p.kind === 'mock' ? ', a fixed script' : ''}{p.kind !== 'mock' && editing !== p.id && <button type="button" className="lnk" onClick={() => setEditing(p.id)}>Change model</button>}{KEYED.includes(p.kind) && editing !== p.id && <button type="button" className="lnk" onClick={() => void changeKey(p)}>Change key</button>}{p.kind === 'chatgpt' && <a className="lnk" href={CHATGPT_USAGE_URL} target="_blank" rel="noreferrer">Manage usage</a>}</div>
                   {t && t !== 'running' && (t.ok
                     ? <div className="ok" style={{ marginTop: 5 }}><span className="dot" />Answered in {(t.ms / 1000).toFixed(1)} seconds</div>
                     : <div className="ok bad" role="alert" style={{ marginTop: 5, alignItems: 'flex-start' }}><I n="alert" s={14} style={{ marginTop: 1 }} /><span style={{ overflowWrap: 'anywhere' }}>{t.error}</span></div>)}

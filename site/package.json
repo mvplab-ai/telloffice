@@ -1,6 +1,6 @@
 {
   "name": "@telloffice/site",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "The telloffice.com website: the landing page and the documentation, built from the Markdown in /docs.",

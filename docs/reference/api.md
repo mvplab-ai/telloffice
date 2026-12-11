@@ -30,6 +30,7 @@ An error answer has a status of 400 or higher and this body:
 | Status | Meaning |
 | --- | --- |
 | 400 | The input is not correct. |
+| 401 | The server has a password, and the request did not give it. |
 | 403 | The request comes from a different website. |
 | 404 | The thing does not exist. |
 | 409 | The action is not possible now. |
@@ -39,6 +40,14 @@ An error answer has a status of 400 or higher and this body:
 ### Requests from other websites
 
 If a request has an `Origin` header, the host in that header must be the same as the `Host` header. If it is not, the answer is 403 with the error "Requests from other sites are not allowed." A request without an `Origin` header is not checked.
+
+### The password of the server
+
+If the server has the setting `TELLOFFICE_PASSWORD`, each request except `GET /api/health` must give the password in an `Authorization` header of the type Basic. The user name can be any text. Without the password, the answer is 401 with the header `WWW-Authenticate`.
+
+```sh
+curl -u "any:the password" http://127.0.0.1:4300/api/files
+```
 
 ### Example
 
@@ -166,7 +175,7 @@ Changes the name of a file. The input is `name`, 1 to 200 characters. The answer
 
 ### `DELETE /api/files/:id`
 
-Deletes a file, with its tabs and its runs. The answer is `{ "ok": true }`.
+Deletes a file, with its tabs and its runs. The answer is `{ "ok": true }`. If the file does not exist, the answer has the status 404 and the error `That file does not exist.`
 
 > **Caution:** A deleted file cannot be restored. TellOffice has no trash.
 
@@ -357,7 +366,7 @@ The error is 404 with "That provider does not exist."
 
 Removes a connected model. The answer is `{ "ok": true, "revoked": true }`.
 
-For a ChatGPT sign-in, the server also tells OpenAI to end the sign-in. `revoked` is `false` when OpenAI did not confirm that.
+For a ChatGPT sign-in, the server also tells OpenAI to end the sign-in. `revoked` is `false` when OpenAI did not confirm that. It is also `false` when the server cannot read the saved sign-in, for example after `secret.key` was lost. The model is removed in each case.
 
 ### `POST /api/providers/:id/test`
 

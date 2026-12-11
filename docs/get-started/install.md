@@ -142,25 +142,19 @@ TellOffice has a demo model with no AI in it. The demo model follows a fixed scr
 
 ## Start with Docker
 
-Docker is a second way to start TellOffice. Use it when you put TellOffice on a server.
+Docker is a second way to start TellOffice. It needs no Git, no Node.js and no pnpm. Use it when you put TellOffice on a server.
 
-1. Build the image in the TellOffice folder.
-
-   ```sh
-   docker build -f docker/Dockerfile -t telloffice .
-   ```
-
-2. Start a container.
+1. Start a container from the published image.
 
    ```sh
-   docker run -p 4300:4300 -v telloffice-data:/data telloffice
+   docker run -p 4300:4300 -v telloffice-data:/data ghcr.io/mvplab-ai/telloffice:latest
    ```
 
-3. Open <http://127.0.0.1:4300>.
+2. Open <http://127.0.0.1:4300>.
 
 The container keeps its data in the volume `telloffice-data`. For the full procedure, refer to [Run on a server](../self-host/run-on-a-server.md).
 
-> **Warning:** Do not open the port to the internet without a password in front of it. TellOffice has no login. Refer to [Put a password in front](../self-host/put-a-password-in-front.md).
+> **Warning:** Do not open the port to the internet without a password. TellOffice has no accounts. Set `TELLOFFICE_PASSWORD`, or refer to [Put a password in front](../self-host/put-a-password-in-front.md).
 
 ## If the start fails
 

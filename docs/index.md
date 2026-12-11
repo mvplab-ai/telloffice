@@ -7,7 +7,7 @@ order: 0
 
 TellOffice is an office suite that you tell what to do. You write an instruction. An AI agent does the work in a live doc or sheet. You see each change, and you keep it or undo it with one click.
 
-TellOffice is open source under the Apache-2.0 licence. It runs on your computer or on your server. It has no login, and it works with the model that you select.
+TellOffice is open source under the Apache-2.0 licence. It runs on your computer or on your server. It has no accounts, and it works with the model that you select.
 
 <!-- screenshot: a doc open in TellOffice with the menu bar, the toolbar, the page, the instruction box and the Activity list -->
 
@@ -35,7 +35,7 @@ These items are not built. Do not expect them in this release.
 
 The [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md) shows what comes next.
 
-> **Warning:** Do not put TellOffice on the public internet without a password in front of it. TellOffice has no login. Each person who can open the address can read and change all files and spend your model credit. Refer to [Security](self-host/security.md).
+> **Warning:** Do not put TellOffice on the public internet without a password. TellOffice has no accounts. Set `TELLOFFICE_PASSWORD`, or put a proxy with a password in front. Each person who can open the address can read and change all files and spend your model credit. Refer to [Security](self-host/security.md).
 
 ## The parts of this documentation
 

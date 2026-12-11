@@ -145,10 +145,6 @@ The project knows about these problems. Each problem has an issue. The issue tel
 
 | Problem | What to do until it is corrected | Issue |
 | --- | --- | --- |
-| In a doc, **Insert** > **Link** puts the text `[label](https://)` in the doc when the selection is not a web address. | Type or paste the full web address in the doc, select it, and then click **Insert** > **Link**. As an alternative, ask the agent: `Make "our website" a link to https://example.com`. | [#77](https://github.com/mvplab-ai/telloffice/issues/77) |
-| The **Models** screen removes a model immediately. It does not ask you to confirm. | Make sure that you click the correct row. If you remove a model by mistake, add it again. | [#78](https://github.com/mvplab-ai/telloffice/issues/78) |
-| `XLOOKUP` takes a sixth input, the search mode, and does not use it. The search always starts at the first item. | Do not give the sixth input. To find the last match, sort the range in the opposite order. | [#81](https://github.com/mvplab-ai/telloffice/issues/81) |
-| The **Models** screen cannot change the key of a model. | Remove the model, and add it again with the new key. | [#82](https://github.com/mvplab-ai/telloffice/issues/82) |
 | The project did not test the three sign-ins (ChatGPT, OpenRouter, GitHub Copilot) with real accounts. | If a sign-in fails, connect the model with a key. Then report the problem. | [#36](https://github.com/mvplab-ai/telloffice/issues/36) |
 
 ## Get more help

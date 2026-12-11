@@ -2,7 +2,7 @@
 title: Back up and restore
 description: What the data folder contains, how to make a safe copy of it, how to put a copy back, and what you lose if the key file is lost.
 section: Run it for a team
-order: 3
+order: 4
 ---
 
 TellOffice keeps all its data in one folder. To back up TellOffice, copy that folder. This page tells you what the folder contains, how to copy it safely, and how to put a copy back.
@@ -190,7 +190,7 @@ This procedure puts the backup in a new volume, so that the old volume stays as 
 4. Start a container with the new volume.
 
    ```sh
-   docker run -d --name telloffice --restart unless-stopped -p 4300:4300 -v telloffice-data-restored:/data telloffice
+   docker run -d --name telloffice --restart unless-stopped -p 4300:4300 -v telloffice-data-restored:/data ghcr.io/mvplab-ai/telloffice:latest
    ```
 
 5. Open TellOffice in a browser. Make sure that your files show on the Home screen.

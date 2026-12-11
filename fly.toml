@@ -1,0 +1,35 @@
+# Deploy TellOffice on Fly.io. See docs/self-host/deploy-to-a-host.md for the full steps:
+#   fly launch --copy-config --no-deploy
+#   fly volumes create telloffice_data --size 1
+#   fly secrets set TELLOFFICE_PASSWORD="choose a long password"
+#   fly deploy
+# fly launch asks for an app name and a region and writes them here.
+app = "telloffice"
+
+[build]
+  image = "ghcr.io/mvplab-ai/telloffice:latest"
+
+[env]
+  PORT = "4300"
+
+[[mounts]]
+  source = "telloffice_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 4300
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/api/health"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

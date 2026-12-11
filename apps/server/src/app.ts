@@ -11,8 +11,9 @@ import type { LanguageModel } from 'ai';
 import type { Store } from './store.ts';
 import type { RunManager } from './runs.ts';
 import { crossSite } from './sync.ts';
+import { ASK, OPEN_PATHS, passwordOk } from './password.ts';
 
-export interface AppDeps { store: Store; runs: RunManager; modelFor: (p: Provider) => LanguageModel; demo: boolean; version: string; build?: string; assets: Assets; connect: Connect; /** A tab's document as it is right now: the live copy when it is open, else the saved one. */ docFor(tabId: string): Y.Doc | null }
+export interface AppDeps { store: Store; runs: RunManager; modelFor: (p: Provider) => LanguageModel; demo: boolean; version: string; build?: string; assets: Assets; connect: Connect; /** A tab's document as it is right now: the live copy when it is open, else the saved one. */ docFor(tabId: string): Y.Doc | null; /** When set, every request but the health check needs it. */ password?: string | null }
 
 const MAX_IMPORT = 30 * 1024 * 1024;
 /** A download's name, safe in a header whatever the file is called. */
@@ -29,9 +30,14 @@ const fileName = (prompt: string) => {
   return name ? name[0]!.toUpperCase() + name.slice(1).replace(/[.,;:!?]+$/, '') : 'Untitled';
 };
 
-export function createApp({ store, runs, modelFor, demo, version, build = 'dev', assets, connect, docFor }: AppDeps) {
+export function createApp({ store, runs, modelFor, demo, version, build = 'dev', assets, connect, docFor, password }: AppDeps) {
   const app = new Hono();
   const api = new Hono();
+
+  if (password) app.use('*', async (c, next) => {
+    if (OPEN_PATHS.has(c.req.path) || passwordOk(c.req.header('authorization'), password)) return next();
+    return c.text('TellOffice needs the password of this server.', 401, ASK);
+  });
 
   api.use('*', async (c, next) => {
     if (crossSite(c.req.header('origin'), c.req.header('host'))) return c.json({ error: 'Requests from other sites are not allowed.' }, 403);
@@ -131,7 +137,11 @@ export function createApp({ store, runs, modelFor, demo, version, build = 'dev',
     store.renameFile(c.req.param('id'), name);
     return c.json(store.getFile(c.req.param('id')));
   });
-  api.delete('/files/:id', c => { store.deleteFile(c.req.param('id')); return c.json({ ok: true }); });
+  api.delete('/files/:id', c => {
+    if (!store.getFile(c.req.param('id'))) return c.json({ error: 'That file does not exist.' }, 404);
+    store.deleteFile(c.req.param('id'));
+    return c.json({ ok: true });
+  });
 
   // ----- agent runs
   api.get('/tabs/:id/runs', c => c.json(runs.list(c.req.param('id'))));

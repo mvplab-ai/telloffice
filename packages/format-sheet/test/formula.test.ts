@@ -180,6 +180,22 @@ describe('functions', () => {
     expect(ev('=HLOOKUP("Price",A1:D5,3,FALSE)')).toBe(3);
     expect(ev('=XLOOKUP("Coffee",A2:A5,C2:C5)')).toBe(3);
     expect(ev('=XLOOKUP("Nope",A2:A5,C2:C5,"missing")')).toBe('missing');
+  });
+  it('uses the match mode and the search mode of XLOOKUP', () => {
+    const dup = { A1: 'Tea', B1: 1, A2: 'Milk', B2: 2, A3: 'Tea', B3: 3, A4: 'T*', B4: 4 };
+    expect(ev('=XLOOKUP("Tea",A1:A3,B1:B3)', dup)).toBe(1);
+    expect(ev('=XLOOKUP("Tea",A1:A3,B1:B3,,0,1)', dup)).toBe(1);
+    expect(ev('=XLOOKUP("Tea",A1:A3,B1:B3,,0,-1)', dup)).toBe(3); // last to first
+    expect(ev('=XLOOKUP("T*",A1:A4,B1:B4)', dup)).toBe(4); // match mode 0: the * is plain text
+    expect(ev('=XLOOKUP("M*",A1:A4,B1:B4,,2)', dup)).toBe(2); // match mode 2: the * is a wildcard
+    const sorted = { A1: 1, B1: 'a', A2: 5, B2: 'b', A3: 9, B3: 'c' };
+    expect(ev('=XLOOKUP(6,A1:A3,B1:B3,,-1)', sorted)).toBe('b');
+    expect(ev('=XLOOKUP(6,A1:A3,B1:B3,,1)', sorted)).toBe('c');
+    expect(ev('=XLOOKUP(6,A1:A3,B1:B3,,-1,2)', sorted)).toBe('b'); // binary search over sorted keys
+    expect(code(ev('=XLOOKUP("Tea",A1:A3,B1:B3,,0,3)', dup))).toBe('#VALUE!');
+    expect(code(ev('=XLOOKUP("Tea",A1:A3,B1:B3,,5)', dup))).toBe('#VALUE!');
+  });
+  it('looks things up by position', () => {
     expect(ev('=INDEX(A2:C5,2,1)')).toBe('Coffee');
     expect(ev('=MATCH("Milk",A2:A5,0)')).toBe(3);
     expect(ev('=INDEX(C2:C5,MATCH("Sugar",A2:A5,0))')).toBe(0.8);

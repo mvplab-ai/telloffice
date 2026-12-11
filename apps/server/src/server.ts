@@ -20,8 +20,8 @@ import { Connect, type ConnectUrls } from './connect.ts';
 import { createApp } from './app.ts';
 import { demoModel } from './demo-model.ts';
 
-export const VERSION = '0.0.1';
-export interface ServerOptions { /** Where the sign-in services are, for tests. */ connect?: Partial<ConnectUrls>; dataDir: string; port?: number; host?: string; webDir?: string | null; demo?: boolean; modelFor?: (p: Provider) => LanguageModel }
+export const VERSION = '0.1.0';
+export interface ServerOptions { /** Where the sign-in services are, for tests. */ connect?: Partial<ConnectUrls>; dataDir: string; port?: number; host?: string; webDir?: string | null; demo?: boolean; /** TELLOFFICE_PASSWORD: when set, the browser asks for it before anything opens. */ password?: string | null; modelFor?: (p: Provider) => LanguageModel }
 export interface Running { url: string; port: number; store: Store; runs: RunManager; close(): Promise<void> }
 
 export async function startServer(o: ServerOptions): Promise<Running> {
@@ -51,7 +51,7 @@ export async function startServer(o: ServerOptions): Promise<Running> {
     const doc = new Y.Doc(); Y.applyUpdate(doc, state);
     return doc;
   };
-  const app = createApp({ store, runs, modelFor, demo, version: VERSION, build, assets: new Assets(dataDir), connect, docFor });
+  const app = createApp({ store, runs, modelFor, demo, version: VERSION, build, assets: new Assets(dataDir), connect, docFor, password: o.password });
 
   if (o.webDir && index) {
     app.use('*', async (c, next) => {
@@ -70,7 +70,7 @@ export async function startServer(o: ServerOptions): Promise<Running> {
     const s = serve({ fetch: app.fetch, port: o.port ?? 4300, hostname: host }, () => ok(s as HttpServer));
     (s as HttpServer).once('error', fail);
   });
-  const wss = attachSync(http, sync);
+  const wss = attachSync(http, sync, o.password);
   const address = http.address();
   const port = typeof address === 'object' && address ? address.port : (o.port ?? 4300);
   connect.port = port;

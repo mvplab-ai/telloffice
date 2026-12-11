@@ -58,18 +58,25 @@ Your files and settings live in one folder, `./telloffice-data`. Back that folde
 | `PORT` | `4300` | Port to listen on |
 | `HOST` | `127.0.0.1` | Set to `0.0.0.0` to accept connections from other machines |
 | `TELLOFFICE_DATA` | `./telloffice-data` | Where files and settings are kept |
+| `TELLOFFICE_PASSWORD` | off | A password the browser asks for before TellOffice opens; any user name works. Use it on every server others can reach |
 | `TELLOFFICE_DEMO_MODEL` | off | Set to `1` to add a scripted "Demo" model with no AI in it, for trying the app without a key |
 
 ## Put it on a server
 
 ```
-docker build -f docker/Dockerfile -t telloffice .
-docker run -p 4300:4300 -v telloffice-data:/data telloffice
+docker run -p 4300:4300 -e TELLOFFICE_PASSWORD="choose a long password" \
+  -v telloffice-data:/data ghcr.io/mvplab-ai/telloffice:latest
 ```
 
-The project does not test or publish the Docker image yet. You build it from the source.
+Each release is published at `ghcr.io/mvplab-ai/telloffice` for Intel and ARM. Before an image is published, CI starts it, makes a file, restarts it and finds the file again. To build it yourself: `docker build -f docker/Dockerfile -t telloffice .`
 
-There is no login yet. Anyone who can reach the address can read and change every file and spend your model credit, so keep it on a private network or behind something that asks for a password.
+Or let a hosting service run it, with a disk for the data and a generated password:
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/mvplab-ai/telloffice)
+
+For Fly.io, `fly.toml` is in the repo; the steps are in [Deploy to a hosting service](docs/self-host/deploy-to-a-host.md).
+
+There are no accounts. Everyone who can open the address, or knows the password, can read and change every file and spend your model credit. Set `TELLOFFICE_PASSWORD` on any server others can reach, and use HTTPS.
 
 ## Work on it
 

@@ -38,7 +38,7 @@ export function FilePage({ fileId, tabId: wanted }: { fileId: string; tabId?: st
   useEffect(() => { api<FileSummary>(`/files/${fileId}`).then(f => { setFile(f); setName(f.name); document.title = `${f.name} · TellOffice`; }).catch(() => setMissing(true)); }, [fileId]);
   useEffect(() => { setRuns([]); setScope(null); setWhole(false); setError(''); setThread(null); setDraft(null); if (tabId) api<Run[]>(`/tabs/${tabId}/runs`).then(setRuns).catch(() => {}); }, [tabId]);
   useEffect(() => { const t = setInterval(() => tick(n => n + 1), 30_000); return () => clearInterval(t); }, []);
-  useEffect(() => { const on = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); box.current?.focus(); } }; addEventListener('keydown', on); return () => removeEventListener('keydown', on); }, []);
+  useEffect(() => { const on = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); box.current?.focus(); } }; addEventListener('keydown', on); return () => removeEventListener('keydown', on); }, []);
 
   const onRun = useCallback((run: Run) => setRuns(rs => (rs.some(r => r.id === run.id) ? rs.map(r => (r.id === run.id ? run : r)) : [run, ...rs])), []);
   const live = useLive(tabId, onRun, setSave);

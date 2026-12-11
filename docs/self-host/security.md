@@ -2,16 +2,16 @@
 title: Security
 description: What TellOffice protects and what it does not, who can do what, how model keys are kept, what goes to the model provider, and how to report a security problem.
 section: Run it for a team
-order: 5
+order: 6
 ---
 
-TellOffice is made for one person on one computer, or for a small team that trusts each other. It has no login and no user accounts. This page tells you what TellOffice protects, what it does not protect, and what you must do yourself.
+TellOffice is made for one person on one computer, or for a small team that trusts each other. It has no user accounts. It can ask for one shared password, the setting `TELLOFFICE_PASSWORD`. This page tells you what TellOffice protects, what it does not protect, and what you must do yourself.
 
 ## The short version
 
-- TellOffice has no login. Each person who can open the address can do all things.
+- TellOffice has no accounts. Each person who can open the address, or who knows the shared password, can do all things.
 - By default, TellOffice listens only on the computer that it runs on.
-- If you let other computers connect, you must put a password in front. See [Put a password in front](put-a-password-in-front.md).
+- If you let other computers connect, you must use a password: set `TELLOFFICE_PASSWORD`, or put a proxy with a password in front. Use HTTPS with either. See [Settings](../reference/settings.md#telloffice_password) and [Put a password in front](put-a-password-in-front.md).
 - Model keys are encrypted in the database. The key file is in the same data folder.
 - The parts of a file that the agent reads go to the model provider that you connect.
 
@@ -27,7 +27,7 @@ TellOffice has only one role. A person who can open the address can do each of t
 
 TellOffice does not record which person made a change. It has no audit log.
 
-> **Warning:** Do not open the TellOffice port to the public internet without a password in front. A stranger who finds the address can read your files and use your model credit.
+> **Warning:** Do not open the TellOffice port to the public internet without a password. A stranger who finds the address can read your files and use your model credit.
 
 ## The default is the local computer only
 
@@ -155,7 +155,7 @@ The server refuses a file that is larger. For all the limits, see [Limits](../re
 
 Know these gaps before you put TellOffice on a server:
 
-- No login, no user accounts and no roles.
+- No user accounts and no roles. The optional password is one password for all people.
 - No sharing of one file with only some people.
 - No audit log.
 - No HTTPS in the server itself. Use a reverse proxy for HTTPS.
@@ -167,7 +167,7 @@ To protect the files on the disk, use the disk encryption of your operating syst
 ## A list for a team server
 
 1. Keep `HOST` at `127.0.0.1`, or publish the Docker port only on `127.0.0.1`.
-2. Put a reverse proxy with a password and HTTPS in front.
+2. Put a reverse proxy with HTTPS in front, and set `TELLOFFICE_PASSWORD` or let the proxy ask for a password.
 3. Run the server as a user that has no other privileges.
 4. Let only that user read the data folder.
 5. Keep each backup as safe as the data folder.

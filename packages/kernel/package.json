@@ -1,2 +1,2 @@
-{ "name": "@telloffice/kernel", "version": "0.0.1", "private": true, "license": "Apache-2.0", "type": "module", "exports": { ".": "./src/index.ts", "./look": "./src/look.ts", "./kit": "./src/kit.ts", "./comments": "./src/comments.ts" }, "scripts": { "typecheck": "tsc -p ." },
+{ "name": "@telloffice/kernel", "version": "0.1.0", "private": true, "license": "Apache-2.0", "type": "module", "exports": { ".": "./src/index.ts", "./look": "./src/look.ts", "./kit": "./src/kit.ts", "./comments": "./src/comments.ts" }, "scripts": { "typecheck": "tsc -p ." },
   "dependencies": { "yjs": "^13.6.33", "zod": "^4.6.7" } }
