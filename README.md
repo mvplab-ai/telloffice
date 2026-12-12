@@ -10,6 +10,8 @@ TellOffice is open source. It runs on your computer or on your server, it has no
 
 [Website](https://telloffice.com) · [Documentation](https://telloffice.com/docs/) · [Roadmap](ROADMAP.md) · [Issues](https://github.com/mvplab-ai/telloffice/issues) · [Discussions](https://github.com/mvplab-ai/telloffice/discussions) · [Wiki](https://github.com/mvplab-ai/telloffice/wiki) · [Contribute](CONTRIBUTING.md)
 
+<p align="center"><a href="https://github.com/mvplab-ai/telloffice/releases/download/v0.1.0/telloffice-0.1-launch.mp4"><img src="docs/screenshots/launch.gif" width="720" alt="TellOffice in 20 seconds: an instruction on the Home screen, the agent building a Q1 budget sheet with a chart while you watch, and the Keep and Undo buttons"></a><br><sub><a href="https://github.com/mvplab-ai/telloffice/releases/download/v0.1.0/telloffice-0.1-launch.mp4">Watch the full video in HD with sound (MP4, 20 MB)</a></sub></p>
+
 ![A doc in TellOffice after an agent run: the new section has a colour, and the Activity list shows the Keep and Undo buttons](docs/screenshots/doc.jpg)
 
 ![A sheet in TellOffice: a monthly budget with formulas, and a chart that the agent added](docs/screenshots/sheet.jpg)
