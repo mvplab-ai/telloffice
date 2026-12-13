@@ -19,7 +19,7 @@ The roadmap has many rows. This is the order in which the project plans to do th
 | 5 | Boards, layouts, forms and large data | Later: Whiteboard and Design, Later: Forms, Later: Data |
 | 6 | Teams work in TellOffice, on their own server or on a hosted service | Later: working together, Later: running it, Later: the product |
 | From stage 2 | Things that other office suites do not do | Later: beyond other office suites |
-| All stages | The base that the other work needs | Later: connections, Later: for developers, Later: trust and security, Later: quality |
+| All stages | The base that the other work needs | Later: connections, Later: the API, Later: for developers, Later: trust and security, Later: quality |
 
 ## Pick up first
 
@@ -406,6 +406,26 @@ TellOffice works with the tools that a team already uses.
 | [Automations](https://github.com/mvplab-ai/telloffice/issues/235) | "When a row is added, write a summary in the doc": a trigger, an instruction and a place for the result | L |
 | [Automation tools](https://github.com/mvplab-ai/telloffice/issues/236) | Actions and triggers for Zapier, Make and n8n | M |
 | [Markdown files in a Git repository](https://github.com/mvplab-ai/telloffice/issues/237) | A folder of Markdown files stays the same as a Git repository, in both directions | M |
+
+## Later: the API
+
+TellOffice has an HTTP API today. The browser app uses it, and the [API reference](docs/reference/api.md) lists each route. But the content of a file does not go through it, it has no version promise, and it has no keys. These rows make it an API that other software can depend on: a program reads and writes a file directly, with no browser and no agent.
+
+Other sections hold rows that are also part of the API: [A stable API](https://github.com/mvplab-ai/telloffice/issues/74), [Runs with no browser](https://github.com/mvplab-ai/telloffice/issues/129), [Results with a fixed structure](https://github.com/mvplab-ai/telloffice/issues/131), [Files that agents can read](https://github.com/mvplab-ai/telloffice/issues/138), [Events for agents](https://github.com/mvplab-ai/telloffice/issues/140), [Command line tool](https://github.com/mvplab-ai/telloffice/issues/229), [Webhooks](https://github.com/mvplab-ai/telloffice/issues/230), [Clients for TypeScript and Python](https://github.com/mvplab-ai/telloffice/issues/238), [OpenAPI description](https://github.com/mvplab-ai/telloffice/issues/240), [Playground for the API](https://github.com/mvplab-ai/telloffice/issues/243), [Rate limits](https://github.com/mvplab-ai/telloffice/issues/248).
+
+| Issue | Done when | Size |
+|---|---|---|
+| [API: read and write cells](https://github.com/mvplab-ai/telloffice/issues/294) | Read a range as values or as formulas, write a range, and add rows below a table, each in one request; each write is one undo step | M |
+| [API: read and write a doc](https://github.com/mvplab-ai/telloffice/issues/295) | Get the parts of a doc with their ids; add, replace or remove a part by its id, from Markdown or JSON; each write is one undo step | M |
+| [API: many changes in one request](https://github.com/mvplab-ai/telloffice/issues/296) | Send a list of changes for one file; the server does all of them or none, as one undo step | S |
+| [API: a sheet as a calculator](https://github.com/mvplab-ai/telloffice/issues/297) | Send values for input cells and get the values of result cells in one request; the saved sheet does not change | S |
+| [API: fill a template with data](https://github.com/mvplab-ai/telloffice/issues/298) | Send the id of a template and JSON data; get a file with the fields filled, or one file for each item of a list | M |
+| [API: convert a file](https://github.com/mvplab-ai/telloffice/issues/299) | Send a file and get it back as a different type that the server can make, with nothing saved on the server | S |
+| [API: keys with limits](https://github.com/mvplab-ai/telloffice/issues/300) | Each key has a name and an end date, opens only the files that you select, and is read-only or read and write; you can cancel a key, and the server shows its last use | M |
+| [API: follow a run](https://github.com/mvplab-ai/telloffice/issues/301) | A stream of events gives each step of a run while it works: the activity text, the parts that changed and the end state | S |
+| [API: safe repeats and pages](https://github.com/mvplab-ai/telloffice/issues/302) | A request that is sent two times with the same idempotency key is done one time; each list route gives its items in pages | S |
+| [API: allowed websites](https://github.com/mvplab-ai/telloffice/issues/303) | A setting lists the websites whose pages can call the API from a browser; all other websites stay blocked | S |
+| [API: guides with examples](https://github.com/mvplab-ai/telloffice/issues/304) | The documentation has a start page for the API and five complete examples, each in curl, TypeScript and Python | S |
 
 ## Later: for developers
 
