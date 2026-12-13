@@ -7,6 +7,8 @@ order: 8
 
 A program can do the same work in TellOffice as a person. It makes a file, reads and writes the content, and gives an instruction to the agent. This page shows how to start. For each route, see the [HTTP API](../reference/api.md) reference.
 
+> **Note:** Version 0.1.0 does not have the routes for content, templates, convert, access keys and events. They came after that release. To use them now, run the image `ghcr.io/mvplab-ai/telloffice:edge`, or run TellOffice from the source. The next release has them.
+
 > **Caution:** The API has no version promise yet. A route can change in a later release. Read the list of changes before you update the server.
 
 ## Before you start

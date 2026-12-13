@@ -7,6 +7,8 @@ order: 7
 
 The browser app uses an HTTP API on the same port as the app. This page lists each route. You can use the routes from your own programs. To start, with complete examples, see [Use TellOffice from a program](../use/use-the-api.md).
 
+> **Note:** Version 0.1.0 does not have these parts: [the content of a tab](#the-content-of-a-tab), `POST /api/convert`, `POST /api/fill`, access keys, `GET /api/runs/:id/events`, idempotency keys, pages, `TELLOFFICE_ALLOWED_ORIGINS`, and the Markdown, text and CSV downloads. They came after that release. To use them now, run the image `ghcr.io/mvplab-ai/telloffice:edge`, or run TellOffice from the source. The next release has them.
+
 > **Caution:** The API has no version promise. The routes can change in each release, and the project does not keep old routes. Read the list of changes before you update.
 
 > **Warning:** Without the setting `TELLOFFICE_PASSWORD`, each program that can connect to the port can use each route. See [Security](../self-host/security.md).

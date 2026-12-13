@@ -99,6 +99,8 @@ The websites whose pages can call the API from a browser. Give the address of ea
 TELLOFFICE_ALLOWED_ORIGINS="https://app.example.com,http://localhost:5173" pnpm start
 ```
 
+This setting came after version 0.1.0. It is in the image `ghcr.io/mvplab-ai/telloffice:edge` and in the source.
+
 Without this setting, TellOffice refuses each request that a page of a different website makes. See [Requests from other websites](../self-host/security.md#requests-from-other-websites).
 
 With this setting, a page of a listed website can use each route under `/api/`. All other websites stay blocked. The setting does not apply to the live connection on `/sync`.
