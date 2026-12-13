@@ -124,6 +124,27 @@ A step is one answer of the model, with the tools that it uses in that answer. W
 
 > **Note:** **Undo** for a run is kept in the memory of the server. After the server starts again, use **Restore the version before** for an earlier run.
 
+## The API for programs
+
+| Limit | Value | Source file |
+| --- | --- | --- |
+| Cells that one request reads or works out | 200,000 | `apps/server/src/content.ts` |
+| Cells that one request writes | 20,000 | `packages/format-sheet/src/tools.ts` |
+| Parts that one request adds to a doc | 2,000 | `apps/server/src/content.ts` |
+| Markdown text in one request | 2,000,000 characters | `apps/server/src/content.ts` |
+| Changes in one request to `/api/tabs/:id/changes` | 200 | `apps/server/src/content.ts` |
+| Results in one request to `/api/tabs/:id/calculate` | 500 | `apps/server/src/content.ts` |
+| Items of data in one request to `/api/fill` | 500 | `apps/server/src/app.ts` |
+| Size of a file that you send to `/api/convert` | 30 MB | `apps/server/src/app.ts` |
+| Writes through the API that one tab keeps ready for undo | 20 | `apps/server/src/runs.ts` |
+| Items in one page of a list | 500 | `apps/server/src/app.ts` |
+| Length of an idempotency key | 200 characters | `apps/server/src/app.ts` |
+| Time that the server keeps the answer for an idempotency key | 24 hours | `apps/server/src/store.ts` |
+| Files in the list of one access key | 500 | `apps/server/src/app.ts` |
+| Name of an access key | 80 characters | `apps/server/src/app.ts` |
+
+TellOffice has no limit on the number of requests, and no limit on the number of access keys.
+
 ## Models
 
 | Limit | Value | Source file |

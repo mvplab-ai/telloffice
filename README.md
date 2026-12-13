@@ -24,6 +24,7 @@ The first release is **Docs and Sheets**.
 - **Sheets** work like a spreadsheet: formulas with 114 functions, number formats, charts, conditional formatting, filters, frozen rows and columns, merged cells, comments, templates, and Excel and CSV files in and out.
 - **The agent** can do each of these things through its own tools. You can limit it to a selection, stop it, and undo a full run as one step. You can also work by hand in the same file.
 - **Comments** attach to a part of a file. Address a comment to the agent, and the agent answers with an edit. Leave a comment as a note, and your team reads it.
+- **Programs** can use an [HTTP API](docs/use/use-the-api.md): read and write cells and doc parts, fill a template with data, convert files, use a sheet as a calculator, and give instructions to the agent. This part came after the first release, so it is in the `edge` image and in the source now.
 
 Slides, Motion (video by instruction), Whiteboard, Design and Data are on the [roadmap](ROADMAP.md), which has more than 200 rows. They are not built.
 
@@ -60,6 +61,7 @@ Your files and settings live in one folder, `./telloffice-data`. Back that folde
 | `PORT` | `4300` | Port to listen on |
 | `HOST` | `127.0.0.1` | Set to `0.0.0.0` to accept connections from other machines |
 | `TELLOFFICE_DATA` | `./telloffice-data` | Where files and settings are kept |
+| `TELLOFFICE_ALLOWED_ORIGINS` | off | The websites whose pages can call the API from a browser, with commas between them. All others are refused |
 | `TELLOFFICE_PASSWORD` | off | A password the browser asks for before TellOffice opens; any user name works. Use it on every server others can reach |
 | `TELLOFFICE_DEMO_MODEL` | off | Set to `1` to add a scripted "Demo" model with no AI in it, for trying the app without a key |
 

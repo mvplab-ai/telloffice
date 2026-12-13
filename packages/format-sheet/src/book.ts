@@ -338,3 +338,11 @@ export function calcFor(doc: Y.Doc, now?: number): Calc {
 }
 /** The text a cell shows. */
 export const shown = (doc: Y.Doc, id: string, c: number, r: number, calc: Calc): string => display(calc.value(id, c, r), getCell(doc, id, c, r)?.s?.format);
+
+const csvCell = (cell: string) => (/[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell);
+/** One sheet as CSV, each cell as it shows. The mark at the start tells Excel the file is UTF-8, so £ and é arrive intact. */
+export function sheetCsv(doc: Y.Doc, id: string, calc: Calc = calcFor(doc)): string {
+  const e = extent(doc, id), lines: string[] = [];
+  for (let r = 0; r < e.rows; r++) { const row: string[] = []; for (let c = 0; c < e.cols; c++) row.push(csvCell(shown(doc, id, c, r, calc))); lines.push(row.join(',')); }
+  return `\uFEFF${lines.join('\r\n')}`;
+}

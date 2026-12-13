@@ -53,7 +53,7 @@ Each package has a folder `test` next to its folder `src`.
 | `packages/format-doc/test` | The Doc data model, the Doc tools, the formatting, the templates, and Word files. |
 | `packages/format-sheet/test` | The Sheet tools, the formula engine, charts, merged cells, filters and rules, the templates, and Excel and CSV files. |
 | `packages/agent/test` | The GitHub Copilot connection, with a stand-in for the Copilot program. |
-| `apps/server/test` | The server as a whole: the routes, live sync, agent runs, keep, undo, restore, pictures, files and the sign-ins. |
+| `apps/server/test` | The server as a whole: the routes, live sync, agent runs, keep, undo, restore, pictures, files and the sign-ins. The file `api.test.ts` has the API for programs: content, templates, convert, access keys, events, repeats and pages. |
 
 The browser app has no automatic tests at this time. Look at a change of the browser app in a browser.
 

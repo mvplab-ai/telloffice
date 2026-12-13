@@ -145,12 +145,12 @@ export function FilePage({ fileId, tabId: wanted }: { fileId: string; tabId?: st
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="t">{r.status === 'running' ? (r.activity ?? 'Thinking') : r.status === 'failed' ? 'Could not finish' : (r.summary ?? 'Done')}</div>
                 {r.status === 'failed' && r.error && <div className="d err">{r.error}</div>}
-                <div className="d">You asked: “{r.instruction}”{r.scopeLabel ? `, on ${r.scopeLabel.startsWith('“') ? r.scopeLabel : r.scopeLabel.toLowerCase()}` : ''}</div>
+                <div className="d">{r.model === 'API' ? 'A program did this through the API' : 'You asked'}: “{r.instruction}”{r.scopeLabel ? `, on ${r.scopeLabel.startsWith('“') ? r.scopeLabel : r.scopeLabel.toLowerCase()}` : ''}</div>
                 <div className="f">
                   {r.status === 'running' ? <><span className="sp" style={{ color: 'var(--acc-ink)', fontWeight: 500 }}>Working now</span><button className="btn sm" onClick={() => act(r, 'stop')}>Stop</button></>
                     : <><span className="sp">{r.decision === 'undone' ? 'Undone' : ago(r.finishedAt ?? r.createdAt)}</span>
                       {r.decision === 'pending' && r.canUndo && <><button className="btn sm acc" onClick={() => act(r, 'keep')}><I n="check" s={13} />Keep</button><button className="btn sm" onClick={() => act(r, 'undo')}><I n="undo" s={13} />Undo</button></>}
-                      {r.decision === 'pending' && !r.canUndo && r.changed.length > 0 && <button className="btn sm" title={`Puts the ${noun} back to how it was before this run. Edits made since are removed too.`} onClick={() => act(r, 'restore')}>Restore the version before</button>}</>}
+                      {r.decision === 'pending' && !r.canUndo && r.changed.length > 0 && r.model !== 'API' && <button className="btn sm" title={`Puts the ${noun} back to how it was before this run. Edits made since are removed too.`} onClick={() => act(r, 'restore')}>Restore the version before</button>}</>}
                 </div>
               </div>
             </div>

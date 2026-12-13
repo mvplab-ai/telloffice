@@ -5,13 +5,19 @@ import type { Hocuspocus, DirectConnection, Document } from '@hocuspocus/server'
 import type { LanguageModel } from 'ai';
 import { z } from 'zod';
 import { formatLabel, type Provider, type Run, type RunEvent } from '@telloffice/kernel';
-import { applyTool, restoreRoots, rootTypes, type Scope } from '@telloffice/kernel/kit';
-import { kitFor } from './formats.ts';
+import { applyTool, restoreRoots, rootTypes, type Scope, type ToolResult } from '@telloffice/kernel/kit';
+import { kitFor, saved } from './formats.ts';
 import { errorText, runAgent, runCopilot, type AgentRunOptions } from '@telloffice/agent';
 import type { Store } from './store.ts';
 
 interface Session { connection: DirectConnection; doc: Document; undo: Map<string, Y.UndoManager> }
 export type { Scope };
+/** One change asked for through the API: a tool of the tab's format, and its input. */
+export interface Step { tool: string; input: unknown }
+/** What a set of changes through the API came to. When one step cannot be done, none of them is. */
+export type Applied = { ok: true; run: Run; results: ToolResult[] } | { ok: false; at: number; message: string };
+/** How many changes made through the API one tab keeps ready to undo. Older ones are kept for good. */
+const API_UNDO_KEPT = 20;
 
 export class RunManager {
   private sessions = new Map<string, Promise<Session>>();
@@ -25,6 +31,10 @@ export class RunManager {
     return false;
   };
   private live = new Map<string, Session>();
+  private watchers = new Map<string, Set<(run: Run) => void>>();
+  private direct = new Map<string, string[]>();
+  /** Tabs that a change through the API is working on right now, so that their document is not let go under it. */
+  private busy = new Map<string, number>();
 
   private session(tabId: string): Promise<Session> {
     let s = this.sessions.get(tabId);
@@ -41,17 +51,78 @@ export class RunManager {
   /** Close the server's hold on a document once no run on it is working or waiting for Keep or Undo. */
   private async release(tabId: string) {
     const s = this.live.get(tabId);
-    if (!s || s.undo.size || [...this.stops.keys()].some(id => this.store.getRun(id, false)?.tabId === tabId)) return;
+    if (!s || s.undo.size || this.busy.get(tabId) || [...this.stops.keys()].some(id => this.store.getRun(id, false)?.tabId === tabId)) return;
     this.live.delete(tabId); this.sessions.delete(tabId);
     await s.connection.disconnect();
   }
   private announce(tabId: string, runId: string): Run | null {
     const run = this.store.getRun(runId, this.canUndo(runId));
     if (run) this.live.get(tabId)?.doc.broadcastStateless(JSON.stringify({ type: 'run', run } satisfies RunEvent));
+    if (run) for (const tell of this.watchers.get(runId) ?? []) tell(run);
     return run;
   }
+  get(runId: string): Run | null { return this.store.getRun(runId, this.canUndo(runId)); }
+  /** Hear each change of a run, for a program that follows it. Returns the way to stop listening. */
+  watch(runId: string, tell: (run: Run) => void): () => void {
+    const set = this.watchers.get(runId) ?? new Set();
+    this.watchers.set(runId, set.add(tell));
+    return () => { set.delete(tell); if (!set.size) this.watchers.delete(runId); };
+  }
 
-  list(tabId: string): Run[] { return this.store.listRuns(tabId, id => this.canUndo(id)); }
+  /** Changes made straight through the API, with no model: the agent's own tools, on the live document, recorded as one run with one undo step.
+   *  The steps are tried on a copy first, so that one that fails leaves the document and every open browser untouched. */
+  async apply(tabId: string, title: string, steps: Step[]): Promise<Applied> {
+    this.busy.set(tabId, (this.busy.get(tabId) ?? 0) + 1);
+    try { return await this.change(tabId, title, steps); }
+    finally {
+      const n = (this.busy.get(tabId) ?? 1) - 1;
+      if (n) this.busy.set(tabId, n); else this.busy.delete(tabId);
+      await this.release(tabId);
+    }
+  }
+  private async change(tabId: string, title: string, steps: Step[]): Promise<Applied> {
+    const tab = this.store.getTab(tabId), kit = tab && kitFor(tab.format);
+    if (!tab || !kit) return { ok: false, at: 0, message: 'This kind of tab cannot be changed through the API yet.' };
+    const s = await this.session(tabId), doc = s.doc;
+    const trial = new Y.Doc();
+    Y.applyUpdate(trial, Y.encodeStateAsUpdate(doc));
+    trial.transact(() => kit.prepare?.(trial), 'telloffice-system');
+    for (const [at, step] of steps.entries()) {
+      const r = applyTool(kit.tools, trial, step.tool, step.input, 'telloffice-trial');
+      if (!r.ok) { trial.destroy(); return { ok: false, at, message: r.message }; }
+    }
+    trial.destroy();
+    doc.transact(() => kit.prepare?.(doc), 'telloffice-system');
+    const run = this.store.createRun(tabId, title, null, 'API'), origin = { run: run.id }, changed = new Set<string>(), results: ToolResult[] = [];
+    const undo = new Y.UndoManager(rootTypes(doc, kit.roots), { trackedOrigins: new Set([origin]), captureTimeout: 24 * 3600 * 1000 });
+    for (const [at, step] of steps.entries()) {
+      const r = applyTool(kit.tools, doc, step.tool, step.input, origin);
+      if (!r.ok) { // the copy took it and the document did not: put back what the earlier steps did
+        while (undo.undoStack.length) undo.undo();
+        undo.destroy();
+        this.store.updateRun(run.id, { status: 'failed', decision: 'kept', error: r.message, finishedAt: Date.now() });
+        return { ok: false, at, message: r.message };
+      }
+      results.push(r);
+      for (const c of r.changed) changed.add(c);
+    }
+    undo.stopCapturing();
+    const can = undo.undoStack.length > 0;
+    if (can) s.undo.set(run.id, undo); else undo.destroy();
+    this.store.updateRun(run.id, { status: 'done', summary: results.map(r => r.message).join('\n').slice(0, 4000), changed: [...changed], finishedAt: Date.now(), ...(can ? {} : { decision: 'kept' as const }) });
+    if (can) {
+      // A program takes the answer to mean the change is on disk, so it is saved now and not at the next pause in typing.
+      this.store.saveDocument(tabId, saved(kit, doc));
+      this.store.touchFileOfTab(tabId);
+      const mine = this.direct.get(tabId) ?? [];
+      this.direct.set(tabId, mine);
+      mine.push(run.id);
+      while (mine.length > API_UNDO_KEPT) await this.keep(mine.shift()!);
+    }
+    return { ok: true, run: this.announce(tabId, run.id)!, results };
+  }
+
+  list(tabId: string, all = false): Run[] { return this.store.listRuns(tabId, id => this.canUndo(id), all); }
 
   start(tabId: string, instruction: string, scope: Scope | null, provider: Provider, where: string | null = null, thread: string | null = null): Run {
     const run = this.store.createRun(tabId, instruction, scope?.label ?? null, `${provider.label} · ${provider.model}`);
@@ -125,12 +196,14 @@ export class RunManager {
   }
 
   stop(runId: string) { this.stops.get(runId)?.abort(); }
+  private forget(tabId: string, runId: string) { const mine = this.direct.get(tabId), at = mine?.indexOf(runId) ?? -1; if (at >= 0) mine!.splice(at, 1); if (mine && !mine.length) this.direct.delete(tabId); }
 
   async keep(runId: string): Promise<Run | null> {
     const run = this.store.getRun(runId, false);
     if (!run) return null;
     this.live.get(run.tabId)?.undo.get(runId)?.destroy();
     this.live.get(run.tabId)?.undo.delete(runId);
+    this.forget(run.tabId, runId);
     this.store.updateRun(runId, { decision: 'kept' });
     const out = this.announce(run.tabId, runId) ?? this.store.getRun(runId, false);
     await this.release(run.tabId);
@@ -146,6 +219,7 @@ export class RunManager {
     while (manager.undoStack.length) manager.undo();
     manager.destroy();
     this.live.get(run.tabId)!.undo.delete(runId);
+    this.forget(run.tabId, runId);
     this.store.updateRun(runId, { decision: 'undone' });
     const out = this.announce(run.tabId, runId);
     await this.release(run.tabId);
@@ -174,6 +248,6 @@ export class RunManager {
     for (const c of this.stops.values()) c.abort();
     await Promise.allSettled(this.finished.values());
     for (const s of this.live.values()) { for (const u of s.undo.values()) u.destroy(); s.undo.clear(); await s.connection.disconnect().catch(() => {}); }
-    this.live.clear(); this.sessions.clear();
+    this.live.clear(); this.sessions.clear(); this.direct.clear(); this.watchers.clear();
   }
 }

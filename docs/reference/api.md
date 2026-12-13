@@ -5,11 +5,11 @@ section: Reference
 order: 7
 ---
 
-The browser app uses an HTTP API on the same port as the app. This page lists each route. You can use the routes from your own scripts.
+The browser app uses an HTTP API on the same port as the app. This page lists each route. You can use the routes from your own programs. To start, with complete examples, see [Use TellOffice from a program](../use/use-the-api.md).
 
 > **Caution:** The API has no version promise. The routes can change in each release, and the project does not keep old routes. Read the list of changes before you update.
 
-> **Warning:** The API has no authentication. Each program that can connect to the port can use each route. See [Security](../self-host/security.md).
+> **Warning:** Without the setting `TELLOFFICE_PASSWORD`, each program that can connect to the port can use each route. See [Security](../self-host/security.md).
 
 ## General rules
 
@@ -30,16 +30,19 @@ An error answer has a status of 400 or higher and this body:
 | Status | Meaning |
 | --- | --- |
 | 400 | The input is not correct. |
-| 401 | The server has a password, and the request did not give it. |
-| 403 | The request comes from a different website. |
+| 401 | The server has a password, and the request did not give it. Or the access key is not valid. |
+| 403 | The request comes from a different website. Or the access key does not permit the request. |
 | 404 | The thing does not exist. |
 | 409 | The action is not possible now. |
+| 422 | The idempotency key was used for a different request. |
 | 500 | The server had an error. |
 | 502 | The model provider gave an error. |
 
 ### Requests from other websites
 
 If a request has an `Origin` header, the host in that header must be the same as the `Host` header. If it is not, the answer is 403 with the error "Requests from other sites are not allowed." A request without an `Origin` header is not checked.
+
+The setting `TELLOFFICE_ALLOWED_ORIGINS` lists the websites that are an exception. A request from a page of a listed website gets an answer with the header `Access-Control-Allow-Origin`, and the browser lets the page read it. See [Settings](settings.md#telloffice_allowed_origins).
 
 ### The password of the server
 
@@ -48,6 +51,49 @@ If the server has the setting `TELLOFFICE_PASSWORD`, each request except `GET /a
 ```sh
 curl -u "any:the password" http://127.0.0.1:4300/api/files
 ```
+
+### Access keys
+
+A program can give an access key in place of the password. Put the key in an `Authorization` header of the type Bearer:
+
+```sh
+curl -H "authorization: Bearer tello_..." http://127.0.0.1:4300/api/files
+```
+
+An access key has limits. See [The routes for access keys](#the-routes-for-access-keys) for the routes that make and cancel a key.
+
+| Limit of the key | What the server refuses |
+| --- | --- |
+| Each key | The routes for access keys, for sign-ins, and each change to a model. Only `GET /api/providers` is permitted. |
+| The access `read` | Each route that changes something. `POST /api/tabs/:id/calculate` and `POST /api/convert` change nothing, and they are permitted. |
+| A list of files | Each file, tab and run that is not in a file of the list. The key cannot make a file. `GET /api/files` gives only the files of the list. |
+
+A refused request gets the status 403 and a sentence that gives the cause. A key that is not valid, or that is past its end date, gets the status 401.
+
+An access key works only for paths under `/api/`. It does not open the browser app or the live connection.
+
+### Send a request again safely
+
+A program can lose the answer to a request, for example when the network fails. To make a repeat safe, add the header `idempotency-key` with a text of your choice, 200 characters at most. Use a new text for each new request.
+
+- The server does the first request and keeps its answer for 24 hours.
+- The same request with the same key gets the first answer again, with the header `idempotent-replay: true`. The server does not do the work again.
+- A different request with the same key gets the status 422.
+
+The header applies to each route that is not a `GET`. The server keeps only an answer that is JSON. It does not keep the answer of `POST /api/keys`, because that answer contains a secret.
+
+### Lists in pages
+
+These routes give a list: `GET /api/files`, `GET /api/templates`, `GET /api/tabs/:id/runs` and `GET /api/keys`. Without more input, each one gives its full list. `GET /api/tabs/:id/runs` gives the latest 100 runs.
+
+To get pages, add these to the address:
+
+| Input | Meaning |
+| --- | --- |
+| `limit` | The number of items in a page, 1 to 500. The default is 100 when you give only `cursor`. |
+| `cursor` | The value of the header `x-next-cursor` of the page before. |
+
+The body of the answer is the list of the page. If more items follow, the answer has the header `x-next-cursor`. If an item was deleted and the cursor is not in the list now, the answer is 400.
 
 ### Example
 
@@ -118,7 +164,7 @@ A run is one piece of work that the agent does for one instruction.
 | `tabId` | The tab that the run works on. |
 | `instruction` | The instruction. |
 | `scopeLabel` | A label for the selected part, or `null`. |
-| `model` | The name of the model. |
+| `model` | The name of the model. A change that a program made through the API has the name `API`. |
 | `status` | `running`, `done`, `failed` or `stopped`. |
 | `decision` | `pending`, `kept` or `undone`. |
 | `activity` | A short text about the current work, or `null`. |
@@ -127,6 +173,19 @@ A run is one piece of work that the agent does for one instruction.
 | `changed` | The ids of the parts that the run changed. |
 | `canUndo` | `true` when the run can be undone on its own. |
 | `createdAt`, `finishedAt` | Times. `finishedAt` is `null` while the run works. |
+
+### Access key
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The id of the key. |
+| `name` | The name that you gave. |
+| `access` | `read` or `write`. |
+| `files` | The ids of the files that the key can open, or `null` for all files. |
+| `hint` | The last 4 characters of the key, so that you can tell keys apart. |
+| `createdAt` | The time when the key was made. |
+| `expiresAt` | The end date, or `null` when the key has no end date. |
+| `lastUsedAt` | The time of the last request with the key, or `null`. The server updates it one time each minute at most. |
 
 ### Provider
 
@@ -147,7 +206,7 @@ A provider is one connected model.
 
 ### `GET /api/files`
 
-Gives the list of all files.
+Gives the list of all files, newest change first. See [Lists in pages](#lists-in-pages).
 
 ### `POST /api/files`
 
@@ -245,8 +304,8 @@ Downloads a tab as a file. The answer is the bytes of the file, with a `content-
 
 | Format of the tab | Value of `:ext` |
 | --- | --- |
-| `doc` | `docx` |
-| `sheet` | `xlsx` |
+| `doc` | `docx`, `md` (Markdown) or `txt` (text) |
+| `sheet` | `xlsx` or `csv` |
 
 ```sh
 curl -OJ http://127.0.0.1:4300/api/tabs/<tab id>/export/docx
@@ -254,7 +313,275 @@ curl -OJ http://127.0.0.1:4300/api/tabs/<tab id>/export/docx
 
 The error is 404 with "That download is not available."
 
-The browser app makes the other downloads itself (Markdown, HTML, text and CSV). They have no route.
+A CSV file holds one sheet. It holds the first sheet, or the sheet that you name: add `?sheet=` with the name or the id of the sheet. A sheet that does not exist gets the status 404.
+
+In a Markdown file, a picture that TellOffice stores has an address that starts with `/api/assets/`. Add the address of your server in front of it.
+
+The browser app makes the web page (HTML) download itself. That download has no route.
+
+### `POST /api/convert`
+
+Changes a file to a different type. The server saves nothing: no file, no tab and no picture. This route does not take JSON.
+
+- Put the bytes of the file in the body.
+- Put the file name in the header `x-file-name`. The end of the name tells the server the type.
+- Put the type that you want in the address, as `?to=`.
+
+The answer is the bytes of the new file, with a `content-disposition` header.
+
+| File that you send | Value of `to` |
+| --- | --- |
+| `docx`, `md` or `txt` | `docx`, `md` or `txt` |
+| `xlsx` or `csv` | `xlsx` or `csv` |
+
+```sh
+curl -X POST --data-binary @prices.csv -H "x-file-name: prices.csv" \
+  -o prices.xlsx "http://127.0.0.1:4300/api/convert?to=xlsx"
+```
+
+For a CSV file from a workbook with more than one sheet, add `&sheet=` with the name of the sheet.
+
+| Error | Status |
+| --- | --- |
+| "TellOffice cannot open .ext files yet. Give the name of the file in the header x-file-name." | 400 |
+| "A .csv file can become: xlsx, csv. Give one of them as ?to=." | 400 |
+| "That file is empty." | 400 |
+| "That file is larger than 30 MB." | 400 |
+| "That file could not be opened: ..." | 400 |
+
+For what each file type keeps, see [File formats](file-formats.md).
+
+### `POST /api/fill`
+
+Fills a template with data. A template is a file that contains fields. A field is a name in two pairs of braces, for example `{{customer.name}}`.
+
+| Input | Type | Meaning |
+| --- | --- | --- |
+| `template` | Text | The id of a file on this server, or the id of a template from `GET /api/templates`. |
+| `data` | An object, or a list of 1 to 500 objects | The values. A list makes one file for each object. |
+| `name` | Text, 200 characters at most, optional | The name of each new file. It can contain fields. The default is the name of the template, with a number when `data` is a list. |
+| `download` | A file type such as `docx`, optional | Gives the filled file as a download, and saves nothing. `data` must then be one object. |
+
+Without `download`, the answer has the status 201 and this body:
+
+| Field | Meaning |
+| --- | --- |
+| `files` | The new files, in the order of `data`. Each one has all the tabs of the template. |
+| `missing` | The names of the fields that the data did not have. Such a field stays in the file as it is. |
+
+With `download`, the answer is the bytes of the file. The header `x-missing-fields` has the names of the fields that the data did not have, with commas between them. For a file with more than one tab, the download is the first tab that can become that type.
+
+These rules apply to a field:
+
+- A name can have parts with points between them. `customer.name` reads the field `name` of the object `customer`. `lines.0.price` reads the first item of the list `lines`.
+- In a doc, the value gets the text format of the field that it replaces.
+- In a sheet, a cell that contains one field and no other text gets the value with its type. Thus a number stays a number.
+- Text from the data is never a formula. A value that starts with `=` shows as text.
+- Inside a formula, a field accepts only a number, `true` or `false`.
+
+```sh
+curl -X POST -H "content-type: application/json" \
+  -d '{"template":"<file id>","name":"Invoice {{number}}","data":[{"number":"A-101","total":1200}]}' \
+  http://127.0.0.1:4300/api/fill
+```
+
+| Error | Status |
+| --- | --- |
+| "That template does not exist. Give the id of a file, or the id of a template from GET /api/templates." | 404 |
+| "A download holds one file. Give one object as \"data\", or leave out \"download\" to make a file for each item." | 400 |
+| "That template cannot be downloaded as .ext." | 400 |
+
+## The content of a tab
+
+These routes read and write the content of a tab. A write uses the same tools as the agent, on the live document:
+
+- A browser that has the tab open shows the change immediately.
+- The server saves the change before it answers.
+- Each write is one run with the model name `API`, and one undo step. To undo it, send `POST /api/runs/:id/undo` with the id of the run.
+- A tab keeps the latest 20 writes ready for undo. The server keeps an older write automatically.
+- A write does not make a saved copy of the tab. Thus `POST /api/runs/:id/restore` is not possible for it.
+
+The answer to a write has this body:
+
+| Field | Meaning |
+| --- | --- |
+| `run` | The run that records the write. |
+| `changed` | The ids of the parts that changed. For a sheet, an id is the id of the sheet and a range, for example `s_k2m9qa!A1:B4`. |
+| `message` | A sentence from the tool that tells what it did. |
+
+If a write is not possible, the answer is 400 and the error is the sentence from the tool. The document does not change.
+
+Each write accepts the optional input `title`, 200 characters at most. It is the text that the **Activity** list shows for the write.
+
+### `GET /api/tabs/:id/sheets`
+
+Gives the sheets of a sheet tab, in order. Each item has `id`, `name`, `rows` and `cols`. `rows` and `cols` tell how far the filled cells go.
+
+### `GET /api/tabs/:id/cells`
+
+Reads cells of a sheet tab.
+
+| Input in the address | Meaning |
+| --- | --- |
+| `range` | For example `A1:D20`, `A:C` or `2:5`. A range can name its sheet, as in `Budget!A1:C5`. The default is all the filled cells. |
+| `sheet` | The name or the id of a sheet. The default is the first sheet. |
+| `as` | `values` (the default), `formulas` or `text`. |
+
+| Value of `as` | What each cell is |
+| --- | --- |
+| `values` | The value that the cell works out to: a number, a text, `true`, `false` or `null`. A date is a number of days from 30 December 1899. A formula error is its code, for example `"#DIV/0!"`. |
+| `formulas` | The formula of the cell, for example `"=SUM(B2:B9)"`. For a cell without a formula, the stored value. |
+| `text` | The text that the cell shows, with its number format, for example `"$1,200.00"`. |
+
+The answer has `sheet` (with `id` and `name`), `range` (the range that the answer holds) and `rows`. An open range stops at the last filled row and column.
+
+```sh
+curl "http://127.0.0.1:4300/api/tabs/<tab id>/cells?range=A1:B4"
+```
+
+```text
+{"sheet":{"id":"s_k2m9qa","name":"Sheet 1"},"range":"A1:B4","rows":[["Item","Price"],["Tea",4.5],["Cake",3],["Total",7.5]]}
+```
+
+| Error | Status |
+| --- | --- |
+| "That tab is a doc, and this route is for a sheet." | 400 |
+| "\"x\" is not a range. Write it like A1, B2:D10, A:C for whole columns, or 2:5 for whole rows." | 400 |
+| "That range has N cells. One request reads 200000 at most." | 400 |
+| "There is no sheet called \"x\". The sheets are: ..." | 404 |
+
+### `PUT /api/tabs/:id/cells`
+
+Writes a block of cells.
+
+| Input | Type | Meaning |
+| --- | --- | --- |
+| `start` | Text | The top-left cell of the block, for example `B2` or `Budget!B2`. |
+| `rows` | A list of rows. Each row is a list of values. | The server writes each value as if a person typed it. A text that starts with `=` is a formula. `"25%"` is a percentage, and `"2026-03-01"` is a date. `null` leaves a cell as it is. `""` empties a cell. |
+| `sheet` | Text, optional | The name or the id of a sheet. The default is the first sheet. |
+
+The server keeps the format of each cell. One request writes 20,000 cells at most.
+
+```sh
+curl -X PUT -H "content-type: application/json" \
+  -d '{"start":"A1","rows":[["Item","Price"],["Tea",4.5],["Total","=SUM(B2:B2)"]]}' \
+  http://127.0.0.1:4300/api/tabs/<tab id>/cells
+```
+
+### `POST /api/tabs/:id/rows`
+
+Adds rows below a table.
+
+| Input | Type | Meaning |
+| --- | --- | --- |
+| `rows` | A list of rows, as for `PUT /api/tabs/:id/cells` | The new rows. |
+| `table` | Text, optional | One cell of the table, for example `A1` or `Orders!A1`. The default is `A1`. |
+| `sheet` | Text, optional | The name or the id of a sheet. |
+
+A table is the block of filled cells around the cell that you give. The new rows start in the first column of the table, in the row below its last row. If the cell and the cells around it are empty, the rows start at that cell.
+
+The answer has one more field, `start`: the cell where the first new row starts.
+
+### `DELETE /api/tabs/:id/cells`
+
+Empties cells. Give `range` in the address. `sheet` is optional.
+
+The optional input `what` in the address is `contents` (the default), `formats` or `all`.
+
+### `POST /api/tabs/:id/calculate`
+
+Works out the cells of a sheet for inputs that you give. The server works on a copy. The saved sheet does not change, and the route makes no run.
+
+| Input | Type | Meaning |
+| --- | --- | --- |
+| `set` | An object, optional | The inputs. Each name is one cell, for example `B2` or `Prices!B2`. Each value is written as if a person typed it. |
+| `get` | A list of 1 to 500 cells or ranges | The results that you want. |
+| `sheet` | Text, optional | The sheet for a cell that does not name one. |
+
+The answer has `results`, an object with one field for each item of `get`. The value for one cell is one value. The value for a range is a list of rows.
+
+```sh
+curl -X POST -H "content-type: application/json" \
+  -d '{"set":{"B1":40,"B2":"15%"},"get":["B5","D2:D4"]}' \
+  http://127.0.0.1:4300/api/tabs/<tab id>/calculate
+```
+
+```text
+{"results":{"B5":4080,"D2:D4":[[10],[20],[30]]}}
+```
+
+### `GET /api/tabs/:id/parts`
+
+Gives the parts of a doc tab, in order. The answer has `parts`, a list. Each part has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The id of the part. It stays the same when the part changes. |
+| `type` | `paragraph`, `heading`, `bullet_list`, `numbered_list`, `quote`, `code`, `divider`, `table` or `image`. |
+| `text` | The text of the part, with light Markdown for bold, italic and links. |
+| `level` | For a heading: 1, 2 or 3. |
+| `items` | For a list: the items. An item that starts with 2 spaces is one level below the item before it. |
+| `rows`, `header` | For a table: the rows of cell text, and `true` when row 1 is a header row. |
+| `url`, `alt`, `caption`, `width`, `align` | For a picture. |
+
+### `GET /api/tabs/:id/parts/:part`
+
+Gives one part. The error is 404 with "That part does not exist."
+
+### `POST /api/tabs/:id/parts`
+
+Adds parts to a doc.
+
+| Input | Type | Meaning |
+| --- | --- | --- |
+| `parts` | A list of 1 to 2,000 parts | The parts to add. Each part has `type` and the fields of that type. See [Doc agent tools](doc-agent-tools.md) for each field. |
+| `markdown` | Text | Markdown text. The server reads it into parts. Give `parts` or `markdown`. |
+| `after` | Text, optional | The id of the part that the new parts follow, or `start`, or `end`. The default is `end`. |
+
+In the answer, `changed` has the ids of the new parts, in order.
+
+```sh
+curl -X POST -H "content-type: application/json" \
+  -d '{"markdown":"## Costs\n\n| Item | Cost |\n| --- | --- |\n| Design | 1200 |"}' \
+  http://127.0.0.1:4300/api/tabs/<tab id>/parts
+```
+
+### `PUT /api/tabs/:id/parts/:part`
+
+Replaces one part. The part keeps its id, its place, and its font, size, colour and alignment.
+
+The input is `part` (one part) or `markdown`. If the Markdown text makes more than one part, the first one replaces the part and the others follow it.
+
+### `DELETE /api/tabs/:id/parts/:part`
+
+Removes one part. The error is 404 with "That part does not exist."
+
+### `GET /api/tools`
+
+Gives the tools of a format. These are the tools that the agent uses. Give `format` in the address: `doc` (the default) or `sheet`.
+
+Each item has `name`, `description` and `input`. `input` is a JSON Schema that describes the input of the tool. See also [Doc agent tools](doc-agent-tools.md) and [Sheet agent tools](sheet-agent-tools.md).
+
+### `POST /api/tabs/:id/changes`
+
+Makes many changes to one tab as one step. The server does all the changes, or none of them. All the changes are one run and one undo step.
+
+| Input | Type | Meaning |
+| --- | --- | --- |
+| `changes` | A list of 1 to 200 changes | Each change has `tool`, the name of a tool, and `input`, the input of that tool. |
+| `title` | Text, optional | The text that the **Activity** list shows. |
+
+The server first tries the changes on a copy. If a change fails, the answer is 400. The body has the error and `at`, the position of that change in the list, from 0. The document does not change, and an open browser shows nothing.
+
+The answer to a good request has `run`, `changed` and `results`. `results` has one item for each change, with `message` and `changed`.
+
+```sh
+curl -X POST -H "content-type: application/json" -d '{"title":"Budget from a script","changes":[
+  {"tool":"set_cells","input":{"start":"A1","rows":[["Item","Cost"],["Design",1200],["Build",3400]]}},
+  {"tool":"format_cells","input":{"range":"A1:B1","bold":true}},
+  {"tool":"set_cells","input":{"start":"A4","rows":[["Total","=SUM(B2:B3)"]]}}
+]}' http://127.0.0.1:4300/api/tabs/<tab id>/changes
+```
 
 ## Pictures
 
@@ -281,7 +608,7 @@ Gives one picture. The answer is the bytes of the picture. The error is 404 with
 
 ### `GET /api/tabs/:id/runs`
 
-Gives the latest 100 runs of a tab.
+Gives the latest 100 runs of a tab, newest first. With `limit` or `cursor`, it gives all the runs in pages. See [Lists in pages](#lists-in-pages).
 
 ### `POST /api/tabs/:id/runs`
 
@@ -306,7 +633,34 @@ curl -X POST -H "content-type: application/json" \
   http://127.0.0.1:4300/api/tabs/<tab id>/runs
 ```
 
-To see the result, ask for the list of runs again until the `status` of the run is not `running`.
+To see the result, follow the run with `GET /api/runs/:id/events`, or ask for the run with `GET /api/runs/:id` until its `status` is not `running`.
+
+### `GET /api/runs/:id`
+
+Gives one run. The error is 404 with "That run does not exist."
+
+### `GET /api/runs/:id/events`
+
+Gives a run as a stream of events, while the run works. The answer has the type `text/event-stream`.
+
+| Event | Data |
+| --- | --- |
+| `run` | The run, as JSON. The server sends it at the start and each time the run changes. `activity` tells what the agent does. `changed` has the ids of the parts that changed until now. |
+| `end` | `{ "id": "...", "status": "..." }`. The run does not work now. The server then closes the stream. |
+
+While a run is quiet, the server sends a comment line every 10 seconds to keep the connection open. For a run that ended before the request, the stream has one `run` event and the `end` event.
+
+```sh
+curl -N http://127.0.0.1:4300/api/runs/<run id>/events
+```
+
+```text
+event: run
+data: {"id":"r_v5v781i01s","status":"running","activity":"Writing", ...}
+
+event: end
+data: {"id":"r_v5v781i01s","status":"done"}
+```
 
 ### `POST /api/runs/:id/stop`
 
@@ -332,6 +686,41 @@ The 3 routes `keep`, `undo` and `restore` have the same errors:
 | --- | --- |
 | "That run does not exist." | 404 |
 | A sentence that gives the cause, for example "There is no saved version from before this run." | 409 |
+
+## The routes for access keys
+
+An access key lets a program use the API. See [Access keys](#access-keys) in the general rules for the limits of a key. A request with an access key cannot use these 3 routes.
+
+### `GET /api/keys`
+
+Gives the list of access keys, newest first. The list does not contain the keys themselves.
+
+### `POST /api/keys`
+
+Makes an access key. The answer has the status 201 and the access key, with one more field: `key`, the secret text. The server shows the secret text only in this answer. It keeps a digest of it.
+
+| Input | Type | Meaning |
+| --- | --- | --- |
+| `name` | Text, 1 to 80 characters | A name for the key. |
+| `access` | `read` or `write`, optional | The default is `read`. |
+| `files` | A list of 1 to 500 file ids, optional | The files that the key can open. Without it, the key can open all files. |
+| `days` | A number, optional | The key ends after this number of days. |
+| `expiresAt` | A time, optional | The end date as a time. Give `days` or `expiresAt`, or neither for a key with no end date. |
+
+```sh
+curl -X POST -H "content-type: application/json" \
+  -d '{"name":"Report script","access":"write","days":90}' \
+  http://127.0.0.1:4300/api/keys
+```
+
+| Error | Status |
+| --- | --- |
+| "There is no file with the id f_..." | 404 |
+| "The end date of a key must be in the future." | 400 |
+
+### `DELETE /api/keys/:id`
+
+Cancels an access key. A request with that key then gets the status 401. The answer is `{ "ok": true }`. The error is 404 with "That key does not exist."
 
 ## Models
 
@@ -410,7 +799,7 @@ The 2 `/auth` routes send the browser to `/models?connected=<provider id>`. Afte
 
 ## The live connection
 
-The content of a tab does not go through the HTTP API. The browser app and the server keep each tab in step through a WebSocket on the path `/sync`, on the same port. The connection uses the Hocuspocus protocol for Yjs documents. The name of the document is the id of the tab.
+The browser app does not use the HTTP API for the content of a tab. The browser app and the server keep each tab in step through a WebSocket on the path `/sync`, on the same port. A program uses the routes in [The content of a tab](#the-content-of-a-tab). The connection uses the Hocuspocus protocol for Yjs documents. The name of the document is the id of the tab.
 
 The server also sends each change of a run through this connection, so that the browser app can show the progress.
 

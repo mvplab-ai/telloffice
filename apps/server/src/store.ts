@@ -1,5 +1,6 @@
 // All reads and writes of files, tabs, runs and providers go through here.
-import type { Effort, FileSummary, Format, Provider, ProviderKind, Run, RunDecision, RunStatus, Tab } from '@telloffice/kernel';
+import { createHash, randomBytes } from 'node:crypto';
+import type { ApiKey, Effort, FileSummary, Format, Provider, ProviderKind, Run, RunDecision, RunStatus, Tab } from '@telloffice/kernel';
 import { formatLabel, newId } from '@telloffice/kernel';
 import type { Db } from './db.ts';
 import type { Vault } from './secret.ts';
@@ -9,6 +10,10 @@ const now = () => Date.now();
 const tab = (r: Row): Tab => ({ id: r.id, fileId: r.file_id, format: r.format, title: r.title, position: r.position });
 const run = (r: Row, canUndo: boolean): Run => ({ id: r.id, tabId: r.tab_id, instruction: r.instruction, scopeLabel: r.scope_label, model: r.model, status: r.status, decision: r.decision,
   activity: r.activity, summary: r.summary, error: r.error, changed: JSON.parse(r.changed), canUndo, createdAt: r.created_at, finishedAt: r.finished_at });
+const apiKey = (r: Row): ApiKey => ({ id: r.id, name: r.name, access: r.access, files: r.files ? JSON.parse(r.files) : null, hint: r.hint, createdAt: r.created_at, expiresAt: r.expires_at, lastUsedAt: r.last_used_at });
+const digest = (secret: string) => createHash('sha256').update(secret).digest('hex');
+/** How long the answer to a request is kept for a repeat of it. */
+export const REPEAT_KEPT_MS = 24 * 3600 * 1000;
 const provider = (r: Row): Provider => ({ id: r.id, kind: r.kind, label: r.label, baseUrl: r.base_url, model: r.model, effort: r.effort, hasKey: r.key_enc != null, isDefault: !!r.is_default });
 
 export class Store {
@@ -69,13 +74,16 @@ export class Store {
     return this.getRun(id, false)!;
   }
   getRun(id: string, canUndo: boolean): Run | null { const r = this.db.prepare('SELECT * FROM runs WHERE id = ?').get(id) as Row | undefined; return r ? run(r, canUndo) : null; }
-  listRuns(tabId: string, canUndo: (id: string) => boolean): Run[] { return (this.db.prepare('SELECT * FROM runs WHERE tab_id = ? ORDER BY created_at DESC LIMIT 100').all(tabId) as Row[]).map(r => run(r, canUndo(r.id))); }
+  /** The latest runs of a tab, newest first: the last 100, or all of them for a program that reads them in pages. */
+  listRuns(tabId: string, canUndo: (id: string) => boolean, all = false): Run[] { return (this.db.prepare(`SELECT * FROM runs WHERE tab_id = ? ORDER BY created_at DESC, id DESC${all ? '' : ' LIMIT 100'}`).all(tabId) as Row[]).map(r => run(r, canUndo(r.id))); }
   updateRun(id: string, p: Partial<{ status: RunStatus; decision: RunDecision; activity: string | null; summary: string | null; error: string | null; changed: string[]; finishedAt: number }>) {
     const sets: string[] = [], vals: any[] = [];
     const col: Record<string, string> = { status: 'status', decision: 'decision', activity: 'activity', summary: 'summary', error: 'error', changed: 'changed', finishedAt: 'finished_at' };
     for (const [k, v] of Object.entries(p)) { sets.push(`${col[k]} = ?`); vals.push(k === 'changed' ? JSON.stringify(v) : v); }
     if (sets.length) this.db.prepare(`UPDATE runs SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);
   }
+  /** A change made through the API has no saved version to restore, and its undo does not outlive the server. One still waiting when the server starts is kept. */
+  keepDirectRuns() { this.db.prepare("UPDATE runs SET decision = 'kept' WHERE model = 'API' AND decision = 'pending'").run(); }
   /** Runs still marked as running when the server starts were cut off by a restart. */
   failInterruptedRuns() { this.db.prepare("UPDATE runs SET status = 'failed', error = 'The server restarted while this run was working.', finished_at = ? WHERE status = 'running'").run(now()); }
 
@@ -100,5 +108,31 @@ export class Store {
   deleteProvider(id: string) {
     this.db.prepare('DELETE FROM providers WHERE id = ?').run(id);
     if (!this.db.prepare('SELECT 1 FROM providers WHERE is_default = 1').get()) this.db.exec('UPDATE providers SET is_default = 1 WHERE id = (SELECT id FROM providers ORDER BY created_at LIMIT 1)');
+  }
+
+  // ----- keys for programs. Only a digest of a key is stored, so the key itself is shown once, when it is made.
+  listKeys(): ApiKey[] { return (this.db.prepare('SELECT * FROM api_keys ORDER BY created_at DESC, id').all() as Row[]).map(apiKey); }
+  createKey(p: { name: string; access: 'read' | 'write'; files: string[] | null; expiresAt: number | null }): { key: ApiKey; secret: string } {
+    const id = newId('k'), secret = `tello_${randomBytes(30).toString('base64url')}`;
+    this.db.prepare('INSERT INTO api_keys (id, name, hash, hint, access, files, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, p.name, digest(secret), secret.slice(-4), p.access, p.files ? JSON.stringify(p.files) : null, now(), p.expiresAt);
+    return { key: this.listKeys().find(k => k.id === id)!, secret };
+  }
+  deleteKey(id: string): boolean { return this.db.prepare('DELETE FROM api_keys WHERE id = ?').run(id).changes > 0; }
+  /** The key that a secret belongs to, when it exists and its time has not ended. Notes the use, at most once a minute. */
+  keyFor(secret: string): ApiKey | null {
+    const r = this.db.prepare('SELECT * FROM api_keys WHERE hash = ?').get(digest(secret)) as Row | undefined;
+    if (!r || (r.expires_at != null && r.expires_at <= now())) return null;
+    if (!r.last_used_at || now() - r.last_used_at > 60_000) { r.last_used_at = now(); this.db.prepare('UPDATE api_keys SET last_used_at = ? WHERE id = ?').run(r.last_used_at, r.id); }
+    return apiKey(r);
+  }
+
+  // ----- answers kept for a request that is sent again with the same idempotency key
+  repeatOf(key: string): { request: string; status: number; body: string } | null {
+    const r = this.db.prepare('SELECT request, status, body FROM repeats WHERE key = ? AND created_at > ?').get(key, now() - REPEAT_KEPT_MS) as Row | undefined;
+    return r ? { request: r.request, status: r.status, body: r.body } : null;
+  }
+  saveRepeat(key: string, request: string, status: number, body: string) {
+    this.db.prepare('DELETE FROM repeats WHERE created_at <= ?').run(now() - REPEAT_KEPT_MS);
+    this.db.prepare('INSERT INTO repeats (key, request, status, body, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET request = excluded.request, status = excluded.status, body = excluded.body, created_at = excluded.created_at').run(key, request, status, body, now());
   }
 }

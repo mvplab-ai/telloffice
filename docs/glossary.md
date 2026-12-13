@@ -12,6 +12,7 @@ This page gives the meaning of each term in the documentation. The documentation
 | Term | Meaning |
 | --- | --- |
 | **Activity** | The list at the right side of a file that shows each run of the agent in the open tab, with the newest run first. |
+| Access key | A secret text that lets a program use the API of your TellOffice server. It can be limited to some files, to reading, and to an end date. It is different from a *Key*. |
 | Agent | The part of TellOffice that reads your instruction and changes the tab through tools. The agent uses the model that you connected. |
 | **Ask the agent** | The button in a comment that sends the comment to the agent as an instruction. |
 | API key | Refer to *Key*. |
@@ -70,7 +71,7 @@ This page gives the meaning of each term in the documentation. The documentation
 | Term | Meaning |
 | --- | --- |
 | **Keep** | The button that accepts a run. After **Keep**, the run has no **Undo** button. |
-| Key | A secret text from a provider that lets TellOffice use your account at that provider. The full name is API key. |
+| Key | A secret text from a provider that lets TellOffice use your account at that provider. The full name is API key. For the key that a program gives to TellOffice, refer to *Access key*. |
 
 ## L
 

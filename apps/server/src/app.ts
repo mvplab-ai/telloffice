@@ -1,8 +1,11 @@
 // The HTTP API. Everything the browser does that is not live typing goes through these routes.
+import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
+import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import * as Y from 'yjs';
-import { FORMATS, PROVIDER_PRESETS, type Format, type Provider } from '@telloffice/kernel';
+import { FORMATS, PROVIDER_PRESETS, type ApiKey, type Format, type Provider, type Run } from '@telloffice/kernel';
+import { fromTemplate, type FileContext } from '@telloffice/kernel/kit';
 import type { Assets } from './assets.ts';
 import { ConnectError, type Connect } from './connect.ts';
 import { KITS, TEMPLATES, kitFor, saved, seed, templateCards } from './formats.ts';
@@ -12,8 +15,12 @@ import type { Store } from './store.ts';
 import type { RunManager } from './runs.ts';
 import { crossSite } from './sync.ts';
 import { ASK, OPEN_PATHS, passwordOk } from './password.ts';
+import { bearer, refusal } from './keys.ts';
+import { contentRoutes } from './content.ts';
+import { fill, fillText } from './fill.ts';
 
-export interface AppDeps { store: Store; runs: RunManager; modelFor: (p: Provider) => LanguageModel; demo: boolean; version: string; build?: string; assets: Assets; connect: Connect; /** A tab's document as it is right now: the live copy when it is open, else the saved one. */ docFor(tabId: string): Y.Doc | null; /** When set, every request but the health check needs it. */ password?: string | null }
+export interface AppDeps { store: Store; runs: RunManager; modelFor: (p: Provider) => LanguageModel; demo: boolean; version: string; build?: string; assets: Assets; connect: Connect; /** A tab's document as it is right now: the live copy when it is open, else the saved one. */ docFor(tabId: string): Y.Doc | null; /** When set, every request but the health check needs it, or an API key. */ password?: string | null; /** Websites whose pages can call the API from a browser. All others are refused. */ origins?: string[] }
+type Env = { Variables: { key?: ApiKey } };
 
 const MAX_IMPORT = 30 * 1024 * 1024;
 /** A download's name, safe in a header whatever the file is called. */
@@ -30,26 +37,86 @@ const fileName = (prompt: string) => {
   return name ? name[0]!.toUpperCase() + name.slice(1).replace(/[.,;:!?]+$/, '') : 'Untitled';
 };
 
-export function createApp({ store, runs, modelFor, demo, version, build = 'dev', assets, connect, docFor, password }: AppDeps) {
-  const app = new Hono();
-  const api = new Hono();
+/** Pictures of a file that is only passing through: kept in memory, so that a conversion leaves nothing on the server. */
+const passing = (stored: FileContext): FileContext => {
+  const kept = new Map<string, { bytes: Uint8Array; mime: string }>();
+  return { asset: async url => kept.get(url) ?? stored.asset(url), saveAsset: async (bytes, mime) => { const url = `/api/assets/m_${kept.size}`; kept.set(url, { bytes, mime }); return url; } };
+};
 
-  if (password) app.use('*', async (c, next) => {
-    if (OPEN_PATHS.has(c.req.path) || passwordOk(c.req.header('authorization'), password)) return next();
+export function createApp({ store, runs, modelFor, demo, version, build = 'dev', assets, connect, docFor, password, origins = [] }: AppDeps) {
+  const app = new Hono<Env>();
+  const api = new Hono<Env>();
+
+  // A page of another website can call the API only when the server lists that website. This comes before the password,
+  // because the question a browser asks first (OPTIONS) carries no password.
+  const friends = new Set(origins.map(o => o.trim().replace(/\/+$/, '').toLowerCase()).filter(Boolean));
+  app.use('/api/*', async (c, next) => {
+    const origin = c.req.header('origin');
+    if (!crossSite(origin, c.req.header('host'))) return next();
+    if (!friends.has(origin!.toLowerCase())) return c.json({ error: 'Requests from other sites are not allowed.' }, 403);
+    if (c.req.method === 'OPTIONS') return c.body(null, 204, { 'access-control-allow-origin': origin!, vary: 'Origin', 'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE', 'access-control-allow-headers': 'authorization, content-type, idempotency-key, x-file-name', 'access-control-max-age': '600' });
+    await next();
+    c.header('access-control-allow-origin', origin!);
+    c.header('vary', 'Origin');
+    c.header('access-control-expose-headers', 'x-next-cursor, idempotent-replay, content-disposition, x-missing-fields');
+  });
+
+  // A program shows an access key. A person shows the password of the server, when it has one.
+  app.use('*', async (c, next) => {
+    const secret = c.req.path.startsWith('/api/') ? bearer(c.req.header('authorization')) : null;
+    if (secret) {
+      const key = store.keyFor(secret);
+      if (!key) return c.json({ error: 'That access key is not valid, or its time has ended.' }, 401);
+      c.set('key', key);
+      return next();
+    }
+    if (!password || OPEN_PATHS.has(c.req.path) || passwordOk(c.req.header('authorization'), password)) return next();
     return c.text('TellOffice needs the password of this server.', 401, ASK);
   });
 
   api.use('*', async (c, next) => {
-    if (crossSite(c.req.header('origin'), c.req.header('host'))) return c.json({ error: 'Requests from other sites are not allowed.' }, 403);
-    await next();
+    const key = c.get('key'), no = key && refusal(key, c.req.method, c.req.path.replace(/^\/api/, ''), store);
+    return no ? c.json({ error: no }, 403) : next();
   });
+
+  // A request that carries an idempotency key is done once. The same request again gets the first answer back.
+  const working = new Map<string, Promise<void>>();
+  api.use('*', async (c, next) => {
+    const given = c.req.header('idempotency-key');
+    // The answer that holds a new API key is never kept: the key is shown once and stored nowhere.
+    if (!given || ['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) || /^\/api\/keys(\/|$)/.test(c.req.path)) return next();
+    if (given.length > 200) return c.json({ error: 'An idempotency key has 200 characters at most.' }, 400);
+    const name = `${c.get('key')?.id ?? 'owner'}:${given}`, url = new URL(c.req.url);
+    const request = createHash('sha256').update(`${c.req.method} ${url.pathname}${url.search}\n`).update(new Uint8Array(await c.req.arrayBuffer())).digest('hex');
+    await working.get(name);
+    const had = store.repeatOf(name);
+    if (had) return had.request === request ? new Response(had.body, { status: had.status, headers: { 'content-type': 'application/json', 'idempotent-replay': 'true' } }) : c.json({ error: 'That idempotency key was used for a different request.' }, 422);
+    let done = () => {};
+    working.set(name, new Promise<void>(r => { done = r; }));
+    try {
+      await next();
+      // Only an answer in JSON is kept. A file that comes back is made again when the request is repeated.
+      if (c.res.status < 500 && (c.res.headers.get('content-type') ?? '').includes('application/json')) store.saveRepeat(name, request, c.res.status, await c.res.clone().text());
+    } finally { working.delete(name); done(); }
+  });
+
+  /** A list in pages. With no `limit` and no `cursor` the whole list comes back, as it always did. The cursor of the next page is in a header, so the body stays a plain list. */
+  const paged = <T extends { id: string }>(c: { req: { query(name: string): string | undefined }; header(name: string, value: string): void; json(body: unknown, status?: 200 | 400): Response }, items: T[]) => {
+    const limit = c.req.query('limit'), cursor = c.req.query('cursor');
+    if (limit === undefined && cursor === undefined) return c.json(items);
+    const size = z.coerce.number().int().min(1).max(500).parse(limit ?? 100), from = cursor ? items.findIndex(i => i.id === cursor) + 1 : 0;
+    if (cursor && !from) return c.json({ error: 'That cursor is not in the list now. Start again without a cursor.' }, 400);
+    const page = items.slice(from, from + size);
+    if (from + size < items.length) c.header('x-next-cursor', page[page.length - 1]!.id);
+    return c.json(page);
+  };
   api.onError((e, c) => c.json({ error: e instanceof z.ZodError ? e.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ') : errorText(e) }, e instanceof z.ZodError ? 400 : 500));
 
   api.get('/health', c => c.json({ ok: true, name: 'TellOffice', version, build }));
   api.get('/meta', c => c.json({ version, build, formats: FORMATS, presets: PROVIDER_PRESETS, demo, files: fileKinds() }));
 
   // ----- files
-  api.get('/files', c => c.json(store.listFiles()));
+  api.get('/files', c => { const only = c.get('key')?.files; return paged(c, only ? store.listFiles().filter(f => only.includes(f.id)) : store.listFiles()); });
   api.post('/files', async c => {
     const body = z.object({ name: z.string().max(200).optional(), prompt: z.string().max(20_000).optional(), format: formats.default('doc'), template: z.string().max(80).optional() }).parse(await c.req.json());
     const template = body.template ? TEMPLATES.find(t => t.id === body.template) : null;
@@ -61,7 +128,7 @@ export function createApp({ store, runs, modelFor, demo, version, build = 'dev',
     store.saveDocument(file.tabs[0]!.id, first);
     return c.json(file, 201);
   });
-  api.get('/templates', c => c.json(templateCards()));
+  api.get('/templates', c => paged(c, templateCards()));
 
   // ----- files from and for other programs
   api.post('/import', async c => {
@@ -85,9 +152,64 @@ export function createApp({ store, runs, modelFor, demo, version, build = 'dev',
     const how = kit?.exports?.find(e => e.ext === c.req.param('ext').toLowerCase());
     const doc = tab && docFor(tab.id);
     if (!tab || !file || !how || !doc) return c.json({ error: 'That download is not available.' }, 404);
-    const bytes = await how.make(doc, assets);
+    let bytes: Uint8Array;
+    try { bytes = await how.make(doc, assets, c.req.query('sheet')); } catch (e) { if (c.req.query('sheet') === undefined) throw e; return c.json({ error: errorText(e) }, 404); }
     const name = `${file.tabs.length > 1 ? `${file.name} - ${tab.title}` : file.name}.${how.ext}`.replace(/[\\/:*?"<>|\n\r]+/g, ' ');
     return c.body(bytes as Uint8Array<ArrayBuffer>, 200, { 'content-type': how.mime, 'content-disposition': attachment(name), 'cache-control': 'no-store' });
+  });
+
+  // A file goes in and comes back as a different type. Nothing of it is saved: no file, no tab, no picture.
+  api.post('/convert', async c => {
+    const given = decodeURIComponent(c.req.header('x-file-name') ?? '').trim().slice(0, 200), to = (c.req.query('to') ?? '').toLowerCase().replace(/^\./, '');
+    const dot = given.lastIndexOf('.'), ext = dot > 0 ? given.slice(dot + 1).toLowerCase() : '';
+    const found = Object.values(KITS).flatMap(kit => (kit.imports ?? []).map(i => ({ kit, i }))).find(x => x.i.ext === ext);
+    if (!found) return c.json({ error: `TellOffice cannot open ${ext ? `.${ext}` : 'that kind of'} files yet. Give the name of the file in the header x-file-name.` }, 400);
+    const how = found.kit.exports?.find(e => e.ext === to);
+    if (!how) return c.json({ error: `A .${ext} file can become: ${(found.kit.exports ?? []).map(e => e.ext).join(', ')}. Give one of them as ?to=.` }, 400);
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    if (!bytes.byteLength) return c.json({ error: 'That file is empty.' }, 400);
+    if (bytes.byteLength > MAX_IMPORT) return c.json({ error: 'That file is larger than 30 MB.' }, 400);
+    const doc = new Y.Doc(), pictures = passing(assets);
+    try { await found.i.read(bytes, doc, pictures); }
+    catch (e) { return c.json({ error: `That file could not be opened: ${errorText(e)}` }, 400); }
+    doc.transact(() => found.kit.prepare?.(doc), 'telloffice-system');
+    const out = await how.make(doc, pictures, c.req.query('sheet'));
+    return c.body(out as Uint8Array<ArrayBuffer>, 200, { 'content-type': how.mime, 'content-disposition': attachment(`${given.slice(0, dot).trim() || 'Untitled'}.${how.ext}`), 'cache-control': 'no-store' });
+  });
+
+  // Each {{field}} of a template gets its value from the data. The template is a file of this server, or a ready-made template.
+  api.post('/fill', async c => {
+    const record = z.record(z.string(), z.unknown());
+    const b = z.object({ template: z.string().min(1).max(80), data: z.union([record, z.array(record).min(1).max(500)]), name: z.string().trim().min(1).max(200).optional(), download: z.string().max(10).optional() }).parse(await c.req.json());
+    const items = Array.isArray(b.data) ? b.data : [b.data];
+    const file = store.getFile(b.template), ready = file ? null : TEMPLATES.find(t => t.id === b.template);
+    if (!file && !ready) return c.json({ error: 'That template does not exist. Give the id of a file, or the id of a template from GET /api/templates.' }, 404);
+    const source = file
+      ? file.tabs.filter(t => kitFor(t.format)).map(t => ({ format: t.format, title: t.title as string | undefined, state: Y.encodeStateAsUpdate(docFor(t.id) ?? new Y.Doc()) }))
+      : [{ format: ready!.format, title: undefined as string | undefined, state: Y.encodeStateAsUpdate(fromTemplate(kitFor(ready!.format)!, ready!)) }];
+    if (!source.length) return c.json({ error: 'That file has no tab that can be filled.' }, 400);
+    const base = file?.name ?? ready!.name, missing = new Set<string>();
+    const filled = (data: unknown) => source.map(s => { const doc = new Y.Doc(); Y.applyUpdate(doc, s.state); fill(s.format, doc, data, missing); return { ...s, doc }; });
+    if (b.download) {
+      if (items.length !== 1) return c.json({ error: 'A download holds one file. Give one object as "data", or leave out "download" to make a file for each item.' }, 400);
+      const ext = b.download.toLowerCase().replace(/^\./, '');
+      const hit = filled(items[0]).map(t => ({ t, how: kitFor(t.format)!.exports?.find(e => e.ext === ext) })).find(x => x.how);
+      if (!hit?.how) return c.json({ error: `That template cannot be downloaded as .${ext}.` }, 400);
+      const bytes = await hit.how.make(hit.t.doc, assets);
+      const name = `${fillText(b.name ?? base, items[0], missing)}.${ext}`.replace(/[\\/:*?"<>|\n\r]+/g, ' ');
+      return c.body(bytes as Uint8Array<ArrayBuffer>, 200, { 'content-type': hit.how.mime, 'content-disposition': attachment(name), 'cache-control': 'no-store', 'x-missing-fields': [...missing].join(',') });
+    }
+    const made = items.map((data, i) => {
+      const tabs = filled(data), name = b.name ? fillText(b.name, data, missing) : items.length > 1 ? `${base} ${i + 1}` : base;
+      const f = store.createFile(name.slice(0, 200), tabs[0]!.format);
+      tabs.forEach((t, j) => {
+        const tab = j ? store.addTab(f.id, t.format, t.title) : f.tabs[0]!;
+        if (!j && t.title) store.renameTab(tab.id, t.title);
+        store.saveDocument(tab.id, saved(kitFor(t.format)!, t.doc));
+      });
+      return store.getFile(f.id)!;
+    });
+    return c.json({ files: made, missing: [...missing] }, 201);
   });
 
   // ----- pictures
@@ -144,7 +266,7 @@ export function createApp({ store, runs, modelFor, demo, version, build = 'dev',
   });
 
   // ----- agent runs
-  api.get('/tabs/:id/runs', c => c.json(runs.list(c.req.param('id'))));
+  api.get('/tabs/:id/runs', c => paged(c, c.req.query('limit') === undefined && c.req.query('cursor') === undefined ? runs.list(c.req.param('id')) : runs.list(c.req.param('id'), true)));
   api.post('/tabs/:id/runs', async c => {
     const tab = store.getTab(c.req.param('id'));
     if (!tab) return c.json({ error: 'That tab does not exist.' }, 404);
@@ -160,6 +282,46 @@ export function createApp({ store, runs, modelFor, demo, version, build = 'dev',
   });
   act('keep'); act('undo'); act('restore');
   api.post('/runs/:id/stop', c => { runs.stop(c.req.param('id')); return c.json({ ok: true }); });
+  api.get('/runs/:id', c => { const run = runs.get(c.req.param('id')); return run ? c.json(run) : c.json({ error: 'That run does not exist.' }, 404); });
+  // A run as a stream of events: its state each time that changes, then `end`. For a program that has no live connection.
+  api.get('/runs/:id/events', c => {
+    const id = c.req.param('id'), first = runs.get(id);
+    if (!first) return c.json({ error: 'That run does not exist.' }, 404);
+    return streamSSE(c, async stream => {
+      const queue: Run[] = [first];
+      let wake = () => {}, last = '';
+      const stop = runs.watch(id, run => { queue.push(run); wake(); });
+      stream.onAbort(() => { stop(); wake(); });
+      try {
+        while (!stream.aborted) {
+          while (queue.length) {
+            const run = queue.shift()!, data = JSON.stringify(run);
+            if (data !== last) { last = data; await stream.writeSSE({ event: 'run', data }); }
+            if (run.finishedAt) { await stream.writeSSE({ event: 'end', data: JSON.stringify({ id, status: run.status }) }); return; }
+          }
+          const told = await new Promise<boolean>(r => { const t = setTimeout(() => r(false), 10_000); wake = () => { clearTimeout(t); r(true); }; });
+          if (told || stream.aborted) continue;
+          // Quiet for a while: look at the run itself, in case it ended with nobody to announce it, and keep the connection open.
+          const now = runs.get(id);
+          if (now) queue.push(now);
+          await stream.write(': still working\n\n');
+        }
+      } finally { stop(); }
+    });
+  });
+
+  // ----- keys for programs. The key itself is in the answer once, when it is made.
+  api.get('/keys', c => paged(c, store.listKeys()));
+  api.post('/keys', async c => {
+    const b = z.object({ name: z.string().trim().min(1).max(80), access: z.enum(['read', 'write']).default('read'), files: z.array(z.string().max(40)).min(1).max(500).nullish(), expiresAt: z.number().int().positive().nullish(), days: z.number().positive().max(3650).optional() }).parse(await c.req.json());
+    const gone = b.files?.find(id => !store.getFile(id));
+    if (gone) return c.json({ error: `There is no file with the id ${gone}.` }, 404);
+    const expiresAt = b.expiresAt ?? (b.days ? Date.now() + Math.round(b.days * 86_400_000) : null);
+    if (expiresAt !== null && expiresAt <= Date.now()) return c.json({ error: 'The end date of a key must be in the future.' }, 400);
+    const { key, secret } = store.createKey({ name: b.name, access: b.access, files: b.files ?? null, expiresAt });
+    return c.json({ ...key, key: secret }, 201);
+  });
+  api.delete('/keys/:id', c => (store.deleteKey(c.req.param('id')) ? c.json({ ok: true }) : c.json({ error: 'That key does not exist.' }, 404)));
 
   // ----- model providers. Keys go in, and never come back out.
   api.get('/providers', c => c.json(store.listProviders()));
@@ -230,6 +392,8 @@ export function createApp({ store, runs, modelFor, demo, version, build = 'dev',
     return c.json(had ?? store.createProvider({ kind: 'copilot', label: s.login ? `GitHub Copilot · ${s.login}` : 'GitHub Copilot', baseUrl: null, model: 'auto', apiKey: null }));
   });
   app.get('/auth/callback', c => back(c, connect.chatgptFinish(new URL(c.req.url).searchParams)));
+
+  contentRoutes(api, { store, runs, docFor });
 
   app.route('/api', api);
   return app;

@@ -13,6 +13,7 @@ const server = await startServer({
   host: process.env.HOST ?? '127.0.0.1',
   demo: process.env.TELLOFFICE_DEMO_MODEL === '1',
   password: process.env.TELLOFFICE_PASSWORD || null,
+  origins: (process.env.TELLOFFICE_ALLOWED_ORIGINS ?? '').split(',').map(o => o.trim()).filter(Boolean),
   webDir,
 }).catch(e => {
   console.error(e?.code === 'EADDRINUSE' ? `Port ${process.env.PORT ?? 4300} is already in use. Set PORT to another number and try again.` : e);

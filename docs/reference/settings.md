@@ -41,6 +41,7 @@ A setting is read only when the server starts. To change a setting, stop the ser
 | `HOST` | `127.0.0.1` | The network address that the server listens on. |
 | `TELLOFFICE_DATA` | `./telloffice-data` | The folder for the database, the key file and the pictures. |
 | `TELLOFFICE_PASSWORD` | Not set | A password that the browser asks for before TellOffice opens. |
+| `TELLOFFICE_ALLOWED_ORIGINS` | Not set | The websites whose pages can call the API from a browser. |
 | `TELLOFFICE_WEB` | Found automatically | The folder that contains the built browser app. |
 | `TELLOFFICE_DEMO_MODEL` | Not set | The value `1` adds a demo model that needs no key. |
 
@@ -89,6 +90,24 @@ The check applies to each address of the server, including the live connection o
 > **Caution:** Use the password only with HTTPS. Without HTTPS, other people on the network can read the password. A hosting service such as Render or Fly gives HTTPS. On your own server, put a proxy with HTTPS in front. See [Put a password in front](../self-host/put-a-password-in-front.md).
 
 If `HOST` lets other computers connect and the password is not set, the server shows a warning when it starts.
+
+### `TELLOFFICE_ALLOWED_ORIGINS`
+
+The websites whose pages can call the API from a browser. Give the address of each website, with commas between them. An address has the scheme, the host and the port, and no path.
+
+```sh
+TELLOFFICE_ALLOWED_ORIGINS="https://app.example.com,http://localhost:5173" pnpm start
+```
+
+Without this setting, TellOffice refuses each request that a page of a different website makes. See [Requests from other websites](../self-host/security.md#requests-from-other-websites).
+
+With this setting, a page of a listed website can use each route under `/api/`. All other websites stay blocked. The setting does not apply to the live connection on `/sync`.
+
+A listed website still needs the password of the server or an access key, when the server has a password. The page must send it in the `Authorization` header of each request. The browser does not send a saved password for the page.
+
+> **Caution:** On a server without a password, a page of a listed website can read and change each file of each person who opens that page on the same network. List only a website that you control.
+
+You cannot list all websites with one value. TellOffice does not accept `*`.
 
 ### `TELLOFFICE_WEB`
 

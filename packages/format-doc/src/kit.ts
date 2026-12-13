@@ -1,7 +1,7 @@
 // The Doc format as the server sees it.
 import type * as Y from 'yjs';
 import type { FormatKit } from '@telloffice/kernel/kit';
-import { describe, ensureIds, outline, plainText, topLevel } from './model.ts';
+import { describe, ensureIds, outline, plainText, toMarkdown, topLevel } from './model.ts';
 import { lookOf } from './format.ts';
 import { DOC_SYSTEM_PROMPT, DOC_TOOLS } from './tools.ts';
 import { DOC_TEMPLATES } from './templates.ts';
@@ -35,7 +35,11 @@ export const docKit: FormatKit = {
   thumb: doc => docThumb(doc),
   templates: DOC_TEMPLATES,
   // The Word code and its libraries are loaded only when a file is made or read, so the browser, which also imports this package, never carries them.
-  exports: [{ ext: 'docx', label: 'Word (.docx)', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', make: async (doc, ctx) => (await import('./docx.ts')).toDocx(doc, ctx) }],
+  exports: [
+    { ext: 'docx', label: 'Word (.docx)', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', make: async (doc, ctx) => (await import('./docx.ts')).toDocx(doc, ctx) },
+    { ext: 'md', label: 'Markdown (.md)', mime: 'text/markdown; charset=utf-8', make: doc => new TextEncoder().encode(toMarkdown(doc)) },
+    { ext: 'txt', label: 'Plain text (.txt)', mime: 'text/plain; charset=utf-8', make: doc => new TextEncoder().encode(`${plainText(doc, Infinity)}\n`) },
+  ],
   imports: [
     { ext: 'docx', label: 'Word (.docx)', read: async (bytes, doc, ctx) => (await import('./docx.ts')).fromDocx(bytes, doc, ctx) },
     { ext: 'md', label: 'Markdown (.md)', read: async (bytes, doc, ctx) => (await import('./text.ts')).readMarkdown(bytes, doc, ctx) },

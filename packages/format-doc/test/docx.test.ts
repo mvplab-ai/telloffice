@@ -192,7 +192,7 @@ describe('Word files', () => {
     for (const name of ['model.ts', 'nodes.ts', 'table.ts', 'format.ts', 'inline.ts']) expect(src(name), name).not.toMatch(/from '(docx|fflate|\.\/docx\.ts|\.\/kit\.ts|\.\/text\.ts)'/);
     for (const name of ['kit.ts', 'index.ts', 'tools.ts', 'templates.ts']) expect(src(name), name).not.toMatch(/from '(docx|fflate|\.\/docx\.ts)'/);
     expect(src('kit.ts')).toContain("await import('./docx.ts')");
-    expect(docKit.exports!.map(e => e.ext)).toEqual(['docx']);
+    expect(docKit.exports!.map(e => e.ext)).toEqual(['docx', 'md', 'txt']);
     expect(docKit.imports!.map(i => i.ext)).toEqual(['docx', 'md', 'txt']);
   });
 

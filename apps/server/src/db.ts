@@ -17,6 +17,10 @@ const MIGRATIONS: string[] = [
   `ALTER TABLE providers ADD COLUMN effort TEXT NOT NULL DEFAULT 'default';`,
   `ALTER TABLE documents ADD COLUMN thumb TEXT;`,
   `UPDATE tabs SET title = 'Doc' WHERE title = 'doc';`,
+  // Keys for programs that use the API, and the answers kept so that a request sent twice is done once.
+  `CREATE TABLE api_keys (id TEXT PRIMARY KEY, name TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, hint TEXT NOT NULL, access TEXT NOT NULL, files TEXT, created_at INTEGER NOT NULL, expires_at INTEGER, last_used_at INTEGER);
+   CREATE TABLE repeats (key TEXT PRIMARY KEY, request TEXT NOT NULL, status INTEGER NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL);
+   CREATE INDEX repeats_age ON repeats(created_at);`,
 ];
 
 export type Db = DatabaseSync;

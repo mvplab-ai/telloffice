@@ -12,6 +12,7 @@ TellOffice is made for one person on one computer, or for a small team that trus
 - TellOffice has no accounts. Each person who can open the address, or who knows the shared password, can do all things.
 - By default, TellOffice listens only on the computer that it runs on.
 - If you let other computers connect, you must use a password: set `TELLOFFICE_PASSWORD`, or put a proxy with a password in front. Use HTTPS with either. See [Settings](../reference/settings.md#telloffice_password) and [Put a password in front](put-a-password-in-front.md).
+- A program can use an access key in place of the password. An access key can be limited to some files and to reading.
 - Model keys are encrypted in the database. The key file is in the same data folder.
 - The parts of a file that the agent reads go to the model provider that you connect.
 
@@ -26,6 +27,28 @@ TellOffice has only one role. A person who can open the address can do each of t
 - Keep, undo and restore the work of the agent.
 
 TellOffice does not record which person made a change. It has no audit log.
+
+## Access keys for programs
+
+An access key lets a program use the API. It does not open the browser app. You make an access key with a request to `POST /api/keys`. See [Use TellOffice from a program](../use/use-the-api.md#give-a-program-an-access-key).
+
+An access key has less power than the password:
+
+- It cannot make, see or cancel access keys.
+- It cannot add, change or remove a connected model, and it cannot use a sign-in route.
+- A key with the access `read` cannot change a file.
+- A key with a list of files can open only those files, and it cannot make a file.
+- A key stops at its end date, if it has one.
+
+TellOffice keeps only a SHA-256 digest of each access key. A person who reads the database cannot get a key from it. TellOffice shows a key one time, when you make it.
+
+Know these limits of an access key:
+
+- A key with the access `write` can start runs of the agent. Those runs use your model credit.
+- Each key can read a picture, if the program knows the address of the picture. The address has a random name of 24 characters.
+- On a server without a password, a program does not need a key. A key then limits only the program that sends it.
+
+Give each program its own access key, with the smallest limits that the program needs. Cancel a key when you stop the program: send `DELETE /api/keys/<key id>`.
 
 > **Warning:** Do not open the TellOffice port to the public internet without a password. A stranger who finds the address can read your files and use your model credit.
 
@@ -47,6 +70,8 @@ A browser adds an `Origin` header to a request that a website makes. TellOffice 
 - A live connection on `/sync` is closed.
 
 A request that has no `Origin` header is not checked. Thus this rule does not stop a program such as `curl`. It is not a login.
+
+You can make an exception for a website that you control. The setting `TELLOFFICE_ALLOWED_ORIGINS` lists the websites whose pages can call the API. The exception applies only to paths under `/api/`, and not to the live connection. See [Settings](../reference/settings.md#telloffice_allowed_origins).
 
 A reverse proxy must pass the original `Host` header, or this rule refuses the requests of your own team. See [Put a password in front](put-a-password-in-front.md).
 
@@ -155,7 +180,7 @@ The server refuses a file that is larger. For all the limits, see [Limits](../re
 
 Know these gaps before you put TellOffice on a server:
 
-- No user accounts and no roles. The optional password is one password for all people.
+- No user accounts and no roles. The optional password is one password for all people. An access key limits a program, not a person.
 - No sharing of one file with only some people.
 - No audit log.
 - No HTTPS in the server itself. Use a reverse proxy for HTTPS.
@@ -173,7 +198,8 @@ To protect the files on the disk, use the disk encryption of your operating syst
 5. Keep each backup as safe as the data folder.
 6. Connect a model key that belongs to the team.
 7. Set a spend limit for that key at the provider, if the provider has one.
-8. Update TellOffice when a new version is available. See [Update](update.md).
+8. Give each program its own access key with the smallest limits, and an end date.
+9. Update TellOffice when a new version is available. See [Update](update.md).
 
 ## Report a security problem
 

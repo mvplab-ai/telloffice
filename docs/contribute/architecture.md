@@ -185,9 +185,12 @@ The package `@telloffice/agent` has 2 jobs.
 | --- | --- |
 | `index.ts` | Reads the settings and starts the server. |
 | `server.ts` | Puts the parts together: the HTTP server, the browser app files, live sync and the store. |
-| `app.ts` | All the API routes. |
+| `app.ts` | The API routes, the checks on each request (password, access key, other websites, repeats), and the routes for files, runs, models, access keys, convert and fill. |
+| `content.ts` | The API routes that read and write the content of a tab: cells, parts, many changes, and calculate. |
+| `keys.ts` | What a request with an access key can do. |
+| `fill.ts` | Fills the fields of a template with data. |
 | `sync.ts` | Live sync, and the rule about requests from other websites. |
-| `runs.ts` | Agent runs: start, stop, keep, undo and restore. |
+| `runs.ts` | Agent runs: start, stop, keep, undo and restore. Also the changes that a program makes through the API, which use the same tools and the same undo. |
 | `store.ts` | All reads and writes of the database. |
 | `db.ts` | Opens the database and changes its layout to the current version. |
 | `secret.ts` | Encrypts and decrypts model keys with `secret.key`. |
