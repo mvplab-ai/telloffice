@@ -18,6 +18,10 @@ export interface Step { tool: string; input: unknown }
 export type Applied = { ok: true; run: Run; results: ToolResult[] } | { ok: false; at: number; message: string };
 /** How many changes made through the API one tab keeps ready to undo. Older ones are kept for good. */
 const API_UNDO_KEPT = 20;
+/** Who made a change that did not come from the agent inside TellOffice: a program through the API, or another agent through MCP. It is the model name of the run. */
+export type Direct = 'API' | 'MCP';
+/** The header that the MCP server puts on its own requests to the API, so that the Activity list can say that an agent did the work. */
+export const VIA = 'x-telloffice-via';
 
 export class RunManager {
   private sessions = new Map<string, Promise<Session>>();
@@ -71,16 +75,16 @@ export class RunManager {
 
   /** Changes made straight through the API, with no model: the agent's own tools, on the live document, recorded as one run with one undo step.
    *  The steps are tried on a copy first, so that one that fails leaves the document and every open browser untouched. */
-  async apply(tabId: string, title: string, steps: Step[]): Promise<Applied> {
+  async apply(tabId: string, title: string, steps: Step[], by: Direct = 'API'): Promise<Applied> {
     this.busy.set(tabId, (this.busy.get(tabId) ?? 0) + 1);
-    try { return await this.change(tabId, title, steps); }
+    try { return await this.change(tabId, title, steps, by); }
     finally {
       const n = (this.busy.get(tabId) ?? 1) - 1;
       if (n) this.busy.set(tabId, n); else this.busy.delete(tabId);
       await this.release(tabId);
     }
   }
-  private async change(tabId: string, title: string, steps: Step[]): Promise<Applied> {
+  private async change(tabId: string, title: string, steps: Step[], by: Direct): Promise<Applied> {
     const tab = this.store.getTab(tabId), kit = tab && kitFor(tab.format);
     if (!tab || !kit) return { ok: false, at: 0, message: 'This kind of tab cannot be changed through the API yet.' };
     const s = await this.session(tabId), doc = s.doc;
@@ -93,7 +97,7 @@ export class RunManager {
     }
     trial.destroy();
     doc.transact(() => kit.prepare?.(doc), 'telloffice-system');
-    const run = this.store.createRun(tabId, title, null, 'API'), origin = { run: run.id }, changed = new Set<string>(), results: ToolResult[] = [];
+    const run = this.store.createRun(tabId, title, null, by), origin = { run: run.id }, changed = new Set<string>(), results: ToolResult[] = [];
     const undo = new Y.UndoManager(rootTypes(doc, kit.roots), { trackedOrigins: new Set([origin]), captureTimeout: 24 * 3600 * 1000 });
     for (const [at, step] of steps.entries()) {
       const r = applyTool(kit.tools, doc, step.tool, step.input, origin);

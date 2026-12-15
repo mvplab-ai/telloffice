@@ -48,7 +48,9 @@ Know these limits of an access key:
 - Each key can read a picture, if the program knows the address of the picture. The address has a random name of 24 characters.
 - On a server without a password, a program does not need a key. A key then limits only the program that sends it.
 
-Give each program its own access key, with the smallest limits that the program needs. Cancel a key when you stop the program: send `DELETE /api/keys/<key id>`.
+An agent that connects through MCP uses the path `/mcp`. It needs the same password or an access key, and the limits of the key apply to each of its tools. See [Connect an agent (MCP)](../use/connect-an-agent.md).
+
+Give each program and each agent its own access key, with the smallest limits that it needs. Cancel a key when you stop the program: send `DELETE /api/keys/<key id>`.
 
 > **Warning:** Do not open the TellOffice port to the public internet without a password. A stranger who finds the address can read your files and use your model credit.
 
@@ -66,12 +68,12 @@ A website that you visit in the same browser must not be able to use your TellOf
 
 A browser adds an `Origin` header to a request that a website makes. TellOffice compares that header with the `Host` header of the request. If the 2 are different, TellOffice refuses the request:
 
-- A request to a path under `/api/` gets the status 403 and the text "Requests from other sites are not allowed."
+- A request to a path under `/api/`, or to `/mcp`, gets the status 403 and the text "Requests from other sites are not allowed."
 - A live connection on `/sync` is closed.
 
 A request that has no `Origin` header is not checked. Thus this rule does not stop a program such as `curl`. It is not a login.
 
-You can make an exception for a website that you control. The setting `TELLOFFICE_ALLOWED_ORIGINS` lists the websites whose pages can call the API. The exception applies only to paths under `/api/`, and not to the live connection. See [Settings](../reference/settings.md#telloffice_allowed_origins).
+You can make an exception for a website that you control. The setting `TELLOFFICE_ALLOWED_ORIGINS` lists the websites whose pages can call the API. The exception applies only to paths under `/api/` and to `/mcp`, and not to the live connection. See [Settings](../reference/settings.md#telloffice_allowed_origins).
 
 A reverse proxy must pass the original `Host` header, or this rule refuses the requests of your own team. See [Put a password in front](put-a-password-in-front.md).
 

@@ -29,7 +29,7 @@ These rows come first when work starts again. The Docs and Sheets rows are the f
 | --- | --- |
 | Docs | [Page setup](https://github.com/mvplab-ai/telloffice/issues/1), [Page breaks and pagination](https://github.com/mvplab-ai/telloffice/issues/2), [Headers, footers and page numbers](https://github.com/mvplab-ai/telloffice/issues/3), [Find and replace](https://github.com/mvplab-ai/telloffice/issues/6), [Named styles](https://github.com/mvplab-ai/telloffice/issues/5), [Suggesting mode](https://github.com/mvplab-ai/telloffice/issues/7), [Table of contents, footnotes](https://github.com/mvplab-ai/telloffice/issues/15) |
 | Sheets | [Data validation and dropdowns](https://github.com/mvplab-ai/telloffice/issues/23), [Pivot tables](https://github.com/mvplab-ai/telloffice/issues/29), [Named ranges and tables](https://github.com/mvplab-ai/telloffice/issues/28), [More functions](https://github.com/mvplab-ai/telloffice/issues/30), [Charts in Excel files](https://github.com/mvplab-ai/telloffice/issues/19), [Print and PDF for sheets](https://github.com/mvplab-ai/telloffice/issues/32) |
-| Only in TellOffice | [TellOffice as an MCP server](https://github.com/mvplab-ai/telloffice/issues/52), [An identity for each agent](https://github.com/mvplab-ai/telloffice/issues/119), [Rules that a file must always meet](https://github.com/mvplab-ai/telloffice/issues/146) |
+| Only in TellOffice | [An identity for each agent](https://github.com/mvplab-ai/telloffice/issues/119), [Rules that a file must always meet](https://github.com/mvplab-ai/telloffice/issues/146) |
 
 ## In the first release
 
@@ -46,6 +46,14 @@ These rows come first when work starts again. The Docs and Sheets rows are the f
 ## In release 0.2.0
 
 **The API for programs**: read and write the cells of a sheet, and add rows below a table ([#294](https://github.com/mvplab-ai/telloffice/issues/294)); read and write the parts of a doc, from JSON or from Markdown ([#295](https://github.com/mvplab-ai/telloffice/issues/295)); many changes to one tab in one request, all or none ([#296](https://github.com/mvplab-ai/telloffice/issues/296)); a sheet as a calculator, with nothing saved ([#297](https://github.com/mvplab-ai/telloffice/issues/297)); fill a template with data, one file or one for each item ([#298](https://github.com/mvplab-ai/telloffice/issues/298)); convert a file between Word, Markdown, text, Excel and CSV, with nothing saved ([#299](https://github.com/mvplab-ai/telloffice/issues/299)); access keys with a name, an end date, a list of files, and read or write access ([#300](https://github.com/mvplab-ai/telloffice/issues/300)); follow a run as a stream of events ([#301](https://github.com/mvplab-ai/telloffice/issues/301)); a request that is safe to send again, and lists in pages ([#302](https://github.com/mvplab-ai/telloffice/issues/302)); a setting for the websites whose pages can call the API ([#303](https://github.com/mvplab-ai/telloffice/issues/303)); a start page with five examples in curl, TypeScript and Python ([#304](https://github.com/mvplab-ai/telloffice/issues/304)). Each write through the API uses the tools of the agent: it is one run in the Activity list and one undo step.
+
+## Built after release 0.2.0
+
+These parts are in the code and in the image `ghcr.io/mvplab-ai/telloffice:edge`. The next release has them.
+
+**TellOffice as an MCP server** ([#52](https://github.com/mvplab-ai/telloffice/issues/52)): a coding agent or an assistant connects to `/mcp` on your server and gets 25 tools. It makes and renames files, reads and writes cells and doc parts, uses a sheet as a calculator, fills templates, and uses each edit tool of the agent inside TellOffice (charts, formats, sort, filters and more) as one step. It can also give an instruction to the agent inside TellOffice. Each change is one entry in the Activity list and one undo step, and an access key limits the agent to some files or to reading. See [Connect an agent (MCP)](docs/use/connect-an-agent.md).
+
+Three limits are not rows yet. An assistant that runs in the cloud (claude.ai, ChatGPT) cannot connect, because TellOffice has no OAuth sign-in. A client with only the stdio transport needs a bridge program. The server does not tell a connected agent when a person changes a file.
 
 ## Next: Docs
 
@@ -141,7 +149,6 @@ These rows come first when work starts again. The Docs and Sheets rows are the f
 | [Pictures made by a model](https://github.com/mvplab-ai/telloffice/issues/49) | "Add a picture of ...": the agent asks an image model and puts the result in the file | M |
 | [Speak an instruction](https://github.com/mvplab-ai/telloffice/issues/50) | Hold a key and speak; the words go in the instruction box | S |
 | [Cost of a run](https://github.com/mvplab-ai/telloffice/issues/51) | Each run shows the tokens it used, and the cost where the provider gives a price | S |
-| [TellOffice as an MCP server](https://github.com/mvplab-ai/telloffice/issues/52) | Another agent (a coding agent, a chat assistant) opens and edits TellOffice files through the same tools | M |
 | [Custom instructions](https://github.com/mvplab-ai/telloffice/issues/53) | A per-server and per-file note the agent always reads (house style, terminology) | S |
 | [A plan before a long run](https://github.com/mvplab-ai/telloffice/issues/113) | For a large instruction the agent shows a short plan; you approve it or change it | M |
 | [A draft before the changes apply](https://github.com/mvplab-ai/telloffice/issues/114) | The changes of a run show as a draft that you apply or discard | L |
@@ -182,7 +189,7 @@ More ways to connect a model. The rule does not change: TellOffice connects a su
 
 ## Later: built for agents
 
-TellOffice has an agent inside it. It must also be the office suite that other agents use. A coding agent, a chat assistant or an agent of your company can open a file, do work in it and give it back, with the same tools, the same Keep and Undo, and limits that you set. The row "TellOffice as an MCP server" in the section before is the first step.
+TellOffice has an agent inside it. It must also be the office suite that other agents use. A coding agent, a chat assistant or an agent of your company can open a file, do work in it and give it back, with the same tools, the same Keep and Undo, and limits that you set. The MCP server is the first step, and it is built: see "Built after release 0.2.0".
 
 | Issue | Done when | Size |
 |---|---|---|

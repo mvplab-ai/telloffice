@@ -9,7 +9,7 @@ import { markdownBlocks } from '@telloffice/format-doc/text';
 import { FErr, bounded, calcFor, cellKey, eachCell, ensureBook, extent, findSheet, getCell, parseCell, parseRange, rangeName, rectCells, regionAround, sheetIds, sheetName, shown, writeInput, type Rect, type Scalar } from '@telloffice/format-sheet';
 import { kitFor } from './formats.ts';
 import type { Store } from './store.ts';
-import type { RunManager, Step } from './runs.ts';
+import { VIA, type RunManager, type Step } from './runs.ts';
 
 export interface ContentDeps { store: Store; runs: RunManager; docFor(tabId: string): Y.Doc | null }
 
@@ -29,9 +29,10 @@ export function contentRoutes(api: Hono<any>, { store, runs, docFor }: ContentDe
     if (format && tab.format !== format) return c.json({ error: `That tab is a ${tab.format}, and this route is for a ${format}.` }, 400);
     return tab;
   };
+  const by = (c: Ctx) => (c.req.header(VIA) === 'mcp' ? 'MCP' as const : 'API' as const);
   /** Make the changes, and answer with the run that records them. */
   const write = async (c: Ctx, tab: Tab, name: string, steps: Step[], extra: Record<string, unknown> = {}) => {
-    const r = await runs.apply(tab.id, name, steps);
+    const r = await runs.apply(tab.id, name, steps, by(c));
     if (!r.ok) return c.json({ error: r.message, ...(steps.length > 1 ? { at: r.at } : {}) }, 400);
     return c.json({ run: r.run, changed: r.run.changed, message: r.results.map(x => x.message).join('\n'), ...extra });
   };
@@ -46,7 +47,7 @@ export function contentRoutes(api: Hono<any>, { store, runs, docFor }: ContentDe
     const tab = tabOf(c);
     if (tab instanceof Response) return tab;
     const body = z.object({ title, changes: z.array(z.object({ tool: z.string().min(1).max(80), input: z.unknown() })).min(1).max(200) }).parse(await c.req.json());
-    const r = await runs.apply(tab.id, body.title ?? `Make ${body.changes.length} change${body.changes.length === 1 ? '' : 's'}`, body.changes.map(x => ({ tool: x.tool, input: x.input ?? {} })));
+    const r = await runs.apply(tab.id, body.title ?? `Make ${body.changes.length} change${body.changes.length === 1 ? '' : 's'}`, body.changes.map(x => ({ tool: x.tool, input: x.input ?? {} })), by(c));
     if (!r.ok) return c.json({ error: r.message, at: r.at }, 400);
     return c.json({ run: r.run, changed: r.run.changed, results: r.results.map(x => ({ message: x.message, changed: x.changed })) });
   });

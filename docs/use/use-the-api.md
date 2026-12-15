@@ -5,7 +5,7 @@ section: Use TellOffice
 order: 8
 ---
 
-A program can do the same work in TellOffice as a person. It makes a file, reads and writes the content, and gives an instruction to the agent. This page shows how to start. For each route, see the [HTTP API](../reference/api.md) reference.
+A program can do the same work in TellOffice as a person. It makes a file, reads and writes the content, and gives an instruction to the agent. This page shows how to start. For each route, see the [HTTP API](../reference/api.md) reference. To connect an agent that uses MCP, for example a coding agent, see [Connect an agent (MCP)](connect-an-agent.md).
 
 > **Note:** The routes for content, templates, convert, access keys and events are new in version 0.2.0. A server with version 0.1.0 does not have them. To see the version of a server, send `GET /api/health`.
 

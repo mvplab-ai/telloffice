@@ -84,6 +84,7 @@ This page gives the meaning of each term in the documentation. The documentation
 
 | Term | Meaning |
 | --- | --- |
+| MCP | The Model Context Protocol: a standard that lets an agent use the tools of a program. TellOffice is an MCP server, so that a different agent can open and change your files. |
 | Merged cell | One cell that covers a block of cells in a sheet or in a table of a doc. |
 | Model | The AI system that the agent uses to understand your instruction and to decide the changes. A provider gives access to a model. |
 | **Models** | The screen where you connect, test, change and remove models. |

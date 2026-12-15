@@ -1,6 +1,6 @@
 // The HTTP API. Everything the browser does that is not live typing goes through these routes.
 import { createHash } from 'node:crypto';
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import * as Y from 'yjs';
@@ -18,6 +18,7 @@ import { ASK, OPEN_PATHS, passwordOk } from './password.ts';
 import { bearer, refusal } from './keys.ts';
 import { contentRoutes } from './content.ts';
 import { fill, fillText } from './fill.ts';
+import { createMcp } from './mcp.ts';
 
 export interface AppDeps { store: Store; runs: RunManager; modelFor: (p: Provider) => LanguageModel; demo: boolean; version: string; build?: string; assets: Assets; connect: Connect; /** A tab's document as it is right now: the live copy when it is open, else the saved one. */ docFor(tabId: string): Y.Doc | null; /** When set, every request but the health check needs it, or an API key. */ password?: string | null; /** Websites whose pages can call the API from a browser. All others are refused. */ origins?: string[] }
 type Env = { Variables: { key?: ApiKey } };
@@ -50,20 +51,22 @@ export function createApp({ store, runs, modelFor, demo, version, build = 'dev',
   // A page of another website can call the API only when the server lists that website. This comes before the password,
   // because the question a browser asks first (OPTIONS) carries no password.
   const friends = new Set(origins.map(o => o.trim().replace(/\/+$/, '').toLowerCase()).filter(Boolean));
-  app.use('/api/*', async (c, next) => {
+  const guest: MiddlewareHandler<Env> = async (c, next) => {
     const origin = c.req.header('origin');
     if (!crossSite(origin, c.req.header('host'))) return next();
     if (!friends.has(origin!.toLowerCase())) return c.json({ error: 'Requests from other sites are not allowed.' }, 403);
-    if (c.req.method === 'OPTIONS') return c.body(null, 204, { 'access-control-allow-origin': origin!, vary: 'Origin', 'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE', 'access-control-allow-headers': 'authorization, content-type, idempotency-key, x-file-name', 'access-control-max-age': '600' });
+    if (c.req.method === 'OPTIONS') return c.body(null, 204, { 'access-control-allow-origin': origin!, vary: 'Origin', 'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE', 'access-control-allow-headers': c.req.path === '/mcp' ? c.req.header('access-control-request-headers') ?? 'authorization, content-type' : 'authorization, content-type, idempotency-key, x-file-name', 'access-control-max-age': '600' });
     await next();
     c.header('access-control-allow-origin', origin!);
     c.header('vary', 'Origin');
     c.header('access-control-expose-headers', 'x-next-cursor, idempotent-replay, content-disposition, x-missing-fields');
-  });
+  };
+  app.use('/api/*', guest);
+  app.use('/mcp', guest);
 
   // A program shows an access key. A person shows the password of the server, when it has one.
   app.use('*', async (c, next) => {
-    const secret = c.req.path.startsWith('/api/') ? bearer(c.req.header('authorization')) : null;
+    const secret = c.req.path.startsWith('/api/') || c.req.path === '/mcp' ? bearer(c.req.header('authorization')) : null;
     if (secret) {
       const key = store.keyFor(secret);
       if (!key) return c.json({ error: 'That access key is not valid, or its time has ended.' }, 401);
@@ -396,5 +399,9 @@ export function createApp({ store, runs, modelFor, demo, version, build = 'dev',
   contentRoutes(api, { store, runs, docFor });
 
   app.route('/api', api);
+
+  // Other agents come in here. Each of their tools is a request to the routes above, with the caller's own password or key.
+  const mcp = createMcp({ version, fetch: request => app.fetch(request) });
+  app.all('/mcp', c => mcp.fetch(c.req.raw));
   return app;
 }

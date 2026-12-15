@@ -83,7 +83,7 @@ export class Store {
     if (sets.length) this.db.prepare(`UPDATE runs SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);
   }
   /** A change made through the API has no saved version to restore, and its undo does not outlive the server. One still waiting when the server starts is kept. */
-  keepDirectRuns() { this.db.prepare("UPDATE runs SET decision = 'kept' WHERE model = 'API' AND decision = 'pending'").run(); }
+  keepDirectRuns() { this.db.prepare("UPDATE runs SET decision = 'kept' WHERE model IN ('API', 'MCP') AND decision = 'pending'").run(); }
   /** Runs still marked as running when the server starts were cut off by a restart. */
   failInterruptedRuns() { this.db.prepare("UPDATE runs SET status = 'failed', error = 'The server restarted while this run was working.', finished_at = ? WHERE status = 'running'").run(now()); }
 

@@ -103,7 +103,7 @@ This setting is new in version 0.2.0.
 
 Without this setting, TellOffice refuses each request that a page of a different website makes. See [Requests from other websites](../self-host/security.md#requests-from-other-websites).
 
-With this setting, a page of a listed website can use each route under `/api/`. All other websites stay blocked. The setting does not apply to the live connection on `/sync`.
+With this setting, a page of a listed website can use each route under `/api/`, and the MCP server on `/mcp`. All other websites stay blocked. The setting does not apply to the live connection on `/sync`.
 
 A listed website still needs the password of the server or an access key, when the server has a password. The page must send it in the `Authorization` header of each request. The browser does not send a saved password for the page.
 

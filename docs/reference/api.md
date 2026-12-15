@@ -166,7 +166,7 @@ A run is one piece of work that the agent does for one instruction.
 | `tabId` | The tab that the run works on. |
 | `instruction` | The instruction. |
 | `scopeLabel` | A label for the selected part, or `null`. |
-| `model` | The name of the model. A change that a program made through the API has the name `API`. |
+| `model` | The name of the model. A change that a program made through the API has the name `API`. A change that an agent made through MCP has the name `MCP`. |
 | `status` | `running`, `done`, `failed` or `stopped`. |
 | `decision` | `pending`, `kept` or `undone`. |
 | `activity` | A short text about the current work, or `null`. |
@@ -806,6 +806,14 @@ The browser app does not use the HTTP API for the content of a tab. The browser 
 The server also sends each change of a run through this connection, so that the browser app can show the progress.
 
 This page does not describe that protocol. For how it works, see [Architecture](../contribute/architecture.md).
+
+## The MCP server
+
+The path `/mcp` is an MCP server, for an agent that connects with the Model Context Protocol. It accepts `POST` requests with the Streamable HTTP transport. It gives one JSON answer for each request and keeps no session. A `GET` request gets the status 405.
+
+Each MCP tool is a request to a route on this page, with the `Authorization` header of the agent. Thus the password, the access keys and the limits of a key apply to the tools in the same way. The rule for requests from other websites applies also.
+
+For the setup and the list of tools, see [Connect an agent (MCP)](../use/connect-an-agent.md).
 
 ## Other paths
 

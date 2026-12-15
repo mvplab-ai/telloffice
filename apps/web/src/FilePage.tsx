@@ -12,6 +12,11 @@ import { Comments, useThreads } from './Comments.tsx';
 
 const SAVE: Record<SaveState, string> = { connecting: 'Opening', saved: 'Saved', saving: 'Saving', offline: 'Offline. Your edits are kept and sent when the server is back' };
 
+/** A change that a program or another agent made, not the agent inside TellOffice. */
+const direct = (r: Run) => r.model === 'API' || r.model === 'MCP';
+/** The first thing such a change did, and how many more it did. */
+const firstLine = (summary: string | null) => { const lines = (summary ?? 'Done').split('\n').filter(Boolean); return lines.length > 1 ? `${lines[0]} And ${lines.length - 1} more change${lines.length === 2 ? '' : 's'}.` : lines[0] ?? 'Done'; };
+
 export function FilePage({ fileId, tabId: wanted }: { fileId: string; tabId?: string }) {
   const { current } = useShared();
   const [file, setFile] = useState<FileSummary | null>(null);
@@ -143,14 +148,14 @@ export function FilePage({ fileId, tabId: wanted }: { fileId: string; tabId?: st
             <div className="run" key={r.id}>
               {r.status === 'running' ? <span className="mark work"><span className="spin" /></span> : r.status === 'done' && r.decision !== 'undone' ? <span className="mark done"><I n="check" s={11} style={{ strokeWidth: 2.6 }} /></span> : <span className="mark off"><I n={r.status === 'failed' ? 'alert' : r.decision === 'undone' ? 'undo' : 'stop'} s={11} /></span>}
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="t">{r.status === 'running' ? (r.activity ?? 'Thinking') : r.status === 'failed' ? 'Could not finish' : (r.summary ?? 'Done')}</div>
+                <div className="t">{r.status === 'running' ? (r.activity ?? 'Thinking') : r.status === 'failed' ? 'Could not finish' : direct(r) ? firstLine(r.summary) : (r.summary ?? 'Done')}</div>
                 {r.status === 'failed' && r.error && <div className="d err">{r.error}</div>}
-                <div className="d">{r.model === 'API' ? 'A program did this through the API' : 'You asked'}: “{r.instruction}”{r.scopeLabel ? `, on ${r.scopeLabel.startsWith('“') ? r.scopeLabel : r.scopeLabel.toLowerCase()}` : ''}</div>
+                <div className="d">{r.model === 'MCP' ? 'An agent did this through MCP' : r.model === 'API' ? 'A program did this through the API' : 'You asked'}: “{r.instruction}”{r.scopeLabel ? `, on ${r.scopeLabel.startsWith('“') ? r.scopeLabel : r.scopeLabel.toLowerCase()}` : ''}</div>
                 <div className="f">
                   {r.status === 'running' ? <><span className="sp" style={{ color: 'var(--acc-ink)', fontWeight: 500 }}>Working now</span><button className="btn sm" onClick={() => act(r, 'stop')}>Stop</button></>
                     : <><span className="sp">{r.decision === 'undone' ? 'Undone' : ago(r.finishedAt ?? r.createdAt)}</span>
                       {r.decision === 'pending' && r.canUndo && <><button className="btn sm acc" onClick={() => act(r, 'keep')}><I n="check" s={13} />Keep</button><button className="btn sm" onClick={() => act(r, 'undo')}><I n="undo" s={13} />Undo</button></>}
-                      {r.decision === 'pending' && !r.canUndo && r.changed.length > 0 && r.model !== 'API' && <button className="btn sm" title={`Puts the ${noun} back to how it was before this run. Edits made since are removed too.`} onClick={() => act(r, 'restore')}>Restore the version before</button>}</>}
+                      {r.decision === 'pending' && !r.canUndo && r.changed.length > 0 && !direct(r) && <button className="btn sm" title={`Puts the ${noun} back to how it was before this run. Edits made since are removed too.`} onClick={() => act(r, 'restore')}>Restore the version before</button>}</>}
                 </div>
               </div>
             </div>

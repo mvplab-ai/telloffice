@@ -137,6 +137,9 @@ A step is one answer of the model, with the tools that it uses in that answer. W
 | Items of data in one request to `/api/fill` | 500 | `apps/server/src/app.ts` |
 | Size of a file that you send to `/api/convert` | 30 MB | `apps/server/src/app.ts` |
 | Writes through the API that one tab keeps ready for undo | 20 | `apps/server/src/runs.ts` |
+| Cells in one answer of the MCP tool `read_cells` | 5,000 | `apps/server/src/mcp.ts` |
+| Time that the MCP tool `ask_agent` waits for a run | 50 seconds | `apps/server/src/mcp.ts` |
+| Size of one request to the MCP server | 4 MB | `@modelcontextprotocol/server` |
 | Items in one page of a list | 500 | `apps/server/src/app.ts` |
 | Length of an idempotency key | 200 characters | `apps/server/src/app.ts` |
 | Time that the server keeps the answer for an idempotency key | 24 hours | `apps/server/src/store.ts` |
