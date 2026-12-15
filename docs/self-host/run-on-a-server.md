@@ -41,7 +41,7 @@ The project publishes an image for each release at `ghcr.io/mvplab-ai/telloffice
 | Tag | What it is |
 | --- | --- |
 | `latest` | The newest release. |
-| `0.1.0`, `0.1` | A specific release. Use a specific release on a server, so that an update occurs only when you choose. |
+| `0.2.0`, `0.2` | A specific release. Use a specific release on a server, so that an update occurs only when you choose. |
 | `edge` | The newest change on the main branch. It is not a release. |
 
 1. Start a container.

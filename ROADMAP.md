@@ -43,9 +43,7 @@ These rows come first when work starts again. The Docs and Sheets rows are the f
 
 **Running it**: a published image, `ghcr.io/mvplab-ai/telloffice`, for Intel and ARM, which CI starts and checks before it is published ([#66](https://github.com/mvplab-ai/telloffice/issues/66)); deploy to Render with one click, or to Fly.io with the `fly.toml` in the repo; one shared password for a server, `TELLOFFICE_PASSWORD`, with a warning at start when other machines can reach a server that has none ([#61](https://github.com/mvplab-ai/telloffice/issues/61)).
 
-## Built after the first release
-
-These parts are in the code and in the image `ghcr.io/mvplab-ai/telloffice:edge`. The next release has them.
+## In release 0.2.0
 
 **The API for programs**: read and write the cells of a sheet, and add rows below a table ([#294](https://github.com/mvplab-ai/telloffice/issues/294)); read and write the parts of a doc, from JSON or from Markdown ([#295](https://github.com/mvplab-ai/telloffice/issues/295)); many changes to one tab in one request, all or none ([#296](https://github.com/mvplab-ai/telloffice/issues/296)); a sheet as a calculator, with nothing saved ([#297](https://github.com/mvplab-ai/telloffice/issues/297)); fill a template with data, one file or one for each item ([#298](https://github.com/mvplab-ai/telloffice/issues/298)); convert a file between Word, Markdown, text, Excel and CSV, with nothing saved ([#299](https://github.com/mvplab-ai/telloffice/issues/299)); access keys with a name, an end date, a list of files, and read or write access ([#300](https://github.com/mvplab-ai/telloffice/issues/300)); follow a run as a stream of events ([#301](https://github.com/mvplab-ai/telloffice/issues/301)); a request that is safe to send again, and lists in pages ([#302](https://github.com/mvplab-ai/telloffice/issues/302)); a setting for the websites whose pages can call the API ([#303](https://github.com/mvplab-ai/telloffice/issues/303)); a start page with five examples in curl, TypeScript and Python ([#304](https://github.com/mvplab-ai/telloffice/issues/304)). Each write through the API uses the tools of the agent: it is one run in the Activity list and one undo step.
 
@@ -415,7 +413,7 @@ TellOffice works with the tools that a team already uses.
 
 ## Later: the API
 
-The first parts of an API for programs are built: see "Built after the first release". A program can read and write a file directly, fill a template, convert a file, follow a run, and use an access key with limits. The [API reference](docs/reference/api.md) lists each route, and [Use TellOffice from a program](docs/use/use-the-api.md) has complete examples.
+The first parts of an API for programs are built: see "In release 0.2.0". A program can read and write a file directly, fill a template, convert a file, follow a run, and use an access key with limits. The [API reference](docs/reference/api.md) lists each route, and [Use TellOffice from a program](docs/use/use-the-api.md) has complete examples.
 
 These rows in other sections are the parts of the API that are not built: [A stable API](https://github.com/mvplab-ai/telloffice/issues/74), [Runs with no browser](https://github.com/mvplab-ai/telloffice/issues/129), [Results with a fixed structure](https://github.com/mvplab-ai/telloffice/issues/131), [Files that agents can read](https://github.com/mvplab-ai/telloffice/issues/138), [Events for agents](https://github.com/mvplab-ai/telloffice/issues/140), [Command line tool](https://github.com/mvplab-ai/telloffice/issues/229), [Webhooks](https://github.com/mvplab-ai/telloffice/issues/230), [Clients for TypeScript and Python](https://github.com/mvplab-ai/telloffice/issues/238), [OpenAPI description](https://github.com/mvplab-ai/telloffice/issues/240), [Playground for the API](https://github.com/mvplab-ai/telloffice/issues/243), [Rate limits](https://github.com/mvplab-ai/telloffice/issues/248).
 

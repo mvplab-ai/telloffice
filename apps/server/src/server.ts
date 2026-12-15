@@ -20,7 +20,7 @@ import { Connect, type ConnectUrls } from './connect.ts';
 import { createApp } from './app.ts';
 import { demoModel } from './demo-model.ts';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 export interface ServerOptions { /** Where the sign-in services are, for tests. */ connect?: Partial<ConnectUrls>; dataDir: string; port?: number; host?: string; webDir?: string | null; demo?: boolean; /** TELLOFFICE_PASSWORD: when set, the browser asks for it before anything opens. */ password?: string | null; /** TELLOFFICE_ALLOWED_ORIGINS: websites whose pages can call the API from a browser. */ origins?: string[]; modelFor?: (p: Provider) => LanguageModel }
 export interface Running { url: string; port: number; store: Store; runs: RunManager; close(): Promise<void> }
 

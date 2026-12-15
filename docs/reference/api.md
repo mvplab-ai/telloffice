@@ -7,7 +7,7 @@ order: 7
 
 The browser app uses an HTTP API on the same port as the app. This page lists each route. You can use the routes from your own programs. To start, with complete examples, see [Use TellOffice from a program](../use/use-the-api.md).
 
-> **Note:** Version 0.1.0 does not have these parts: [the content of a tab](#the-content-of-a-tab), `POST /api/convert`, `POST /api/fill`, access keys, `GET /api/runs/:id/events`, idempotency keys, pages, `TELLOFFICE_ALLOWED_ORIGINS`, and the Markdown, text and CSV downloads. They came after that release. To use them now, run the image `ghcr.io/mvplab-ai/telloffice:edge`, or run TellOffice from the source. The next release has them.
+> **Note:** These parts are new in version 0.2.0: [the content of a tab](#the-content-of-a-tab), `POST /api/convert`, `POST /api/fill`, access keys, `GET /api/runs/:id/events`, idempotency keys, pages, `TELLOFFICE_ALLOWED_ORIGINS`, and the Markdown, text and CSV downloads. A server with version 0.1.0 does not have them. To see the version of a server, send `GET /api/health`.
 
 > **Caution:** The API has no version promise. The routes can change in each release, and the project does not keep old routes. Read the list of changes before you update.
 
@@ -104,7 +104,7 @@ curl http://127.0.0.1:4300/api/health
 ```
 
 ```text
-{"ok":true,"name":"TellOffice","version":"0.0.1","build":"3f9a1c0b7d2e"}
+{"ok":true,"name":"TellOffice","version":"0.2.0","build":"3f9a1c0b7d2e"}
 ```
 
 ## Server

@@ -1,6 +1,6 @@
 name: Docker image
 # Builds the image on every change, starts it and checks that it works.
-# On main it publishes ghcr.io/mvplab-ai/telloffice:edge; on a version tag (v0.1.0) it publishes that version and latest.
+# On main it publishes ghcr.io/mvplab-ai/telloffice:edge; on a version tag (v0.2.0) it publishes that version and latest.
 on:
   push:
     branches: [main]

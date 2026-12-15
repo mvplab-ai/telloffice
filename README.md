@@ -24,7 +24,7 @@ The first release is **Docs and Sheets**.
 - **Sheets** work like a spreadsheet: formulas with 114 functions, number formats, charts, conditional formatting, filters, frozen rows and columns, merged cells, comments, templates, and Excel and CSV files in and out.
 - **The agent** can do each of these things through its own tools. You can limit it to a selection, stop it, and undo a full run as one step. You can also work by hand in the same file.
 - **Comments** attach to a part of a file. Address a comment to the agent, and the agent answers with an edit. Leave a comment as a note, and your team reads it.
-- **Programs** can use an [HTTP API](docs/use/use-the-api.md): read and write cells and doc parts, fill a template with data, convert files, use a sheet as a calculator, and give instructions to the agent. This part came after the first release, so it is in the `edge` image and in the source now.
+- **Programs** can use an [HTTP API](docs/use/use-the-api.md): read and write cells and doc parts, fill a template with data, convert files, use a sheet as a calculator, and give instructions to the agent. This part is new in version 0.2.0.
 
 Slides, Motion (video by instruction), Whiteboard, Design and Data are on the [roadmap](ROADMAP.md), which has more than 200 rows. They are not built.
 
