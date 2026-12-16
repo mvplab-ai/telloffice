@@ -5,6 +5,8 @@ import type { HocuspocusProvider } from '@hocuspocus/provider';
 import type { Format } from '@telloffice/kernel';
 import { DocThumb, DocView } from './DocEditor.tsx';
 import { SheetThumb, SheetView } from './sheet/SheetView.tsx';
+import { SlidesView } from './slides/SlidesView.tsx';
+import { SlidesThumb } from './slides/Slide.tsx';
 
 /** What the person has selected, for limiting the agent to it. `chip` is the short text on the scope button. */
 export interface ViewScope { chip: string; label: string; blockIds: string[]; text?: string | null }
@@ -51,5 +53,8 @@ export const UI: Partial<Record<Format, FormatUI>> = {
   sheet: { noun: 'sheet', tint: ['#DDEEE4', '#2D6A4F'], emptyAsks: false, View: SheetView, Thumb: SheetThumb, ask: 'Tell the agent what to build or change in this sheet', askSelected: 'Tell the agent what to do with the selected cells', blurb: 'Budgets, trackers and calculations',
     suggest: { empty: ['Build a monthly budget with totals', 'Make a project tracker with status and owner', 'Set up a simple invoice'], some: ['Add a totals row', 'Format the header row', 'Explain the formulas in this sheet'], selected: ['Sum these cells below', 'Format these as currency', 'Sort these rows'] },
     examples: ['A monthly household budget with totals and a savings rate', 'A sales pipeline tracker with stages and expected value', 'A 12-month cash flow forecast'] },
+  slides: { noun: 'deck', tint: ['#FBE6D4', '#B4531C'], emptyAsks: true, View: SlidesView, Thumb: SlidesThumb, ask: 'Tell the agent what to make or change in this deck', askSelected: 'Tell the agent what to do with the selected part', blurb: 'Pitches, updates and lessons to present',
+    suggest: { empty: ['Make a 6-slide deck about this', 'Start with a title slide and an agenda', 'Outline the story first'], some: ['Add speaker notes to each slide', 'Make each slide shorter', 'Add a closing slide'], selected: ['Make this shorter', 'Turn this into three points', 'Make this the title'] },
+    examples: ['A 7-slide pitch for a neighbourhood bike repair shop', 'A project update with progress, risks and next steps', 'A lesson on how volcanoes work, for 12-year-olds'] },
 };
 export const READY = Object.keys(UI) as Format[];

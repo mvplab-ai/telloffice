@@ -39,7 +39,7 @@ describe('the MCP endpoint', () => {
     expect(client.getServerVersion()).toMatchObject({ name: 'telloffice', title: 'TellOffice' });
     expect(client.getInstructions()).toContain('Each write is one step in the Activity list');
     const { tools } = await client.listTools();
-    expect(tools.map(t => t.name)).toEqual(['list_files', 'get_file', 'create_file', 'rename_file', 'add_tab', 'list_templates', 'import_file', 'export_tab', 'fill_template', 'list_sheets', 'read_cells', 'write_cells', 'append_rows', 'clear_cells', 'calculate', 'read_doc', 'add_to_doc', 'replace_part', 'remove_part', 'list_edit_tools', 'apply_changes', 'list_changes', 'undo_change', 'ask_agent', 'get_run']);
+    expect(tools.map(t => t.name)).toEqual(['list_files', 'get_file', 'create_file', 'rename_file', 'add_tab', 'list_templates', 'import_file', 'export_tab', 'fill_template', 'list_sheets', 'read_cells', 'write_cells', 'append_rows', 'clear_cells', 'calculate', 'read_doc', 'add_to_doc', 'replace_part', 'remove_part', 'read_deck', 'list_edit_tools', 'apply_changes', 'list_changes', 'undo_change', 'ask_agent', 'get_run']);
     for (const t of tools) { expect(t.description!.length).toBeGreaterThan(20); expect(t.inputSchema.type).toBe('object'); expect(t.annotations?.readOnlyHint).toBeTypeOf('boolean'); }
     expect(tools.find(t => t.name === 'read_cells')!.annotations).toMatchObject({ readOnlyHint: true });
     expect(tools.find(t => t.name === 'apply_changes')!.description).toContain('add_chart');
@@ -177,6 +177,59 @@ describe('an agent that works in a doc', () => {
     expect(templates.length).toBeGreaterThan(5);
     expect(templates[0]!.thumb).toBeUndefined();
     expect((await use(client, 'create_file', { template: templates[0]!.id })).ok).toBe(true);
+    await client.close();
+  });
+});
+
+describe('an agent that makes a deck of slides', () => {
+  it('builds the deck in one step, reads it, changes it, and gets the PowerPoint file', async () => {
+    const client = await connect(server.url);
+    const file = (await use(client, 'create_file', { name: 'Kickoff', format: 'slides' })).data, tab = file.tabs[0].id;
+    expect(file.tabs[0]).toMatchObject({ format: 'slides' });
+    const tools = (await use<{ name: string; input: { properties?: Record<string, unknown> } }[]>(client, 'list_edit_tools', { format: 'slides' })).data;
+    expect(tools.map(t => t.name)).toEqual(['read_slides', 'add_slide', 'set_slide', 'add_element', 'update_element', 'delete_elements', 'move_slide', 'duplicate_slide', 'delete_slides', 'set_theme']);
+    expect(Object.keys(tools.find(t => t.name === 'add_slide')!.input.properties ?? {})).toEqual(expect.arrayContaining(['layout', 'title', 'body', 'items', 'notes']));
+
+    const built = await use(client, 'apply_changes', { tab_id: tab, note: 'A kickoff deck', changes: [
+      { tool: 'set_theme', input: { theme: 'studio' } },
+      { tool: 'add_slide', input: { layout: 'title', title: 'Project kickoff', subtitle: 'March 2027' } },
+      { tool: 'add_slide', input: { layout: 'steps', title: 'Plan', items: [{ heading: 'Design' }, { heading: 'Build' }, { heading: 'Ship' }], notes: 'Three phases.' } },
+      { tool: 'add_slide', input: { layout: 'closing', title: 'Questions' } }] });
+    expect(built.ok).toBe(true);
+    expect(built.data.done.split('\n')).toHaveLength(4);
+
+    const deck = (await use(client, 'read_deck', { tab_id: tab })).data;
+    expect(deck).toMatchObject({ theme: 'studio', width: 960, height: 540 });
+    expect(deck.slides.map((s: { layout: string }) => s.layout)).toEqual(['title', 'steps', 'closing']);
+    expect(deck.slides[1]).toMatchObject({ number: 2, notes: 'Three phases.' });
+    expect(deck.slides[1].parts.map((p: { role: string }) => p.role)).toEqual(['title', 'item1_heading', 'item2_heading', 'item3_heading']);
+    expect(deck.slides[0].parts[0]).toMatchObject({ role: 'title', text: 'Project kickoff', kind: 'text' });
+
+    // All or none: a list with a change that fails leaves the deck as it was.
+    const bad = await use(client, 'apply_changes', { tab_id: tab, changes: [{ tool: 'add_slide', input: { layout: 'content', title: 'Extra' } }, { tool: 'set_theme', input: { theme: 'neon' } }] });
+    expect(bad.ok).toBe(false);
+    expect(bad.data.failed_change).toBe(1);
+    expect((await use(client, 'read_deck', { tab_id: tab })).data.slides).toHaveLength(3);
+
+    const changed = await use(client, 'apply_changes', { tab_id: tab, changes: [{ tool: 'set_slide', input: { slide: 1, title: 'Kickoff' } }] });
+    expect((await use(client, 'read_deck', { tab_id: tab })).data.slides[0].parts[0].text).toBe('Kickoff');
+    await use(client, 'undo_change', { run_id: changed.data.run_id });
+    expect((await use(client, 'read_deck', { tab_id: tab })).data.slides[0].parts[0].text).toBe('Project kickoff');
+
+    const pptx = (await use(client, 'export_tab', { tab_id: tab, as: 'pptx' })).data;
+    expect(pptx.download).toBe(`${server.url}/api/tabs/${tab}/export/pptx`);
+    const res = await fetch(pptx.download);
+    expect(res.headers.get('content-disposition')).toContain('Kickoff.pptx');
+    expect(String.fromCharCode(...new Uint8Array(await res.arrayBuffer()).slice(0, 2))).toBe('PK');
+    expect((await use<string>(client, 'export_tab', { tab_id: tab, as: 'docx' })).ok).toBe(false);
+    expect((await use<string>(client, 'read_deck', { tab_id: file.id })).ok).toBe(false);
+
+    // A deck as a template: each {{field}} in a slide and in the notes gets its value.
+    await use(client, 'apply_changes', { tab_id: tab, changes: [{ tool: 'set_slide', input: { slide: 1, title: 'Kickoff for {{client}}', notes: 'Greet {{contact}}.' } }] });
+    const filled = (await use(client, 'fill_template', { template: file.id, name: 'Kickoff {{client}}', data: { client: 'Acme', contact: 'Ada' } })).data;
+    const copy = (await use(client, 'read_deck', { tab_id: filled.files[0].tabs[0].id })).data;
+    expect(copy.slides[0]).toMatchObject({ notes: 'Greet Ada.' });
+    expect(copy.slides[0].parts[0].text).toBe('Kickoff for Acme');
     await client.close();
   });
 });

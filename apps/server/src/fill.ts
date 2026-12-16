@@ -4,6 +4,7 @@ import type { Format } from '@telloffice/kernel';
 import { fragment } from '@telloffice/format-doc';
 import { attrsAt } from '@telloffice/format-doc/format';
 import { cellsOf, putCell, parseCell, sheetIds, type CellData } from '@telloffice/format-sheet';
+import { getSlides, setNotes, updatePart } from '@telloffice/format-slides';
 
 type XmlNode = Y.XmlElement | Y.XmlFragment;
 const FIELD = /\{\{\s*([\w$-]+(?:\.[\w$-]+)*)\s*\}\}/g;
@@ -65,7 +66,19 @@ function fillSheet(doc: Y.Doc, data: unknown, missing: Set<string>) {
   }
 }
 
+function fillSlides(doc: Y.Doc, data: unknown, missing: Set<string>) {
+  for (const s of getSlides(doc)) {
+    for (const p of s.parts) {
+      const patch: Record<string, unknown> = {};
+      if (p.text?.includes('{{')) patch.text = fillText(p.text, data, missing);
+      if (p.rows?.some(r => r.some(c => c.includes('{{')))) patch.rows = p.rows.map(r => r.map(c => fillText(c, data, missing)));
+      if (Object.keys(patch).length) updatePart(doc, p.id, patch);
+    }
+    if (s.notes.includes('{{')) setNotes(doc, s.id, fillText(s.notes, data, missing));
+  }
+}
+
 /** Fill every field of one tab's document. Returns nothing; the fields with no value are added to `missing` and stay as they are. */
 export function fill(format: Format, doc: Y.Doc, data: unknown, missing: Set<string>): void {
-  doc.transact(() => { if (format === 'doc') fillDoc(doc, data, missing); else if (format === 'sheet') fillSheet(doc, data, missing); }, 'telloffice-system');
+  doc.transact(() => { if (format === 'doc') fillDoc(doc, data, missing); else if (format === 'sheet') fillSheet(doc, data, missing); else if (format === 'slides') fillSlides(doc, data, missing); }, 'telloffice-system');
 }

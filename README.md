@@ -22,12 +22,13 @@ The first release is **Docs and Sheets**.
 
 - **Docs** have the layout of a word processor: a menu bar, a toolbar and a real page. They have text formatting with 66 fonts, tables, pictures, comments, templates, and Word files in and out.
 - **Sheets** work like a spreadsheet: formulas with 114 functions, number formats, charts, conditional formatting, filters, frozen rows and columns, merged cells, comments, templates, and Excel and CSV files in and out.
+- **Slides** are decks that you present: 16 layouts that put each part in its place, 8 themes, text that gets smaller to fit its box, pictures, tables, speaker notes, a Present mode with a speaker view, and a PowerPoint download. This part came after version 0.2.0, so it is in the `edge` image and in the source now. TellOffice cannot open PowerPoint files yet.
 - **The agent** can do each of these things through its own tools. You can limit it to a selection, stop it, and undo a full run as one step. You can also work by hand in the same file.
 - **Comments** attach to a part of a file. Address a comment to the agent, and the agent answers with an edit. Leave a comment as a note, and your team reads it.
 - **Programs** can use an [HTTP API](docs/use/use-the-api.md): read and write cells and doc parts, fill a template with data, convert files, use a sheet as a calculator, and give instructions to the agent. This part is new in version 0.2.0.
 - **Other agents** can use TellOffice as an [MCP server](docs/use/connect-an-agent.md). Claude Code, Cursor or your own agent makes and changes real sheets and docs, and you watch and undo the work in the browser. An assistant in the cloud can sign in to a server that has a public address. This part came after version 0.2.0, so it is in the `edge` image and in the source now.
 
-Slides, Motion (video by instruction), Whiteboard, Design and Data are on the [roadmap](ROADMAP.md), which has more than 200 rows. They are not built.
+Motion (video by instruction), Whiteboard, Design and Data are on the [roadmap](ROADMAP.md), which has more than 200 rows. They are not built.
 
 ## Run it
 

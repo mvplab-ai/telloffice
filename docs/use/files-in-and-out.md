@@ -2,7 +2,7 @@
 title: Files in and out
 description: Open Word, Markdown, text, Excel and CSV files in TellOffice, download your work in each format, and know what each format keeps.
 section: Use TellOffice
-order: 5
+order: 6
 ---
 
 TellOffice can open files from other programs and can download your work for other programs. This page shows how, and it lists what each format keeps and does not keep.
@@ -51,6 +51,17 @@ Open the sheet, and click **File** in the menu bar.
 | **Download as CSV** | A CSV file with the values of the open sheet, as you see them. |
 
 If the workbook has more than 1 sheet, the CSV item is **Download this sheet as CSV**, and the file name includes the sheet name. The toolbar also has a **Download as CSV** button.
+
+## Download a deck of slides
+
+All downloads are in the **File** menu of a slides tab.
+
+| Menu item | What you get |
+| --- | --- |
+| **Download as PowerPoint (.pptx)** | A PowerPoint file with each slide, its text, shapes, pictures and tables, and the speaker notes. |
+| **Print, or save as PDF** | The print window of the browser, with one slide on each page. |
+
+TellOffice cannot open a PowerPoint file. For what the file keeps, see [File formats](../reference/file-formats.md#powerpoint-pptx).
 
 ## What a Word file keeps
 

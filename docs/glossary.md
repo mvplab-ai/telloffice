@@ -37,6 +37,7 @@ This page gives the meaning of each term in the documentation. The documentation
 | Term | Meaning |
 | --- | --- |
 | Data folder | The folder on the server where TellOffice keeps all files, pictures, connected models and encrypted keys. The usual name is `telloffice-data`. |
+| Deck | The slides of one slides tab, in order. |
 | **Default** | The mark on the connected model that the agent uses. |
 | Demo model | A model that follows a fixed script and does not understand instructions. It lets you see how a run looks with no provider. |
 | Doc | A text document in TellOffice, with headings, paragraphs, lists, tables and pictures. |
@@ -77,6 +78,7 @@ This page gives the meaning of each term in the documentation. The documentation
 
 | Term | Meaning |
 | --- | --- |
+| Layout | A plan for one slide that puts each part in its place: a title, a body, a picture and so on. |
 | **Leave a note** | The button in a comment that saves the comment for people. The agent does nothing with it. |
 | Local model | A model that operates on your own computer, for example through Ollama. |
 
@@ -123,18 +125,21 @@ This page gives the meaning of each term in the documentation. The documentation
 | Term | Meaning |
 | --- | --- |
 | Selection | The part of a tab that you marked: text or blocks in a doc, or cells in a sheet. With a selection, the agent changes only that part. |
-| Server | The TellOffice program that operates on a computer and that your browser connects to. On your own computer, the server and the browser are on the same computer. |
 | Server address | The web address of the API of a provider, for example `http://localhost:11434/v1`. |
+| Server | The TellOffice program that operates on a computer and that your browser connects to. On your own computer, the server and the browser are on the same computer. |
 | Sheet | 1. A type of tab that holds a workbook. 2. One page of cells in a workbook. |
 | Sign-in | A connection to a provider through your account at that provider, with no key to paste. |
+| Slide | One page of a deck. It has a fixed shape, 16 wide and 9 high. |
+| Speaker notes | The text for a slide that only the person who presents sees. |
 | Step | One action of the agent in a run, for example to read the document or to write a block. A run can have a maximum of 30 steps. |
 
 ## T
 
 | Term | Meaning |
 | --- | --- |
-| Tab | One doc or one sheet in a file. A file can hold a maximum of 20 tabs. |
-| Template | A ready doc or sheet with a structure and example content. You start a new file from it. |
+| Tab | One doc, one sheet or one deck of slides in a file. A file can hold a maximum of 20 tabs. |
+| Template | A ready doc, sheet or deck with a structure and example content. You start a new file from it. |
+| Theme | The fonts and the colours of a deck. Each slide follows the theme. |
 | Thinking | The reasoning that some models do before they write. The **Thinking** setting controls how much of it the model does. |
 | Tool | One action that the agent can do in a tab, for example to write blocks or to fill cells. The agent changes a tab only through tools. |
 

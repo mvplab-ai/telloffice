@@ -31,7 +31,7 @@ const adds = { readOnlyHint: false, destructiveHint: false, openWorldHint: false
 const changes = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 /** The most cells one read_cells answer holds, so that the answer fits in what an agent can take in at one time. */
 export const MCP_READ_CELLS = 5000;
-const names = (format: 'doc' | 'sheet') => KITS[format]!.tools.map(t => t.name).join(', ');
+const names = (format: 'doc' | 'sheet' | 'slides') => KITS[format]!.tools.map(t => t.name).join(', ');
 
 export function createMcp({ version, fetch: send }: McpDeps) {
   const factory = ({ requestInfo }: { requestInfo?: Request }) => {
@@ -59,11 +59,11 @@ export function createMcp({ version, fetch: send }: McpDeps) {
       async ({ limit, cursor }) => { const a = await api('GET', `/files${q({ limit: limit ?? 50, cursor })}`); return give(a, (d: FileSummary[]) => ({ files: d.map(fileOut), ...(a.headers.get('x-next-cursor') ? { next_cursor: a.headers.get('x-next-cursor') } : {}) })); });
     server.registerTool('get_file', { title: 'Get a file', description: 'Gives one file with its tabs and the address to open it in a browser.', inputSchema: { file_id: z.string() }, annotations: reads },
       async ({ file_id }) => give(await api('GET', `/files/${id(file_id)}`), fileOut));
-    server.registerTool('create_file', { title: 'Make a file', description: 'Makes a new file with one tab: an empty doc, an empty sheet, or a copy of a template. Answers with the id of the tab to write to.', inputSchema: { name: z.string().max(200).optional(), format: z.enum(['doc', 'sheet']).optional().describe('The default is doc. A template decides the format itself.'), template: z.string().optional().describe('The id of a template from list_templates.') }, annotations: adds },
+    server.registerTool('create_file', { title: 'Make a file', description: 'Makes a new file with one tab: an empty doc, an empty sheet, an empty deck of slides, or a copy of a template. Answers with the id of the tab to write to.', inputSchema: { name: z.string().max(200).optional(), format: z.enum(['doc', 'sheet', 'slides']).optional().describe('The default is doc. A template decides the format itself.'), template: z.string().optional().describe('The id of a template from list_templates.') }, annotations: adds },
       async input => give(await api('POST', '/files', input), fileOut));
     server.registerTool('rename_file', { title: 'Rename a file', description: 'Gives a file a new name.', inputSchema: { file_id: z.string(), name: z.string().min(1).max(200) }, annotations: { ...changes, idempotentHint: true } },
       async ({ file_id, name }) => give(await api('PATCH', `/files/${id(file_id)}`, { name }), fileOut));
-    server.registerTool('add_tab', { title: 'Add a tab', description: 'Adds a doc tab or a sheet tab to a file, so that a report and its numbers stay together.', inputSchema: { file_id: z.string(), format: z.enum(['doc', 'sheet']), title: z.string().max(80).optional() }, annotations: adds },
+    server.registerTool('add_tab', { title: 'Add a tab', description: 'Adds a doc tab, a sheet tab or a slides tab to a file, so that a report, its numbers and its deck stay together.', inputSchema: { file_id: z.string(), format: z.enum(['doc', 'sheet', 'slides']), title: z.string().max(80).optional() }, annotations: adds },
       async ({ file_id, ...rest }) => give(await api('POST', `/files/${id(file_id)}/tabs`, rest), (d: { file: FileSummary; tab: Tab }) => ({ tab_id: d.tab.id, file: fileOut(d.file) })));
     server.registerTool('list_templates', { title: 'List templates', description: 'Lists the ready-made templates (a budget, an invoice, meeting notes and more) that create_file and fill_template accept.', inputSchema: {}, annotations: reads },
       async () => give(await api('GET', '/templates'), (d: { id: string; format: string; name: string; description: string }[]) => d.map(t => ({ id: t.id, format: t.format, name: t.name, description: t.description }))));
@@ -73,12 +73,12 @@ export function createMcp({ version, fetch: send }: McpDeps) {
         const bytes = body !== undefined ? new TextEncoder().encode(body) : new Uint8Array(Buffer.from(base64!, 'base64'));
         return give(await api('POST', '/import', bytes, { 'x-file-name': encodeURIComponent(file_name) }), fileOut);
       });
-    server.registerTool('export_tab', { title: 'Get a tab as a file', description: 'Gives a tab as Markdown, text or CSV in the answer. For a Word or Excel file it gives the address to download from, because the bytes do not fit in an answer.', inputSchema: { tab_id: tab, as: z.enum(['md', 'txt', 'csv', 'docx', 'xlsx']).describe('md, txt and docx are for a doc. csv and xlsx are for a sheet.'), sheet: sheet.describe('For csv: the sheet to give. The default is the first sheet.') }, annotations: reads },
+    server.registerTool('export_tab', { title: 'Get a tab as a file', description: 'Gives a tab as Markdown, text or CSV in the answer. For a Word, Excel or PowerPoint file it gives the address to download from, because the bytes do not fit in an answer.', inputSchema: { tab_id: tab, as: z.enum(['md', 'txt', 'csv', 'docx', 'xlsx', 'pptx']).describe('md, txt and docx are for a doc. csv and xlsx are for a sheet. pptx is for a deck of slides.'), sheet: sheet.describe('For csv: the sheet to give. The default is the first sheet.') }, annotations: reads },
       async ({ tab_id, as, sheet: which }) => {
         const path = `/tabs/${id(tab_id)}/export/${as}${q({ sheet: which })}`;
-        if (as === 'docx' || as === 'xlsx') {
+        if (as === 'docx' || as === 'xlsx' || as === 'pptx') {
           // Only to learn that the tab exists, has that format, and is open to the caller.
-          const there = await api('GET', `/tabs/${id(tab_id)}/${as === 'xlsx' ? 'sheets' : 'parts'}`);
+          const there = await api('GET', `/tabs/${id(tab_id)}/${as === 'xlsx' ? 'sheets' : as === 'pptx' ? 'slides' : 'parts'}`);
           return there.ok ? text({ download: `${origin}/api${path}`, how: 'GET this address. Send the same Authorization header as for this MCP server, if the server needs one.' }) : give(there);
         }
         return give(await api('GET', path));
@@ -117,10 +117,14 @@ export function createMcp({ version, fetch: send }: McpDeps) {
     server.registerTool('remove_part', { title: 'Remove a part of a doc', description: 'Removes one part of a doc.', inputSchema: { tab_id: tab, part_id: z.string() }, annotations: changes },
       async ({ tab_id, part_id }) => give(await api('DELETE', `/tabs/${id(tab_id)}/parts/${id(part_id)}`), wrote));
 
+    // ----- slides
+    server.registerTool('read_deck', { title: 'Read a deck of slides', description: 'Reads a slides tab: the theme, and each slide with its layout, its parts (each with an id, its job such as title or body, its place and its text) and its speaker notes. To change a deck, use apply_changes with the edit tools of slides.', inputSchema: { tab_id: tab }, annotations: reads },
+      async ({ tab_id }) => give(await api('GET', `/tabs/${id(tab_id)}/slides`)));
+
     // ----- everything else an editor can do
-    server.registerTool('list_edit_tools', { title: 'List the edit tools of a format', description: 'Gives the edit tools that apply_changes accepts for a doc or a sheet, each with the JSON Schema of its input. Call it before the first apply_changes for that format.', inputSchema: { format: z.enum(['doc', 'sheet']) }, annotations: reads },
+    server.registerTool('list_edit_tools', { title: 'List the edit tools of a format', description: 'Gives the edit tools that apply_changes accepts for a doc, a sheet or a deck of slides, each with the JSON Schema of its input. Call it before the first apply_changes for that format.', inputSchema: { format: z.enum(['doc', 'sheet', 'slides']) }, annotations: reads },
       async ({ format }) => give(await api('GET', `/tools${q({ format })}`)));
-    server.registerTool('apply_changes', { title: 'Make several changes as one step', description: `Makes one or more changes to a tab with the edit tools of its format: charts, number formats, colours, sort, filters, frozen rows, merged cells, tables in a doc, and the rest. The server does all the changes or none, and all of them are one undo step. Edit tools of a sheet: ${names('sheet')}. Edit tools of a doc: ${names('doc')}. list_edit_tools gives the input of each one.`, inputSchema: { tab_id: tab, changes: z.array(z.object({ tool: z.string().describe('The name of an edit tool.'), input: z.record(z.string(), z.unknown()).describe('The input of that tool.') })).min(1).max(200), note }, annotations: changes },
+    server.registerTool('apply_changes', { title: 'Make several changes as one step', description: `Makes one or more changes to a tab with the edit tools of its format: charts, number formats, colours, sort, filters, frozen rows, merged cells, tables in a doc, and the rest. The server does all the changes or none, and all of them are one undo step. Edit tools of a sheet: ${names('sheet')}. Edit tools of a doc: ${names('doc')}. Edit tools of a deck of slides: ${names('slides')}; build a deck with one add_slide for each slide, all in one call. list_edit_tools gives the input of each one.`, inputSchema: { tab_id: tab, changes: z.array(z.object({ tool: z.string().describe('The name of an edit tool.'), input: z.record(z.string(), z.unknown()).describe('The input of that tool.') })).min(1).max(200), note }, annotations: changes },
       async ({ tab_id, changes: list, note: title }) => { const a = await api('POST', `/tabs/${id(tab_id)}/changes`, { changes: list, title }); return a.ok ? give(a, wrote) : text({ error: (a.data as Json).error, ...((a.data as Json).at !== undefined ? { failed_change: (a.data as Json).at, note: 'No change was made. Correct that change and send the list again.' } : {}) }, true); });
 
     // ----- the record of the work, and the agent inside TellOffice

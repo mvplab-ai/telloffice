@@ -1,6 +1,7 @@
 // Writes the three reference pages that come straight from the code:
 //   docs/reference/doc-agent-tools.md
 //   docs/reference/sheet-agent-tools.md
+//   docs/reference/slides-agent-tools.md
 //   docs/reference/formula-functions.md
 //
 // Run it from the project root:   node_modules/.bin/tsx scripts/gen-reference.ts
@@ -15,6 +16,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { docKit } from '../packages/format-doc/src/index.ts';
 import { sheetKit } from '../packages/format-sheet/src/index.ts';
+import { slidesKit } from '../packages/format-slides/src/index.ts';
 import { E, FUNCTION_NAMES, MAX_COLS, MAX_ROWS } from '../packages/format-sheet/src/model.ts';
 import type { FormatKit } from '../packages/kernel/src/kit.ts';
 
@@ -113,6 +115,17 @@ A doc is a list of blocks. A paragraph, a heading, a list, a table and a picture
 
 For the same operations done by hand, see [Docs](../use/docs.md).
 `;
+const slidesIntro = `This page lists each tool that the agent can use in a deck of slides. A tool is one small operation, for example "add a slide" or "change a part".
+
+${COMMON}
+
+A deck is a list of slides. Each slide has an id that starts with \`sl_\`, and a tool also accepts the number of a slide. A slide has parts: text, shapes, pictures and tables. Each part has an id that starts with \`el_\`. The tool \`read_slides\` shows each id in square brackets.
+
+The page of a slide is 960 wide and 540 high. Text is light Markdown: a line that starts with \`- \` is a bullet, and \`**bold**\`, \`*italic*\` and links work.
+
+For the same operations done by hand, see [Slides](../use/slides.md).
+`;
+
 const sheetIntro = `This page lists each tool that the agent can use in a sheet. A tool is one small operation, for example "fill cells" or "sort a range".
 
 ${COMMON}
@@ -290,7 +303,7 @@ function formulaPage(): string {
   const lastCol = (() => { let s = ''; for (let n = MAX_COLS; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; })();
 
   return [
-    front('Formula functions', `The ${names.length} functions that a formula in a sheet can call, with the syntax of formulas, references and error values.`, 4),
+    front('Formula functions', `The ${names.length} functions that a formula in a sheet can call, with the syntax of formulas, references and error values.`, 5),
     `A formula in a sheet can call ${names.length} functions. This page lists them. It also tells you how to write a formula, how to refer to cells, and what each error value means.
 
 The function names are the usual spreadsheet names. A formula that you bring in from an Excel file works if TellOffice has each function that it calls. See [File formats](file-formats.md).
@@ -380,6 +393,7 @@ mkdirSync(out, { recursive: true });
 const pages: [string, string][] = [
   ['doc-agent-tools.md', toolPage(docKit, { title: 'Doc agent tools', description: `The ${docKit.tools.length} tools that the agent uses to read and change a doc, with the inputs of each tool.`, order: 2, intro: docIntro, source: 'The tools are in `packages/format-doc/src/tools.ts`. The tests are in `packages/format-doc/test/tools.test.ts`. To add a tool, see [Add an agent tool](../contribute/add-an-agent-tool.md).' })],
   ['sheet-agent-tools.md', toolPage(sheetKit, { title: 'Sheet agent tools', description: `The ${sheetKit.tools.length} tools that the agent uses to read and change a sheet, with the inputs of each tool.`, order: 3, intro: sheetIntro, source: 'The tools are in `packages/format-sheet/src/tools.ts`. The chart tools are in `packages/format-sheet/src/chart-tools.ts`. The tests are in `packages/format-sheet/test/tools.test.ts` and `packages/format-sheet/test/charts.test.ts`. To add a tool, see [Add an agent tool](../contribute/add-an-agent-tool.md).' })],
+  ['slides-agent-tools.md', toolPage(slidesKit, { title: 'Slides agent tools', description: `The ${slidesKit.tools.length} tools that the agent uses to read and change a deck of slides, with the inputs of each tool.`, order: 4, intro: slidesIntro, source: 'The tools are in `packages/format-slides/src/tools.ts`. The layouts are in `packages/format-slides/src/layouts.ts`, and the themes are in `packages/format-slides/src/themes.ts`. The tests are in `packages/format-slides/test/deck.test.ts`. To add a tool, see [Add an agent tool](../contribute/add-an-agent-tool.md).' })],
   ['formula-functions.md', formulaPage()],
 ];
 for (const [name, text] of pages) { writeFileSync(join(out, name), `${text.trimEnd()}\n`); console.log(`Wrote docs/reference/${name}`); }

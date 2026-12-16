@@ -2,7 +2,7 @@
 title: Tabs
 description: Keep a doc and a sheet together in one file with tabs, add, rename and remove tabs, and let the agent read from other tabs.
 section: Use TellOffice
-order: 7
+order: 8
 ---
 
 A file in TellOffice can hold more than 1 tab. Each tab is a doc or a sheet. Tabs let you keep the parts of 1 project together, for example a plan as a doc and its budget as a sheet.

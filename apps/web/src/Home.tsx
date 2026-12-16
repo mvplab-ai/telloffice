@@ -72,7 +72,7 @@ export function Home() {
         <textarea id="brief" ref={box} value={text} onChange={e => setText(e.target.value)} placeholder="Describe what you need. The agent drafts it, and you steer from there."
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void start(); } }} />
         <div className="bar">
-          {FORMATS.map(f => { const on = READY.includes(f.id); return <button key={f.id} className={`chip${f.id === format ? ' on' : ''}`} disabled={!on} aria-pressed={f.id === format} title={on ? `The agent makes a ${f.label.toLowerCase()}` : `${f.label} is on the roadmap`} onClick={() => { setFormat(f.id); box.current?.focus(); }}><I n={f.id} s={14} />{f.label}</button>; })}
+          {FORMATS.map(f => { const on = READY.includes(f.id); return <button key={f.id} className={`chip${f.id === format ? ' on' : ''}`} disabled={!on} aria-pressed={f.id === format} title={on ? `The agent makes a ${UI[f.id]?.noun ?? f.label.toLowerCase()}` : `${f.label} is on the roadmap`} onClick={() => { setFormat(f.id); box.current?.focus(); }}><I n={f.id} s={14} />{f.label}</button>; })}
           <button className="send" aria-label="Start" style={{ marginLeft: 'auto' }} disabled={!text.trim() || busy || !current} onClick={start}>{busy ? <span className="spin" style={{ borderColor: 'transparent', borderTopColor: 'currentColor' }} /> : <I n="up" />}</button>
         </div>
       </div>

@@ -8,6 +8,7 @@ import { describe, findBlock, listBlocks } from '@telloffice/format-doc';
 import { markdownBlocks } from '@telloffice/format-doc/text';
 import { FErr, bounded, calcFor, cellKey, eachCell, ensureBook, extent, findSheet, getCell, parseCell, parseRange, rangeName, rectCells, regionAround, sheetIds, sheetName, shown, writeInput, type Rect, type Scalar } from '@telloffice/format-sheet';
 import { kitFor } from './formats.ts';
+import { H, W, getSlides, themeId } from '@telloffice/format-slides';
 import type { Store } from './store.ts';
 import { VIA, type RunManager, type Step } from './runs.ts';
 
@@ -154,6 +155,14 @@ export function contentRoutes(api: Hono<any>, { store, runs, docFor }: ContentDe
     }
     copy.destroy();
     return c.json({ results });
+  });
+
+  // ----- slides. A deck is read here; it is written with the edit tools of the format, through /changes.
+  api.get('/tabs/:id/slides', c => {
+    const tab = tabOf(c, 'slides');
+    if (tab instanceof Response) return tab;
+    const doc = docFor(tab.id);
+    return c.json({ theme: doc ? themeId(doc) : 'plain', width: W, height: H, slides: doc ? getSlides(doc).map((s, i) => ({ number: i + 1, id: s.id, layout: s.layout, background: s.background, notes: s.notes, parts: s.parts.filter(p => p.role !== 'deco') })) : [] });
   });
 
   // ----- docs

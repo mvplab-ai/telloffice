@@ -2,7 +2,7 @@
 title: Limits
 description: The fixed limits of TellOffice for files, tabs, sheets, docs, pictures and agent runs, with the source file that holds each limit.
 section: Reference
-order: 6
+order: 7
 ---
 
 TellOffice has fixed limits. They keep the server and the browser fast, and they stop a damaged file. This page lists each limit and the source file that holds it.
@@ -56,6 +56,22 @@ For what TellOffice keeps from each file type, see [File formats](file-formats.m
 | Heading levels | 3 | `packages/format-doc/src/model.ts` |
 
 TellOffice has no fixed limit on the length of a doc.
+
+## Slides
+
+| Limit | Value | Source file |
+| --- | --- | --- |
+| Size of the page | 960 by 540 points | `packages/format-slides/src/types.ts` |
+| Slides in one deck | 300 | `packages/format-slides/src/deck.ts` |
+| Parts on one slide | 80 | `packages/format-slides/src/deck.ts` |
+| Text of one part | 4,000 characters | `packages/format-slides/src/tools.ts` |
+| Speaker notes of one slide | 10,000 characters | `packages/format-slides/src/tools.ts` |
+| Table on a slide | 8 columns and 12 rows | `packages/format-slides/src/tools.ts` |
+| Items of the layouts Cards and Steps | 4 and 5 | `packages/format-slides/src/layouts.ts` |
+| Smallest size that text gets to fit its box | 60% of its size, and not below 12 points | `packages/format-slides/src/text.ts` |
+| Levels of a list | 2 | `packages/format-slides/src/text.ts` |
+
+The limits on text, notes and tables apply to the agent tools. A person can type more.
 
 ## Sheets
 

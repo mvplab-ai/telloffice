@@ -1,11 +1,11 @@
 ---
 title: Templates
-description: Start a doc or a sheet from one of the 14 templates, know what each template contains, and change it to fit your work.
+description: Start a doc, a sheet or a deck from one of the 22 templates, know what each template contains, and change it to fit your work.
 section: Use TellOffice
-order: 6
+order: 7
 ---
 
-A template is a ready file with a structure, example content and a look. TellOffice has 14 templates: 8 for docs and 6 for sheets. When you start from a template, you get your own copy. The template does not change.
+A template is a ready file with a structure, example content and a look. TellOffice has 22 templates: 8 for docs, 6 for sheets and 8 for decks of slides. When you start from a template, you get your own copy. The template does not change.
 
 ## Start from a template
 
@@ -15,7 +15,7 @@ A template is a ready file with a structure, example content and a look. TellOff
 
 TellOffice makes a new file with the name of the template and opens it.
 
-The gallery first shows 8 templates. To see all, click **Show all 14 templates**. To see only 1 format, click **Docs** or **Sheets** at the top of the gallery. Click **All** to see both formats again.
+The gallery first shows 8 templates. To see all, click **Show all 22 templates**. To see only 1 format, click **Docs**, **Slides** or **Sheets** at the top of the gallery. Click **All** to see all formats again.
 
 Each card shows a small picture of the template, its name, its format, its category and a short description.
 
@@ -48,6 +48,23 @@ Each doc template has its own fonts. For example, **Project proposal** uses Frau
 | **OKR tracker** | Planning | Objectives and key results with start, target and current values. Formulas calculate the progress and the status. |
 
 The sheet templates use formulas. When you replace the example values with your own, the totals calculate again.
+
+## Slides templates
+
+The deck templates came after version 0.2.0. Each one has 6 to 8 slides, a theme of its own, and words that tell you what to write.
+
+| Template | Category | Theme | What it contains |
+| --- | --- | --- | --- |
+| **Pitch deck** | Business | Midnight | Problem, solution, market, how it works, why us, the plan and the ask. |
+| **Status update** | Work | Plain | A summary, what is done, the milestones as a table, risks and decisions, and the next steps. |
+| **Quarterly review** | Business | Studio | The headline number, results against targets, what worked and what did not, and the priorities. |
+| **Product launch** | Marketing | Signal | What the product is, what is new, a quote from a person who tried it, and the launch plan. |
+| **Lesson** | Education | Forest | What you will learn, the main idea with a picture, practice and a recap. |
+| **Research findings** | Work | Editorial | The question, the method, the main finding, a quote, what it means, and the recommendations. |
+| **Team welcome** | Work | Clay | What the team does, who is who, the first month, and how the team works. |
+| **Proposal** | Business | Slate | What the client asked for, the approach, the timeline, the price and the next step. |
+
+Text in square brackets, such as `[size]`, is a place for a figure of your own. To change the look of a deck, select a different theme. See [Slides](slides.md#themes).
 
 ## Change a template to fit your work
 

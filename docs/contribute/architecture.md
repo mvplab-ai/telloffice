@@ -53,6 +53,7 @@ The repository is a pnpm workspace. All the code is TypeScript.
 | `packages/agent` | `@telloffice/agent` | The agent loop, and the connections to model providers. It knows nothing about formats. |
 | `packages/format-doc` | `@telloffice/format-doc` | The Doc format: its data model, its agent tools, its templates, and Word, Markdown and text files. |
 | `packages/format-sheet` | `@telloffice/format-sheet` | The Sheet format: its data model, the formula engine, its agent tools, charts, and Excel and CSV files. |
+| `packages/format-slides` | `@telloffice/format-slides` | The Slides format: its data model, the layouts, the themes, the text size calculation, its agent tools, its templates, and PowerPoint files. |
 | `apps/server` | `@telloffice/server` | The server: API routes, live sync, agent runs, the store and the sign-ins. |
 | `apps/web` | `@telloffice/web` | The browser app. |
 | `docker` | | The Dockerfile. |
@@ -63,9 +64,9 @@ The packages import each other in one direction:
 
 ```text
 kernel  <--  agent
-kernel  <--  format-doc, format-sheet
-kernel, agent, format-doc, format-sheet  <--  server
-kernel, format-doc, format-sheet         <--  web
+kernel  <--  format-doc, format-sheet, format-slides
+kernel, agent, format-doc, format-sheet, format-slides  <--  server
+kernel, format-doc, format-sheet, format-slides         <--  web
 ```
 
 A format package has no server code and no React code. Thus the server and the browser can use the same data model and the same file code.

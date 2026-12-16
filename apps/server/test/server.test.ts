@@ -7,6 +7,7 @@ import { HocuspocusProvider } from '@hocuspocus/provider';
 import { MockLanguageModelV4 } from 'ai/test';
 import { fragment, listBlocks, buildBlock } from '@telloffice/format-doc';
 import { calcFor, cellsOf, freezeOf, mergesOf, parseCell, rulesOf, sheetIds } from '@telloffice/format-sheet';
+import { contentOf, getSlides, themeId } from '@telloffice/format-slides';
 import { listThreads, startThread } from '@telloffice/kernel/comments';
 import type { FileSummary, Provider, Run } from '@telloffice/kernel';
 import { startServer, type Running } from '../src/server.ts';
@@ -191,7 +192,7 @@ describe('server', () => {
     const listed = (await api<FileSummary[]>('/files')).body.find(f => f.id === made.body.id)!;
     expect(JSON.stringify(listed.thumb)).toContain('spring campaign');
     expect((await api('/files', { method: 'POST', json: { template: 'doc-nope' } })).status).toBe(404);
-    expect((await api('/files', { method: 'POST', json: { format: 'slides' } })).status).toBe(400);
+    expect((await api('/files', { method: 'POST', json: { format: 'design' } })).status).toBe(400);
   });
 
   it('adds, renames and deletes tabs, keeps the last one, and lets the agent read a sibling tab', async () => {
@@ -248,6 +249,51 @@ describe('server', () => {
     expect(calcFor(live.doc).value(id, 1, 2)).toBeNull();
     live.provider.destroy();
   });
+  it('runs the agent on a deck of slides with the same loop, limits it to a selection, and undoes it', async () => {
+    const cards = (await api<{ id: string; format: string; thumb: { slide: unknown } }[]>('/templates')).body.filter(c => c.format === 'slides');
+    expect(cards).toHaveLength(8);
+    expect(cards[0]!.thumb.slide).toBeTruthy();
+    const file = (await api<FileSummary>('/files', { method: 'POST', json: { format: 'slides', name: 'Plan' } })).body;
+    expect(file.tabs[0]!).toMatchObject({ format: 'slides', title: 'Slides' });
+    const tab = file.tabs[0]!.id, live = await open(tab);
+    const prompts: string[] = [];
+    script = scripted([call('1', 'set_theme', { theme: 'forest' }), call('2', 'add_slide', { layout: 'title', title: 'Spring plan', subtitle: 'Team garden' }), call('3', 'add_slide', { layout: 'content', title: 'Goals', body: '- Plant\n- Water', notes: 'Say why.' }), say('Made two slides.')], 10);
+    const original = script.doGenerate.bind(script);
+    script.doGenerate = async (o: Parameters<typeof original>[0]) => { prompts.push(JSON.stringify(o.prompt)); return original(o); };
+    const run = (await api<Run>(`/tabs/${tab}/runs`, { method: 'POST', json: { instruction: 'Make a short deck for the spring plan' } })).body;
+    for (let i = 0; i < 60 && !live.events.some(e => e.id === run.id && e.status !== 'running'); i++) await settle(50);
+    const done = live.events.at(-1)!;
+    expect(done).toMatchObject({ status: 'done', summary: 'Made two slides.' });
+    expect(prompts[0]).toContain('You work in a deck of slides');
+    expect(prompts[0]).toContain('The deck is empty');
+    const slides = getSlides(live.doc);
+    expect(slides.map(s => s.layout)).toEqual(['title', 'content']);
+    expect(themeId(live.doc)).toBe('forest');
+    expect(contentOf(slides[1]!)).toEqual({ title: 'Goals', body: '- Plant\n- Water' });
+    expect(done.changed).toEqual(expect.arrayContaining(slides.map(s => s.id)));
+    await settle(1200); // past the pause before a save
+    const listed = (await api<FileSummary[]>('/files')).body.find(f => f.id === file.id)!;
+    expect(listed.preview).toContain('Spring plan');
+    expect(JSON.stringify(listed.thumb)).toContain('Spring plan');
+
+    // A second run, on one selected slide: the prompt holds the agent to it, and the deck as it is now.
+    script = scripted([call('1', 'set_slide', { slide: slides[1]!.id, title: 'Our goals' }), say('Renamed it.')], 10);
+    const second = script.doGenerate.bind(script);
+    script.doGenerate = async (o: Parameters<typeof second>[0]) => { prompts.push(JSON.stringify(o.prompt)); return second(o); };
+    const again = (await api<Run>(`/tabs/${tab}/runs`, { method: 'POST', json: { instruction: 'Make this title friendlier', scope: { label: 'slide 2', blockIds: [slides[1]!.id] } } })).body;
+    for (let i = 0; i < 60 && !live.events.some(e => e.id === again.id && e.status !== 'running'); i++) await settle(50);
+    expect(prompts.at(-2)).toContain('The person has selected slide 2');
+    expect(prompts.at(-2)).toContain(`2. [${slides[1]!.id}] layout: content`);
+    expect(contentOf(getSlides(live.doc)[1]!).title).toBe('Our goals');
+    expect((await api<Run>(`/runs/${again.id}/undo`, { method: 'POST' })).status).toBe(200);
+    await settle();
+    expect(contentOf(getSlides(live.doc)[1]!).title).toBe('Goals');
+    expect((await api<Run>(`/runs/${run.id}/undo`, { method: 'POST' })).status).toBe(200);
+    await settle();
+    expect(getSlides(live.doc)).toEqual([]);
+    live.provider.destroy();
+  });
+
   it('answers a comment in its thread, and keeps the thread when the run is undone', async () => {
     const file = (await api<FileSummary>('/files', { method: 'POST', json: { template: 'doc-brief' } })).body;
     const tab = file.tabs[0]!.id, live = await open(tab);

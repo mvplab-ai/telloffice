@@ -4,7 +4,7 @@ export type Format = 'doc' | 'slides' | 'sheet' | 'design' | 'data' | 'board';
 
 export const FORMATS: { id: Format; label: string; plural: string; ready: boolean }[] = [
   { id: 'doc', label: 'Doc', plural: 'Docs', ready: true },
-  { id: 'slides', label: 'Slides', plural: 'Slides', ready: false },
+  { id: 'slides', label: 'Slides', plural: 'Slides', ready: true },
   { id: 'sheet', label: 'Sheet', plural: 'Sheets', ready: true },
   { id: 'design', label: 'Design', plural: 'Designs', ready: false },
   { id: 'data', label: 'Data', plural: 'Data', ready: false },

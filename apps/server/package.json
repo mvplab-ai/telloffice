@@ -15,6 +15,7 @@
     "@telloffice/agent": "workspace:*",
     "@telloffice/format-doc": "workspace:*",
     "@telloffice/format-sheet": "workspace:*",
+    "@telloffice/format-slides": "workspace:*",
     "@telloffice/kernel": "workspace:*",
     "ai": "^7.1.4",
     "hono": "^5.0.0",

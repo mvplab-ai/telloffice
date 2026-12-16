@@ -178,7 +178,8 @@ describe('many changes in one request', () => {
     expect(set.input.type).toBe('object');
     expect(Object.keys(set.input.properties ?? {})).toEqual(expect.arrayContaining(['start', 'rows']));
     expect((await api<{ name: string }[]>('/tools')).body.some(t => t.name === 'insert_blocks')).toBe(true);
-    expect((await api('/tools?format=slides')).status).toBe(400);
+    expect((await api<{ name: string }[]>('/tools?format=slides')).body.map(t => t.name)).toContain('add_slide');
+    expect((await api('/tools?format=design')).status).toBe(400);
   });
 });
 

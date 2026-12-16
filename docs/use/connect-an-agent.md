@@ -1,8 +1,8 @@
 ---
 title: Connect an agent (MCP)
-description: Let a coding agent or an assistant open and change TellOffice files through the Model Context Protocol, with the setup for Claude Code, Cursor, Claude and ChatGPT, sign-in, and a list of the 25 tools.
+description: Let a coding agent or an assistant open and change TellOffice files through the Model Context Protocol, with the setup for Claude Code, Cursor, Claude and ChatGPT, sign-in, and a list of the 26 tools.
 section: Use TellOffice
-order: 9
+order: 10
 ---
 
 TellOffice has an agent inside it. A different agent can also use TellOffice. A coding agent or an assistant connects to your server, makes a sheet or a doc, and changes it. You see each change in the browser, and you can undo it.
@@ -159,6 +159,7 @@ For VS Code and each other client, use the MCP setup of that client. Give the cl
 Give your agent an instruction such as these:
 
 - "Make a TellOffice sheet with a budget for a 3-day conference for 80 people. Use formulas for the totals, and add a chart."
+- "Make a 6-slide deck in TellOffice from the README of this project, with speaker notes."
 - "Read the sheet Orders in TellOffice and write a one-page summary as a doc in the same file."
 - "In my TellOffice budget, what is the total if the venue costs 20% more? Do not change the sheet."
 
@@ -175,7 +176,7 @@ A change from a connected agent uses the same tools as the agent inside TellOffi
 
 ## The tools
 
-A connected agent gets 25 tools.
+A connected agent gets 26 tools.
 
 ### Files
 
@@ -183,12 +184,12 @@ A connected agent gets 25 tools.
 | --- | --- |
 | `list_files` | Lists the files, each with its tabs. |
 | `get_file` | Gives one file, its tabs and its address for the browser. |
-| `create_file` | Makes a file with one tab: a doc, a sheet, or a copy of a template. |
+| `create_file` | Makes a file with one tab: a doc, a sheet, a deck of slides, or a copy of a template. |
 | `rename_file` | Gives a file a new name. |
-| `add_tab` | Adds a doc tab or a sheet tab to a file. |
+| `add_tab` | Adds a doc tab, a sheet tab or a slides tab to a file. |
 | `list_templates` | Lists the ready-made templates. |
 | `import_file` | Makes a file from CSV, Markdown or text, or from an Excel or Word file in base64. |
-| `export_tab` | Gives a tab as Markdown, text or CSV. For Word and Excel it gives the address of the download. |
+| `export_tab` | Gives a tab as Markdown, text or CSV. For Word, Excel and PowerPoint it gives the address of the download. |
 | `fill_template` | Fills each `{{field}}` of a template with data. A list of items makes one file for each item. |
 
 ### Sheets
@@ -211,6 +212,14 @@ A connected agent gets 25 tools.
 | `replace_part` | Replaces one part. |
 | `remove_part` | Removes one part. |
 
+### Slides
+
+| Tool | What it does |
+| --- | --- |
+| `read_deck` | Reads a deck: the theme, and each slide with its layout, its parts and its speaker notes. |
+
+An agent builds and changes a deck with `apply_changes` and the edit tools of slides, for example one `add_slide` for each slide, all in one step. See [Slides agent tools](../reference/slides-agent-tools.md).
+
 ### All other edits
 
 | Tool | What it does |
@@ -218,7 +227,7 @@ A connected agent gets 25 tools.
 | `list_edit_tools` | Gives the edit tools of a format, each with the schema of its input. |
 | `apply_changes` | Makes 1 to 200 changes with those edit tools as one step: all of them or none. |
 
-The edit tools are the tools of the agent inside TellOffice: charts, number formats, colours, sort, filters, frozen rows, merged cells, tables and more. See [Sheet agent tools](../reference/sheet-agent-tools.md) and [Doc agent tools](../reference/doc-agent-tools.md).
+The edit tools are the tools of the agent inside TellOffice: charts, number formats, colours, sort, filters, frozen rows, merged cells, tables, slides, layouts, themes and more. See [Sheet agent tools](../reference/sheet-agent-tools.md), [Doc agent tools](../reference/doc-agent-tools.md) and [Slides agent tools](../reference/slides-agent-tools.md).
 
 ### Changes and the agent inside TellOffice
 

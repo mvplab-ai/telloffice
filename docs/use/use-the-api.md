@@ -2,7 +2,7 @@
 title: Use TellOffice from a program
 description: Start with the HTTP API of TellOffice, with five complete examples in curl, TypeScript and Python that make, read, calculate, fill and instruct.
 section: Use TellOffice
-order: 8
+order: 9
 ---
 
 A program can do the same work in TellOffice as a person. It makes a file, reads and writes the content, and gives an instruction to the agent. This page shows how to start. For each route, see the [HTTP API](../reference/api.md) reference. To connect an agent that uses MCP, for example a coding agent, see [Connect an agent (MCP)](connect-an-agent.md).
@@ -32,11 +32,12 @@ The examples read the address from the variable `TELLOFFICE_URL`. Without that v
 | Make, rename and delete files and tabs | `/api/files`, `/api/tabs` |
 | Read and write the cells of a sheet | `/api/tabs/:id/cells`, `/api/tabs/:id/rows` |
 | Read and write the parts of a doc | `/api/tabs/:id/parts` |
+| Read a deck of slides, and build one with the edit tools | `/api/tabs/:id/slides`, `/api/tabs/:id/changes` |
 | Make many changes as one step | `/api/tabs/:id/changes` |
 | Use a sheet as a calculator | `/api/tabs/:id/calculate` |
 | Fill a template with data | `/api/fill` |
 | Change a file to a different type | `/api/convert` |
-| Download a tab as Word, Excel, Markdown, text or CSV | `/api/tabs/:id/export/:ext` |
+| Download a tab as Word, Excel, PowerPoint, Markdown, text or CSV | `/api/tabs/:id/export/:ext` |
 | Give an instruction to the agent and follow the run | `/api/tabs/:id/runs`, `/api/runs/:id/events` |
 
 ## How a write works

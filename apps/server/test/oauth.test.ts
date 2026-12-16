@@ -313,7 +313,7 @@ describe('the official MCP client', () => {
     const second = await connect();
     expect(second.done).toBe(true);
     const tools = await second.client.listTools();
-    expect(tools.tools).toHaveLength(25);
+    expect(tools.tools).toHaveLength(26);
     await second.client.close();
 
     // An hour later the token has ended. The client uses its refresh token without the person.

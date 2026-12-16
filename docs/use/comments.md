@@ -2,7 +2,7 @@
 title: Comments
 description: Comment on a part of a doc or a sheet, ask the agent to act on the comment, leave a note for a teammate, and reply, resolve or remove a thread.
 section: Use TellOffice
-order: 4
+order: 5
 ---
 
 A comment attaches to a part of a tab: some words, some blocks, some cells, or the full tab. A comment has 2 uses. You can ask the agent to act on that part, and the agent answers in the comment. Or you can leave a note for the people who work on the file.

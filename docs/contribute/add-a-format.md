@@ -7,7 +7,7 @@ order: 4
 
 A format is a type of tab, such as Doc or Sheet. This page tells you which parts a format has and where each part goes. Read [Architecture](architecture.md) first.
 
-> **Note:** The first release of TellOffice has only Docs and Sheets. The other formats on the [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md) wait until those 2 are solid. Before you start a format, open an issue and agree on the plan with the maintainers.
+> **Note:** TellOffice has Docs, Sheets and Slides. Slides is the newest format, and `packages/format-slides` is a good model for a format that is not text and not a grid. Before you start a format, open an issue and agree on the plan with the maintainers.
 
 ## What a format is
 
@@ -45,11 +45,11 @@ The file `packages/kernel/src/index.ts` holds the type `Format` and the list `FO
 2. Find the line of your format in `FORMATS`, or add one.
 3. Keep `ready: false` until the kit is in the server (step 7). The API refuses a format that has `ready: false`.
 
-The ids `slides`, `design`, `data` and `board` are already in the list, with `ready: false`.
+The ids `design`, `data` and `board` are already in the list, with `ready: false`.
 
 ## Step 2: Make the format package
 
-Make a new folder in `packages`, for example `packages/format-slides`. Use `packages/format-sheet` as the model for the 2 files `package.json` and `tsconfig.json`.
+Make a new folder in `packages`, for example `packages/format-board`. Use `packages/format-sheet` as the model for the 2 files `package.json` and `tsconfig.json`.
 
 | File | What it holds |
 | --- | --- |

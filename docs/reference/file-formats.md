@@ -2,7 +2,7 @@
 title: File formats
 description: What TellOffice keeps and what it does not keep when you open or download Word, Markdown, text, HTML, PDF, Excel and CSV files.
 section: Reference
-order: 5
+order: 6
 ---
 
 TellOffice keeps your work in its own database, not in Word or Excel files. You can open a file from your computer, and you can download your work as a file. This page tells you what each file type keeps and what it does not keep.
@@ -20,12 +20,14 @@ For the steps to open and download a file, see [Files in and out](../use/files-i
 | PDF | No | Yes, through the print function of the browser | The browser |
 | Excel (`.xlsx`) | Yes | Yes | The server |
 | CSV (`.csv`) | Yes | Yes, one sheet at a time | Open: the server. Download: the browser. |
+| PowerPoint (`.pptx`) | No | Yes | The server |
 
 TellOffice does not open these file types:
 
 - Old Word files (`.doc`) and old Excel files (`.xls`). Save the file as `.docx` or `.xlsx` first.
 - Excel files that have a password.
 - PDF files and web pages (`.html`).
+- PowerPoint files (`.pptx`). TellOffice makes them, but it cannot open them.
 
 A file that you open can be 30 MB at most. For the other limits, see [Limits](limits.md).
 
@@ -198,3 +200,29 @@ In a sheet, select **File**, then **Download as CSV**. If the tab has more than 
 - The file has the values as the sheet shows them. A formula becomes its result.
 - The file has no formatting, no merged cells and no charts.
 - The text encoding is UTF-8, with a mark at the start that Excel uses to read the encoding.
+
+## PowerPoint (`.pptx`)
+
+You can download a deck of slides as a PowerPoint file. TellOffice cannot open a PowerPoint file.
+
+### What goes into the file
+
+- Each slide, at the size 13.333 by 7.5 inches (16:9).
+- Each text as a text box that you can change, with its font, size, colour, bold, italic, alignment, bullets, numbers and links.
+- Each shape: rectangle, rounded rectangle, ellipse, line and arrow, with its fill and its outline.
+- Each PNG, JPEG and GIF picture, cut to its box as on the slide.
+- Each table as a PowerPoint table.
+- The background of each slide.
+- The speaker notes.
+- The colours and the 2 fonts of the theme, as the theme of the file.
+
+The text has the size that TellOffice calculated for its box. The file does not ask PowerPoint to fit the text again.
+
+### What does not go into the file
+
+- The fonts themselves. The file has the names of the fonts. A computer that does not have a font shows a different one.
+- WebP and SVG pictures. The file has a box with the description of the picture in its place.
+- The layouts. Each slide in the file uses one blank layout, and its parts are free boxes.
+- Comments and the **Activity** list.
+
+The project checked the file with the viewer of macOS. The project did not check the file in each version of PowerPoint.

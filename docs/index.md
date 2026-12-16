@@ -17,9 +17,10 @@ The first release has 2 formats: Docs and Sheets.
 
 - **Docs** have the layout of a word processor: a menu bar, a toolbar and a page. A doc can hold text in 66 fonts, tables, pictures, links and comments. You can open and download Word files.
 - **Sheets** work like a spreadsheet. A sheet has formulas with 114 functions, number formats, charts, filters and conditional formatting. You can open and download Excel and CSV files.
+- **Slides** are decks that you present. A deck has 16 layouts, 8 themes, text that fits its box, pictures, tables, speaker notes and a Present mode. You can download a PowerPoint file. This format came after version 0.2.0. It is in the image `ghcr.io/mvplab-ai/telloffice:edge` and in the source.
 - **The agent** can do each of these things through its own tools. You can limit the agent to a selection, stop it, and undo a full run as one step.
 - **Comments** attach to a part of a file. You can address a comment to the agent, or leave it as a note for your team.
-- **Templates** give you a start: 8 for docs and 6 for sheets.
+- **Templates** give you a start: 8 for docs, 6 for sheets and 8 for decks.
 
 You can also work by hand in the same file. The agent and your hands change the same content.
 
@@ -27,7 +28,7 @@ You can also work by hand in the same file. The agent and your hands change the 
 
 These items are not built. Do not expect them in this release.
 
-- Slides, Whiteboard, Design, Data and Motion formats
+- Whiteboard, Design, Data and Motion formats
 - A login, accounts, or a share link for one file
 - A dark mode
 - Charts inside Excel files

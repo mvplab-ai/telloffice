@@ -2,7 +2,7 @@
 title: HTTP API
 description: Every HTTP route of the TellOffice server, with its input, its answer and its errors.
 section: Reference
-order: 7
+order: 8
 ---
 
 The browser app uses an HTTP API on the same port as the app. This page lists each route. You can use the routes from your own programs. To start, with complete examples, see [Use TellOffice from a program](../use/use-the-api.md).
@@ -219,7 +219,7 @@ Makes a file with one tab. The answer has the status 201 and the file.
 | Input | Type | Meaning |
 | --- | --- | --- |
 | `name` | Text, 200 characters at most, optional | The name of the file. |
-| `format` | `doc` or `sheet`, optional | The format of the first tab. The default is `doc`. |
+| `format` | `doc`, `sheet` or `slides`, optional | The format of the first tab. The default is `doc`. |
 | `template` | Text, 80 characters at most, optional | The id of a template. A template decides the format. |
 | `prompt` | Text, 20,000 characters at most, optional | A first instruction. The server uses it to give the file a name when `name` is not there. It does not start a run. |
 
@@ -310,6 +310,7 @@ Downloads a tab as a file. The answer is the bytes of the file, with a `content-
 | --- | --- |
 | `doc` | `docx`, `md` (Markdown) or `txt` (text) |
 | `sheet` | `xlsx` or `csv` |
+| `slides` | `pptx` |
 
 ```sh
 curl -OJ http://127.0.0.1:4300/api/tabs/<tab id>/export/docx
@@ -514,6 +515,37 @@ curl -X POST -H "content-type: application/json" \
 {"results":{"B5":4080,"D2:D4":[[10],[20],[30]]}}
 ```
 
+### `GET /api/tabs/:id/slides`
+
+Reads a slides tab.
+
+| Field | Meaning |
+| --- | --- |
+| `theme` | The id of the theme of the deck. |
+| `width`, `height` | The size of the page: 960 and 540. |
+| `slides` | The slides, in order. |
+
+Each slide has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `number` | The position in the deck. The first slide has the number 1. |
+| `id` | The id of the slide. |
+| `layout` | The id of the layout. |
+| `background` | A colour of the theme, a colour as `#RRGGBB`, or `null` for the background of the theme. |
+| `notes` | The speaker notes. |
+| `parts` | The parts of the slide, from the back to the front. Each part has `id`, `kind` (`text`, `shape`, `image` or `table`), `x`, `y`, `w`, `h`, and `role` when the part has a job in the layout. A text has `text`. A picture has `url` and `alt`. A table has `rows`. |
+
+To change a deck, send the edit tools of slides to `POST /api/tabs/:id/changes`. `GET /api/tools?format=slides` gives the tools. See [Slides agent tools](slides-agent-tools.md).
+
+```sh
+curl -X POST -H "content-type: application/json" -d '{"title":"A first deck","changes":[
+  {"tool":"set_theme","input":{"theme":"studio"}},
+  {"tool":"add_slide","input":{"layout":"title","title":"Project kickoff","subtitle":"March 2027"}},
+  {"tool":"add_slide","input":{"layout":"content","title":"Goals","body":"- Ship the first version\n- Learn from 10 customers"}}
+]}' http://127.0.0.1:4300/api/tabs/<tab id>/changes
+```
+
 ### `GET /api/tabs/:id/parts`
 
 Gives the parts of a doc tab, in order. The answer has `parts`, a list. Each part has these fields:
@@ -562,9 +594,9 @@ Removes one part. The error is 404 with "That part does not exist."
 
 ### `GET /api/tools`
 
-Gives the tools of a format. These are the tools that the agent uses. Give `format` in the address: `doc` (the default) or `sheet`.
+Gives the tools of a format. These are the tools that the agent uses. Give `format` in the address: `doc` (the default), `sheet` or `slides`.
 
-Each item has `name`, `description` and `input`. `input` is a JSON Schema that describes the input of the tool. See also [Doc agent tools](doc-agent-tools.md) and [Sheet agent tools](sheet-agent-tools.md).
+Each item has `name`, `description` and `input`. `input` is a JSON Schema that describes the input of the tool. See also [Doc agent tools](doc-agent-tools.md), [Sheet agent tools](sheet-agent-tools.md) and [Slides agent tools](slides-agent-tools.md).
 
 ### `POST /api/tabs/:id/changes`
 

@@ -4,8 +4,9 @@ import type { Format, TemplateCard } from '@telloffice/kernel';
 import { blank, fromTemplate, type FormatKit, type Template } from '@telloffice/kernel/kit';
 import { docKit } from '@telloffice/format-doc';
 import { sheetKit } from '@telloffice/format-sheet';
+import { slidesKit } from '@telloffice/format-slides';
 
-export const KITS: Partial<Record<Format, FormatKit>> = { doc: docKit, sheet: sheetKit };
+export const KITS: Partial<Record<Format, FormatKit>> = { doc: docKit, sheet: sheetKit, slides: slidesKit };
 export const kitFor = (format: Format): FormatKit | null => KITS[format] ?? null;
 export const TEMPLATES: Template[] = Object.values(KITS).flatMap(k => k.templates);
 

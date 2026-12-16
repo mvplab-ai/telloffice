@@ -21,7 +21,7 @@ You pay only for the model, if your provider bills you. A local model with Ollam
 
 ### Which formats are available?
 
-Docs and Sheets are available now. Slides, Whiteboard, Design, Data and other formats are not built. On the Home screen they show the label **Planned**. The [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md) shows the order.
+Docs and Sheets are available now. Slides came after version 0.2.0: it is in the image `ghcr.io/mvplab-ai/telloffice:edge` and in the source. Whiteboard, Design, Data and other formats are not built. On the Home screen they show the label **Planned**. The [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md) shows the order.
 
 ### Is there a hosted version?
 

@@ -15,7 +15,7 @@ const SAVE: Record<SaveState, string> = { connecting: 'Opening', saved: 'Saved',
 /** A change that a program or another agent made, not the agent inside TellOffice. */
 const direct = (r: Run) => r.model === 'API' || r.model === 'MCP';
 /** The first thing such a change did, and how many more it did. */
-const firstLine = (summary: string | null) => { const lines = (summary ?? 'Done').split('\n').filter(Boolean); return lines.length > 1 ? `${lines[0]} And ${lines.length - 1} more change${lines.length === 2 ? '' : 's'}.` : lines[0] ?? 'Done'; };
+const firstLine = (summary: string | null) => { const lines = (summary ?? 'Done').split('\n').filter(Boolean).map(l => l.replace(/\s*\[[a-z]+_\w+\]/g, '').replace(/\s*Its parts:.*$/, '')); return lines.length > 1 ? `${lines[0]} And ${lines.length - 1} more change${lines.length === 2 ? '' : 's'}.` : lines[0] ?? 'Done'; };
 
 export function FilePage({ fileId, tabId: wanted }: { fileId: string; tabId?: string }) {
   const { current } = useShared();

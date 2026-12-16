@@ -14,7 +14,7 @@ The roadmap has many rows. This is the order in which the project plans to do th
 | --- | --- | --- |
 | 1 | Docs and Sheets are as complete as the office suites that people know | Next: Docs, Next: Sheets |
 | 2 | The agent does longer and larger tasks, and other agents can use TellOffice as their office suite | Next: the agent, Later: more models, Later: built for agents |
-| 3 | Decks | Later: Slides |
+| 3 | Decks: the parts that Slides does not have yet | Later: Slides |
 | 4 | Videos | Later: Motion, the video format |
 | 5 | Boards, layouts, forms and large data | Later: Whiteboard and Design, Later: Forms, Later: Data |
 | 6 | Teams work in TellOffice, on their own server or on a hosted service | Later: working together, Later: running it, Later: the product |
@@ -60,6 +60,17 @@ These parts are in the code and in the image `ghcr.io/mvplab-ai/telloffice:edge`
 **The Agents screen**: the browser app shows the MCP address of the server with the command for Claude Code, the assistants that signed in and the access keys, each with its last use. A person makes a key there, with read or write access, a list of files and an end date, and ends a connection or removes a key.
 
 These limits are not rows yet. Sign-in has no Dynamic Client Registration, and it gives all the files of a server. A client with only the stdio transport needs a bridge program. The server does not tell a connected agent when a person changes a file.
+
+**Slides** ([#54](https://github.com/mvplab-ai/telloffice/issues/54)): a third format, for decks that you present.
+
+- The page and its parts ([#147](https://github.com/mvplab-ai/telloffice/issues/147)): a fixed 16:9 page with text, shapes (rectangle, rounded rectangle, ellipse, line, arrow), pictures and tables, stored as one shared document. A person selects, moves, sizes and types in the parts, with undo.
+- Layouts that code computes ([#149](https://github.com/mvplab-ai/telloffice/issues/149)): 16 layouts. The agent or the person names a layout, and code puts each part in its place. Long text gets a smaller size so that it stays in its box, and the agent gets a message when a text is too long.
+- Themes ([#152](https://github.com/mvplab-ai/telloffice/issues/152)): 8 original themes. A theme sets the fonts and the colours, and each slide follows it.
+- Speaker notes and a speaker view ([#154](https://github.com/mvplab-ai/telloffice/issues/154)): notes for each slide, and a view with the next slide, the notes and a clock.
+- Present mode ([#156](https://github.com/mvplab-ai/telloffice/issues/156), in part): the slide fills the screen, with a fade between slides.
+- Templates ([#165](https://github.com/mvplab-ai/telloffice/issues/165)): 8 deck templates.
+- A PowerPoint download ([#162](https://github.com/mvplab-ai/telloffice/issues/162), in part): real text boxes, shapes, pictures, tables and notes at the same places and sizes.
+- The agent has 10 tools for a deck. Another agent gets the same tools through MCP and the API.
 
 ## Next: Docs
 
@@ -216,13 +227,12 @@ TellOffice has an agent inside it. It must also be the office suite that other a
 
 ## Later: more formats
 
-Each row in this table is a full format. The sections after this one divide Slides, Motion, Whiteboard, Design, Forms and Data into parts.
+Each row in this table is a full format. The sections after this one divide Motion, Whiteboard, Design, Forms and Data into parts. Slides is built, and its section lists what it does not have yet.
 
 The plug-in contract is built (`packages/kernel/src/kit.ts` for the server side, `apps/web/src/views.tsx` for the browser side), so each of these is a new package and a new folder, with no change to the rest.
 
 | Issue | Done when | Size |
 |---|---|---|
-| [Slides](https://github.com/mvplab-ai/telloffice/issues/54) | Decks on a fixed 16:9 canvas: themes, layouts computed by code, text that fits its box, speaker notes, Present mode; agent tools to add, change, move and restyle slides; `.pptx` in and out later | L |
 | [Whiteboard](https://github.com/mvplab-ai/telloffice/issues/55) | Infinite canvas with notes, shapes, text, frames, connectors and pen; auto-layout (flow, tree, mind map, grid) so the agent never needs coordinates | L |
 | [Design](https://github.com/mvplab-ai/telloffice/issues/56) | Single-page visual layouts (posters, social images, one-pagers) on the same canvas engine as Slides | L |
 | [Data](https://github.com/mvplab-ai/telloffice/issues/57) | Load a CSV or connect a database, ask questions in words, get tables and charts; a dashboard page | L |
@@ -232,20 +242,17 @@ The plug-in contract is built (`packages/kernel/src/kit.ts` for the server side,
 
 ## Later: Slides
 
-Slides is the first format after Docs and Sheets. The rows below divide it into parts that can ship one by one.
+Slides is built: see "Built after release 0.2.0". The rows below are the parts that it does not have yet.
 
 | Issue | Done when | Size |
 |---|---|---|
-| [Slides: the page and its parts](https://github.com/mvplab-ai/telloffice/issues/147) | A fixed 16:9 page with text boxes, pictures and shapes, stored as one shared document, with agent tools to add, move and style them | L |
-| [Slides: layouts that code computes](https://github.com/mvplab-ai/telloffice/issues/149) | The agent names a layout (title, two columns, picture on the left) and code puts the boxes in position, so text stays in its box | M |
-| [Slides: themes](https://github.com/mvplab-ai/telloffice/issues/152) | A theme sets the fonts, the colours and the backgrounds of a deck; change the theme and each slide follows | M |
-| [Slides: speaker notes and presenter view](https://github.com/mvplab-ai/telloffice/issues/154) | Notes for each slide, and a presenter view with the next slide and a timer | M |
-| [Slides: present mode](https://github.com/mvplab-ai/telloffice/issues/156) | Present on the full screen, with simple transitions and steps in a slide | M |
+| [Slides: present mode](https://github.com/mvplab-ai/telloffice/issues/156) | Steps in a slide: its parts show one after the other. Present mode with a fade between slides is built | S |
 | [Slides: charts and tables from a sheet](https://github.com/mvplab-ai/telloffice/issues/159) | A chart or a table on a slide takes its data from a sheet tab and follows it | M |
-| [Slides: PowerPoint files in and out](https://github.com/mvplab-ai/telloffice/issues/162) | Open and download `.pptx` with the text, the pictures, the layouts and the notes | L |
-| [Slides: a deck from a doc](https://github.com/mvplab-ai/telloffice/issues/163) | "Make a deck from this doc": the agent reads a doc tab and builds the slides | M |
-| [Slides: PDF and pictures](https://github.com/mvplab-ai/telloffice/issues/164) | Download a deck as a PDF, and as one picture for each slide | S |
-| [Slides: templates](https://github.com/mvplab-ai/telloffice/issues/165) | Eight original deck templates | M |
+| [Slides: PowerPoint files in and out](https://github.com/mvplab-ai/telloffice/issues/162) | Open a `.pptx` file with the text, the pictures and the notes. The download is built | L |
+| [Slides: a deck from a doc](https://github.com/mvplab-ai/telloffice/issues/163) | "Make a deck from this doc": the agent reads a doc tab and builds the slides. The agent can read the other tabs of a file; this is not tested with a real model | S |
+| [Slides: PDF and pictures](https://github.com/mvplab-ai/telloffice/issues/164) | Download one picture for each slide. A PDF through the print window of the browser is built | S |
+
+These limits are not rows yet. A part cannot turn, and parts cannot be in a group. A line goes only from the top left to the bottom right of its box. A deck has one master: you cannot make your own layout or theme. The fonts are not in the PowerPoint file.
 
 ## Later: Motion, the video format
 
