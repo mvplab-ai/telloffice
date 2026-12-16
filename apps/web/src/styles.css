@@ -120,6 +120,17 @@ h1,h2,h3,p{margin:0}
 .fld{display:flex;flex-direction:column;gap:6px}
 .fld label,.lbl{font-size:12.5px;font-weight:500;color:var(--ink2)}
 .inp{width:100%;height:36px;padding:0 11px;border:0;border-radius:8px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line2);font-size:13.5px}
+.copy{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}
+.notice .copy{align-self:stretch}
+.copy code{flex:1;min-width:0;height:32px;display:flex;align-items:center;padding:0 10px;border-radius:8px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line);font:12.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);white-space:nowrap;overflow-x:auto;scrollbar-width:none;user-select:all}
+.copy code::-webkit-scrollbar{display:none}
+.notice .copy code{background:var(--surface);box-shadow:inset 0 0 0 1px var(--acc-line)}
+.notice code:not(.copy code){font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace}
+.picks{max-height:190px;overflow:auto;margin-top:8px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--line2);padding:4px}
+.picks label{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;font-size:13px;cursor:pointer}
+.picks label:hover{background:var(--hover)}
+.picks input{accent-color:var(--pri);flex:none}
+.picks span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mgrid{display:grid;grid-template-columns:minmax(0,1fr) 388px;gap:24px;margin-top:28px;align-items:start}
 
 /* file page */

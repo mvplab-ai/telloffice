@@ -14,7 +14,7 @@ The connection uses the Model Context Protocol (MCP). MCP is a standard that let
 ## Before you start
 
 1. Start TellOffice. See [Install](../get-started/install.md).
-2. Find the MCP address of the server. It is the address of the server with `/mcp` at the end. On your own computer it is `http://127.0.0.1:4300/mcp`.
+2. Find the MCP address of the server. It is the address of the server with `/mcp` at the end. On your own computer it is `http://127.0.0.1:4300/mcp`. The **Agents** screen of TellOffice shows the address and the command for Claude Code, each with a **Copy** button.
 3. If the server has a password, the agent must sign in, or it must have an access key. See [Sign-in for an assistant](#sign-in-for-an-assistant) and [Give the agent an access key](#give-the-agent-an-access-key).
 
 The agent does not need a model in TellOffice. It uses its own model. Only the tool `ask_agent` needs a model that is connected on the **Models** screen.
@@ -127,13 +127,18 @@ The assistant stays connected until you end the connection. It gets a new token 
 
 ### End a connection
 
-A sign-in is an access key with the field `client`. To see the connections, ask for the list of keys:
+1. Open TellOffice in a browser.
+2. Select **Agents**. The list shows each assistant that signed in, where it signed in from, and when it last did something.
+3. Select the trash icon of the assistant.
+4. Select **End connection**.
+
+The assistant stops immediately. To use your files again, it must sign in again.
+
+You can do the same with 2 requests. A sign-in is an access key with the field `client`:
 
 ```sh
 curl -u "any:the password" https://office.example.com/api/keys
 ```
-
-To end a connection, delete its key. The assistant then must sign in again.
 
 ```sh
 curl -u "any:the password" -X DELETE https://office.example.com/api/keys/<key id>
@@ -236,7 +241,16 @@ On a server with a password, an agent that does not sign in needs an access key.
 - A list of files lets the agent open only those files.
 - An end date stops the key on that date.
 
-To make an access key, send this request with the password of the server:
+1. Open TellOffice in a browser.
+2. Select **Agents**.
+3. Under **Make a key for a program**, give the key a name.
+4. Select what the key can do, which files it opens, and when it stops.
+5. Select **Make key**.
+6. Copy the key. TellOffice shows it only one time.
+
+To remove a key later, select its trash icon in the list on the same screen.
+
+You can also make a key with a request. Send it with the password of the server:
 
 ```sh
 curl -u "any:the password" -X POST -H "content-type: application/json" \
@@ -256,7 +270,6 @@ On a server without a password, each program on the computer can connect without
 
 - **A client that needs automatic registration.** For sign-in, an assistant must identify itself with a Client ID Metadata Document. TellOffice does not have Dynamic Client Registration (DCR). A client that has only DCR must use an access key.
 - **A sign-in for only some files.** A sign-in gives all the files. Only an access key can have a list of files.
-- **A screen for connections.** The browser app has no screen that shows the connected assistants. Use the 2 requests in [End a connection](#end-a-connection).
 - **A client that has only the stdio transport.** TellOffice has no stdio program yet. Such a client needs a bridge program between stdio and HTTP.
 - **Notifications.** The server does not tell a connected agent when a person changes a file.
 

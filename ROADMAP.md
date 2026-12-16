@@ -57,7 +57,9 @@ These parts are in the code and in the image `ghcr.io/mvplab-ai/telloffice:edge`
 
 **A check on the name of the server**: a server with no password accepts a request only for `localhost`, an address in numbers, or a name in the new setting `TELLOFFICE_ALLOWED_HOSTS`. This stops a page of another website that points its own name at your computer (DNS rebinding). A server behind a proxy that asks for the password needs the setting after an update.
 
-These limits are not rows yet. Sign-in has no Dynamic Client Registration, and it gives all the files of a server. The browser app has no screen for the connected assistants. A client with only the stdio transport needs a bridge program. The server does not tell a connected agent when a person changes a file.
+**The Agents screen**: the browser app shows the MCP address of the server with the command for Claude Code, the assistants that signed in and the access keys, each with its last use. A person makes a key there, with read or write access, a list of files and an end date, and ends a connection or removes a key.
+
+These limits are not rows yet. Sign-in has no Dynamic Client Registration, and it gives all the files of a server. A client with only the stdio transport needs a bridge program. The server does not tell a connected agent when a person changes a file.
 
 ## Next: Docs
 
@@ -428,7 +430,7 @@ The first parts of an API for programs are built: see "In release 0.2.0". A prog
 
 These rows in other sections are the parts of the API that are not built: [A stable API](https://github.com/mvplab-ai/telloffice/issues/74), [Runs with no browser](https://github.com/mvplab-ai/telloffice/issues/129), [Results with a fixed structure](https://github.com/mvplab-ai/telloffice/issues/131), [Files that agents can read](https://github.com/mvplab-ai/telloffice/issues/138), [Events for agents](https://github.com/mvplab-ai/telloffice/issues/140), [Command line tool](https://github.com/mvplab-ai/telloffice/issues/229), [Webhooks](https://github.com/mvplab-ai/telloffice/issues/230), [Clients for TypeScript and Python](https://github.com/mvplab-ai/telloffice/issues/238), [OpenAPI description](https://github.com/mvplab-ai/telloffice/issues/240), [Playground for the API](https://github.com/mvplab-ai/telloffice/issues/243), [Rate limits](https://github.com/mvplab-ai/telloffice/issues/248).
 
-Two limits of the parts that are built are not rows yet. One request changes one tab, and not many tabs of a file as one step. An access key is made and cancelled through the API, and the browser app has no screen for it.
+One limit of the parts that are built is not a row yet. One request changes one tab, and not many tabs of a file as one step.
 
 ## Later: for developers
 

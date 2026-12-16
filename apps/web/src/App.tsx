@@ -4,11 +4,12 @@ import { api, link, usePath } from './lib.ts';
 import { I, Mark } from './icons.tsx';
 import { Home } from './Home.tsx';
 import { Models } from './Models.tsx';
+import { Agents } from './Agents.tsx';
 import { FilePage } from './FilePage.tsx';
 import { READY } from './views.tsx';
 import { Asks } from './ui.tsx';
 
-interface Meta { version: string; build: string; demo: boolean; presets: typeof PROVIDER_PRESETS; /** What each format can be opened from and downloaded as. */ files?: Record<string, { exports: { ext: string; label: string }[]; imports: { ext: string; label: string }[] }> }
+interface Meta { version: string; build: string; demo: boolean; /** True when the server has a password, so that an agent must sign in or have a key. */ password?: boolean; presets: typeof PROVIDER_PRESETS; /** What each format can be opened from and downloaded as. */ files?: Record<string, { exports: { ext: string; label: string }[]; imports: { ext: string; label: string }[] }> }
 interface Shared { providers: Provider[] | null; current: Provider | null; meta: Meta | null; reload(): Promise<void> }
 const Ctx = createContext<Shared>({ providers: null, current: null, meta: null, reload: async () => {} });
 export const useShared = () => useContext(Ctx);
@@ -30,17 +31,17 @@ export function App() {
   }, [meta]);
   const current = providers?.find(p => p.isDefault) ?? providers?.[0] ?? null;
   const [, file, tab] = /^\/f\/([\w-]+)(?:\/([\w-]+))?/.exec(path) ?? [];
-  useEffect(() => { if (!file) document.title = path === '/models' ? 'Models · TellOffice' : 'TellOffice'; }, [path, file]);
+  useEffect(() => { if (!file) document.title = path === '/models' ? 'Models · TellOffice' : path === '/agents' ? 'Agents · TellOffice' : 'TellOffice'; }, [path, file]);
   return (
     <Ctx.Provider value={{ providers, current, meta, reload }}>
       <Asks />
       {stale && <div className="upd" role="status"><span>TellOffice was updated on this server. Your work is saved.</span><button className="btn sm pri" onClick={() => location.reload()}>Reload to update</button></div>}
       {file ? <FilePage key={file} fileId={file} tabId={tab} /> : (
         <div className="app">
-          <header className="mtop"><a className="row" style={{ gap: 9 }} {...link('/')} aria-label="TellOffice home"><span className="logo"><Mark /></span><span className="brand">TellOffice</span></a><span className="grow" /><a className={`nav${path === '/' ? ' on' : ''}`} {...link('/')}><I n="home" />Home</a><a className={`nav${path === '/models' ? ' on' : ''}`} {...link('/models')}><I n="chip" />Models</a></header>
+          <header className="mtop"><a className="row" style={{ gap: 9 }} {...link('/')} aria-label="TellOffice home"><span className="logo"><Mark /></span><span className="brand">TellOffice</span></a><span className="grow" /><a className={`nav${path === '/' ? ' on' : ''}`} {...link('/')}><I n="home" />Home</a><a className={`nav${path === '/models' ? ' on' : ''}`} {...link('/models')}><I n="chip" />Models</a><a className={`nav${path === '/agents' ? ' on' : ''}`} {...link('/agents')}><I n="cursor" />Agents</a></header>
           <div className="body">
-          <Sidebar on={path === '/models' ? 'models' : 'home'} />
-          {path === '/models' ? <Models /> : path === '/' ? <Home /> : <main className="hmain"><div><h1 className="title">This page does not exist</h1><p className="muted" style={{ marginTop: 10, fontSize: 14 }}><a {...link('/')} style={{ textDecoration: 'underline' }}>Go to your files</a></p></div></main>}
+          <Sidebar on={path === '/models' ? 'models' : path === '/agents' ? 'agents' : 'home'} />
+          {path === '/models' ? <Models /> : path === '/agents' ? <Agents /> : path === '/' ? <Home /> : <main className="hmain"><div><h1 className="title">This page does not exist</h1><p className="muted" style={{ marginTop: 10, fontSize: 14 }}><a {...link('/')} style={{ textDecoration: 'underline' }}>Go to your files</a></p></div></main>}
         </div></div>
       )}
     </Ctx.Provider>
@@ -49,7 +50,7 @@ export function App() {
 
 export const Logo = () => <a className="logo" {...link('/')} aria-label="TellOffice home"><Mark /></a>;
 
-function Sidebar({ on }: { on: 'home' | 'models' }) {
+function Sidebar({ on }: { on: 'home' | 'models' | 'agents' }) {
   const { providers, current } = useShared();
   return (
     <nav className="sb" aria-label="Workspace">
@@ -61,6 +62,7 @@ function Sidebar({ on }: { on: 'home' | 'models' }) {
         : <span key={f.id} className="nav off"><I n={f.id} />{f.plural}<span className="end">Planned</span></span>)}
       <h3>This server</h3>
       <a className={`nav${on === 'models' ? ' on' : ''}`} {...link('/models')}><I n="chip" />Models</a>
+      <a className={`nav${on === 'agents' ? ' on' : ''}`} {...link('/agents')}><I n="cursor" />Agents</a>
       <div className="model">
         {current ? <span className="dot" style={{ background: 'var(--good)' }} /> : <I n="alert" s={15} style={{ color: 'var(--acc)' }} />}
         <div style={{ flex: 1, minWidth: 0 }}>

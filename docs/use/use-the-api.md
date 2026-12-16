@@ -417,7 +417,14 @@ An access key is a secret text that lets a program use the API. It is not a mode
 - A list of files, or all files.
 - An end date, if you give one.
 
-To make an access key, send this request with the password of the server:
+1. Open TellOffice in a browser.
+2. Select **Agents**.
+3. Under **Make a key for a program**, give the key a name.
+4. Select what the key can do, which files it opens, and when it stops.
+5. Select **Make key**.
+6. Copy the key. TellOffice shows it only one time.
+
+You can also make a key with a request. Send it with the password of the server:
 
 ```sh
 curl -u "any:the password" -X POST -H "content-type: application/json" \

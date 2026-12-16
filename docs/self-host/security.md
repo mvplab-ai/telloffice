@@ -30,7 +30,7 @@ TellOffice does not record which person made a change. It has no audit log.
 
 ## Access keys for programs
 
-An access key lets a program use the API. It does not open the browser app. You make an access key with a request to `POST /api/keys`. See [Use TellOffice from a program](../use/use-the-api.md#give-a-program-an-access-key).
+An access key lets a program use the API. It does not open the browser app. You make an access key on the **Agents** screen, or with a request to `POST /api/keys`. See [Use TellOffice from a program](../use/use-the-api.md#give-a-program-an-access-key).
 
 An access key has less power than the password:
 

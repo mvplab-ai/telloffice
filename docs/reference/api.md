@@ -131,6 +131,7 @@ Gives the facts that the browser app needs when it starts.
 | `presets` | The ready-made provider choices of the **Models** screen. |
 | `demo` | `true` when the demo model is on. |
 | `files` | The file types that the server can open and make. |
+| `password` | `true` when the server has the setting `TELLOFFICE_PASSWORD`. |
 
 ## Data shapes
 

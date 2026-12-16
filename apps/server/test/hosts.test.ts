@@ -41,7 +41,8 @@ describe('a server with no password', () => {
     for (const path of ['/api/files', '/', '/mcp', '/f/f_x']) {
       const no = await ask(s.port, `evil.example.com:${s.port}`, path);
       expect(no.status, path).toBe(403);
-      expect(no.body).toContain('does not accept requests for the name \\"evil.example.com\\"'.replace(/\\"/g, path.startsWith('/api') || path === '/mcp' ? '\\"' : '"'));
+      expect(no.body).toContain('does not accept requests for the name');
+      expect(no.body).toContain('evil.example.com');
     }
     expect((await ask(s.port, `evil.example.com:${s.port}`, '/api/files', 'POST')).status).toBe(403);
     expect((await ask(s.port, `evil.example.com:${s.port}`, '/api/health')).status).toBe(200);

@@ -64,6 +64,7 @@ describe('what an assistant reads before sign-in', () => {
     // Behind a proxy with HTTPS, the addresses are the ones that the assistant sees.
     const proxied = await (await fetch(`${base}/.well-known/oauth-authorization-server`, { headers: { 'x-forwarded-proto': 'https' } })).json() as { issuer: string };
     expect(proxied.issuer).toBe(base.replace('http:', 'https:'));
+    expect((await (await fetch(`${base}/api/meta`, { headers: basic })).json() as { password: boolean }).password).toBe(true);
     // The rest of the server still needs the password.
     expect((await fetch(`${base}/api/files`)).headers.get('www-authenticate')).toContain('Basic');
     expect((await fetch(`${base}/`)).status).toBe(401);

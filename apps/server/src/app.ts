@@ -128,7 +128,7 @@ export function createApp({ store, runs, modelFor, demo, version, build = 'dev',
   api.onError((e, c) => c.json({ error: e instanceof z.ZodError ? e.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ') : errorText(e) }, e instanceof z.ZodError ? 400 : 500));
 
   api.get('/health', c => c.json({ ok: true, name: 'TellOffice', version, build }));
-  api.get('/meta', c => c.json({ version, build, formats: FORMATS, presets: PROVIDER_PRESETS, demo, files: fileKinds() }));
+  api.get('/meta', c => c.json({ version, build, formats: FORMATS, presets: PROVIDER_PRESETS, demo, files: fileKinds(), password: !!password }));
 
   // ----- files
   api.get('/files', c => { const only = c.get('key')?.files; return paged(c, only ? store.listFiles().filter(f => only.includes(f.id)) : store.listFiles()); });
