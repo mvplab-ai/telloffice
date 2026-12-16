@@ -22,13 +22,14 @@ This page gives 3 ways to put a proxy in front.
 
 ## What the proxy must do
 
-All 3 ways must obey the same 5 rules.
+All 3 ways must obey the same 6 rules.
 
 1. **Send all paths to TellOffice.** TellOffice uses `/api/`, `/assets/`, `/auth/` and `/sync`, and page addresses such as `/f/...` and `/models`. Do not send only some of them.
 2. **Pass the WebSocket on `/sync`.** Each open tab keeps a WebSocket connection on the path `/sync`. Without it, a doc or a sheet does not open.
 3. **Keep the `Host` header.** TellOffice compares the `Origin` header of the browser with the `Host` header. If they are different, TellOffice refuses the request.
 4. **Use HTTPS.** With a password in the browser, the browser sends the password with each request. Without HTTPS, other people on the network can read it.
 5. **Let a request body of 30 MB through.** A file that a person opens in TellOffice can be as large as 30 MB.
+6. **Tell TellOffice its name.** If the proxy asks for the password and TellOffice has no `TELLOFFICE_PASSWORD`, set `TELLOFFICE_ALLOWED_HOSTS` to the domain name, for example `office.example.com`. Without a password of its own, TellOffice accepts only `localhost`, an address in numbers and the names in that setting. See [Settings](../reference/settings.md#telloffice_allowed_hosts).
 
 Also keep TellOffice itself away from the network. Leave `HOST` at its default, `127.0.0.1`. Then the proxy is the only way in. With Docker, publish the port as `127.0.0.1:4300:4300`. See [Run TellOffice on a server](run-on-a-server.md).
 
@@ -39,6 +40,7 @@ Also keep TellOffice itself away from the network. Leave `HOST` at its default, 
 | The Home screen shows. A doc stays on **Opening**. | Rule 2 or rule 3 |
 | The server answers with the status 403 and the text "Requests from other sites are not allowed." | Rule 3 |
 | A large file does not open, and the proxy answers with the status 413. | Rule 5 |
+| The server answers with the status 403 and the text "This server does not accept requests for the name ..." | Rule 6 |
 
 ## Caddy with a password
 

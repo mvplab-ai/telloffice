@@ -1,6 +1,6 @@
 ---
 title: Connect an agent (MCP)
-description: Let a coding agent or an assistant open and change TellOffice files through the Model Context Protocol, with the setup for Claude Code and Cursor and a list of the 25 tools.
+description: Let a coding agent or an assistant open and change TellOffice files through the Model Context Protocol, with the setup for Claude Code, Cursor, Claude and ChatGPT, sign-in, and a list of the 25 tools.
 section: Use TellOffice
 order: 9
 ---
@@ -9,13 +9,13 @@ TellOffice has an agent inside it. A different agent can also use TellOffice. A 
 
 The connection uses the Model Context Protocol (MCP). MCP is a standard that lets an agent use the tools of a program. Your TellOffice server is an MCP server at the path `/mcp`.
 
-> **Note:** The MCP server came after version 0.2.0. It is in the image `ghcr.io/mvplab-ai/telloffice:edge` and in the source. The next release has it.
+> **Note:** The MCP server and the sign-in for assistants came after version 0.2.0. They are in the image `ghcr.io/mvplab-ai/telloffice:edge` and in the source. The next release has them.
 
 ## Before you start
 
 1. Start TellOffice. See [Install](../get-started/install.md).
 2. Find the MCP address of the server. It is the address of the server with `/mcp` at the end. On your own computer it is `http://127.0.0.1:4300/mcp`.
-3. If the server has a password, make an access key for the agent. See [Give the agent an access key](#give-the-agent-an-access-key).
+3. If the server has a password, the agent must sign in, or it must have an access key. See [Sign-in for an assistant](#sign-in-for-an-assistant) and [Give the agent an access key](#give-the-agent-an-access-key).
 
 The agent does not need a model in TellOffice. It uses its own model. Only the tool `ask_agent` needs a model that is connected on the **Models** screen.
 
@@ -27,7 +27,13 @@ Do this command in a terminal:
 claude mcp add --transport http telloffice http://127.0.0.1:4300/mcp
 ```
 
-With an access key, add the key as a header:
+If the server has a password, do the same command with the address of your server. Then do the command `/mcp` in Claude Code, select `telloffice`, and sign in. Your browser opens the sign-in page of your TellOffice server.
+
+```sh
+claude mcp add --transport http telloffice https://office.example.com/mcp
+```
+
+To use an access key and no sign-in, add the key as a header:
 
 ```sh
 claude mcp add --transport http telloffice https://office.example.com/mcp \
@@ -72,6 +78,67 @@ Claude Code reads the variable as `${TELLOFFICE_KEY}`. In Cursor, write `${env:T
 
 The format of these files can change. If a client does not find the server, read the MCP documentation of that client.
 
+## Connect Claude or ChatGPT
+
+The Claude apps (web, desktop and mobile) and ChatGPT connect from the internet. Thus your TellOffice server must have these 2 things:
+
+- A public address with HTTPS, for example from a hosting service. See [Deploy to a hosting service](../self-host/deploy-to-a-host.md).
+- The setting `TELLOFFICE_PASSWORD`.
+
+### Claude
+
+1. In Claude, add a custom connector. Give the MCP address of your server, for example `https://office.example.com/mcp`.
+2. For the authentication, select OAuth with the OAuth client of Claude (CIMD).
+3. Connect. Claude opens the sign-in page of your TellOffice server.
+4. Give the password, select the access, and select **Connect**.
+
+Do not select the automatic registration (DCR). TellOffice does not have it.
+
+A second way has no sign-in. Select a request header in place of OAuth, and give the header `Authorization` with the value `Bearer` and an access key. Then the key decides what Claude can do, and it can limit Claude to some files.
+
+For the screens of Claude, see [Add a connector that isn't in the directory](https://claude.com/docs/connectors/custom/add-unlisted) in the Claude documentation.
+
+### ChatGPT
+
+1. In ChatGPT, add your server as an MCP server. Give the MCP address of your server.
+2. For the authentication, select OAuth. If ChatGPT asks how to register, select the Client ID Metadata Document (CIMD).
+3. Connect. ChatGPT opens the sign-in page of your TellOffice server.
+4. Give the password, select the access, and select **Connect**.
+
+ChatGPT cannot send an access key. It needs the sign-in. For the screens of ChatGPT, see [Authentication](https://developers.openai.com/plugins/build/auth) in the OpenAI documentation.
+
+> **Note:** The project tested the sign-in with the official MCP client library, and with the documents that Claude Code and ChatGPT publish about themselves. The project did not do a full sign-in from the Claude apps or from ChatGPT. If a step fails, open an issue.
+
+## Sign-in for an assistant
+
+A server with a password lets an assistant sign in. The assistant does not get the password.
+
+1. The assistant opens a page of your TellOffice server in your browser.
+2. The page shows the name of the assistant, the website that the request comes from, and the website that your browser goes to after your answer.
+3. You select what the assistant can do: **Read and change files**, or **Read files only**.
+4. You give the password of the server. If that browser is signed in to TellOffice, the page does not ask.
+5. You select **Connect**. The browser goes back to the assistant.
+
+Read the 2 websites on the page before you connect. An assistant can give a name that is not true. It cannot give a website that is not true.
+
+The assistant gets all the files of the server. To give an agent only some files, use an access key with a list of files.
+
+The assistant stays connected until you end the connection. It gets a new token each hour without your help. A connection that the assistant does not use for 90 days ends.
+
+### End a connection
+
+A sign-in is an access key with the field `client`. To see the connections, ask for the list of keys:
+
+```sh
+curl -u "any:the password" https://office.example.com/api/keys
+```
+
+To end a connection, delete its key. The assistant then must sign in again.
+
+```sh
+curl -u "any:the password" -X DELETE https://office.example.com/api/keys/<key id>
+```
+
 ## Connect a different client
 
 For VS Code and each other client, use the MCP setup of that client. Give the client these values:
@@ -80,7 +147,7 @@ For VS Code and each other client, use the MCP setup of that client. Give the cl
 | --- | --- |
 | Transport | Streamable HTTP. Some clients call it `http`. |
 | Address | The address of your server with `/mcp` at the end. |
-| Header | `Authorization: Bearer <access key>`, if the server has a password. |
+| Header | `Authorization: Bearer <access key>`, if the server has a password and the client does not sign in. |
 
 ## Try it
 
@@ -163,7 +230,7 @@ One answer of `read_cells` holds 5,000 cells at most. For a larger sheet, the an
 
 ## Give the agent an access key
 
-On a server with a password, an agent needs an access key. An access key can limit the agent:
+On a server with a password, an agent that does not sign in needs an access key. An access key can limit the agent more than a sign-in:
 
 - The access `read` lets the agent read and calculate, but not change.
 - A list of files lets the agent open only those files.
@@ -187,8 +254,10 @@ On a server without a password, each program on the computer can connect without
 
 ## What does not work yet
 
-- **An assistant that runs in the cloud.** The connectors of claude.ai and ChatGPT connect from the internet and sign in with OAuth. TellOffice does not have OAuth. Use a client that runs on your computer and can send a header.
+- **A client that needs automatic registration.** For sign-in, an assistant must identify itself with a Client ID Metadata Document. TellOffice does not have Dynamic Client Registration (DCR). A client that has only DCR must use an access key.
+- **A sign-in for only some files.** A sign-in gives all the files. Only an access key can have a list of files.
+- **A screen for connections.** The browser app has no screen that shows the connected assistants. Use the 2 requests in [End a connection](#end-a-connection).
 - **A client that has only the stdio transport.** TellOffice has no stdio program yet. Such a client needs a bridge program between stdio and HTTP.
 - **Notifications.** The server does not tell a connected agent when a person changes a file.
 
-The server speaks the MCP revision 2026-07-28 and the earlier revisions that start with a handshake. The project tests the MCP server with the official MCP client library. The project did not test it with each client application.
+The server speaks the MCP revision 2026-07-28 and the earlier revisions that start with a handshake. The project tests the MCP server and the sign-in with the official MCP client library. The project did not test them with each client application.

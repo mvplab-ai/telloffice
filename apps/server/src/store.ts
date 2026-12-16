@@ -10,7 +10,16 @@ const now = () => Date.now();
 const tab = (r: Row): Tab => ({ id: r.id, fileId: r.file_id, format: r.format, title: r.title, position: r.position });
 const run = (r: Row, canUndo: boolean): Run => ({ id: r.id, tabId: r.tab_id, instruction: r.instruction, scopeLabel: r.scope_label, model: r.model, status: r.status, decision: r.decision,
   activity: r.activity, summary: r.summary, error: r.error, changed: JSON.parse(r.changed), canUndo, createdAt: r.created_at, finishedAt: r.finished_at });
-const apiKey = (r: Row): ApiKey => ({ id: r.id, name: r.name, access: r.access, files: r.files ? JSON.parse(r.files) : null, hint: r.hint, createdAt: r.created_at, expiresAt: r.expires_at, lastUsedAt: r.last_used_at });
+const apiKey = (r: Row): ApiKey => ({ id: r.id, name: r.name, access: r.access, files: r.files ? JSON.parse(r.files) : null, hint: r.hint, createdAt: r.created_at, expiresAt: r.expires_at, lastUsedAt: r.last_used_at, client: r.client ?? null });
+/** How long an access token from a sign-in is good for. The assistant gets a new one with its refresh token. */
+export const ACCESS_TOKEN_MS = 3600 * 1000;
+/** A refresh token that was just replaced is taken once more for this long, for an assistant that did not get the answer and asks again. */
+export const REFRESH_GRACE_MS = 60 * 1000;
+/** A sign-in that the assistant did not renew for this long ends. */
+export const SIGN_IN_UNUSED_MS = 90 * 24 * 3600 * 1000;
+/** The tokens of a sign-in, as the token endpoint gives them. */
+export interface Tokens { key: ApiKey; access: string; refresh: string; expiresIn: number }
+const mint = () => ({ access: `tello_at_${randomBytes(32).toString('base64url')}`, refresh: `tello_rt_${randomBytes(32).toString('base64url')}` });
 const digest = (secret: string) => createHash('sha256').update(secret).digest('hex');
 /** How long the answer to a request is kept for a repeat of it. */
 export const REPEAT_KEPT_MS = 24 * 3600 * 1000;
@@ -121,10 +130,36 @@ export class Store {
   /** The key that a secret belongs to, when it exists and its time has not ended. Notes the use, at most once a minute. */
   keyFor(secret: string): ApiKey | null {
     const r = this.db.prepare('SELECT * FROM api_keys WHERE hash = ?').get(digest(secret)) as Row | undefined;
-    if (!r || (r.expires_at != null && r.expires_at <= now())) return null;
+    if (!r || (r.expires_at != null && r.expires_at <= now()) || (r.token_expires_at != null && r.token_expires_at <= now())) return null;
     if (!r.last_used_at || now() - r.last_used_at > 60_000) { r.last_used_at = now(); this.db.prepare('UPDATE api_keys SET last_used_at = ? WHERE id = ?').run(r.last_used_at, r.id); }
     return apiKey(r);
   }
+
+  // ----- sign-in for assistants (OAuth). A sign-in is an access key whose secret is an access token that changes each hour.
+  createGrant(p: { name: string; client: string; access: 'read' | 'write' }): Tokens {
+    // A sign-in that got no new tokens for a long time is not in use. It ends, so that old ones do not collect.
+    this.db.prepare('DELETE FROM api_keys WHERE client IS NOT NULL AND COALESCE(rotated_at, created_at) < ?').run(now() - SIGN_IN_UNUSED_MS);
+    const id = newId('k'), t = mint();
+    this.db.prepare('INSERT INTO api_keys (id, name, hash, hint, access, files, created_at, expires_at, client, refresh, token_expires_at) VALUES (?, ?, ?, ?, ?, NULL, ?, NULL, ?, ?, ?)').run(id, p.name, digest(t.access), '', p.access, now(), p.client, digest(t.refresh), now() + ACCESS_TOKEN_MS);
+    return { key: this.listKeys().find(k => k.id === id)!, ...t, expiresIn: ACCESS_TOKEN_MS / 1000 };
+  }
+  /** New tokens for a refresh token. The old tokens stop. A refresh token that was replaced earlier means that somebody has a copy, so the whole sign-in ends. */
+  refreshGrant(refresh: string, client: string, grace = REFRESH_GRACE_MS): Tokens | null {
+    const h = digest(refresh);
+    let r = this.db.prepare('SELECT * FROM api_keys WHERE refresh = ? AND client IS NOT NULL').get(h) as Row | undefined;
+    if (!r) {
+      const before = this.db.prepare('SELECT * FROM api_keys WHERE refresh_before = ? AND client IS NOT NULL').get(h) as Row | undefined;
+      if (!before) return null;
+      if (before.client !== client || now() - (before.rotated_at ?? 0) > grace) { this.deleteKey(before.id); return null; }
+      r = before;
+    }
+    if (r.client !== client) return null;
+    const t = mint();
+    this.db.prepare('UPDATE api_keys SET hash = ?, refresh = ?, refresh_before = ?, rotated_at = ?, token_expires_at = ? WHERE id = ?').run(digest(t.access), digest(t.refresh), h, now(), now() + ACCESS_TOKEN_MS, r.id);
+    return { key: this.listKeys().find(k => k.id === r!.id)!, ...t, expiresIn: ACCESS_TOKEN_MS / 1000 };
+  }
+  /** End the sign-in that a token belongs to. */
+  revokeToken(token: string) { const h = digest(token); this.db.prepare('DELETE FROM api_keys WHERE client IS NOT NULL AND (hash = ? OR refresh = ?)').run(h, h); }
 
   // ----- answers kept for a request that is sent again with the same idempotency key
   repeatOf(key: string): { request: string; status: number; body: string } | null {

@@ -189,6 +189,9 @@ The package `@telloffice/agent` has 2 jobs.
 | `content.ts` | The API routes that read and write the content of a tab: cells, parts, many changes, and calculate. |
 | `keys.ts` | What a request with an access key can do. |
 | `mcp.ts` | The MCP server on `/mcp`, for other agents. Each of its tools is a request to an API route. |
+| `oauth.ts` | Sign-in for assistants: the 2 documents that an assistant reads, the page where the person answers, and the tokens. |
+| `clients.ts` | Reads the document that describes an assistant, only from the public internet. |
+| `hosts.ts` | The names that a request can use for the server, against DNS rebinding. |
 | `fill.ts` | Fills the fields of a template with data. |
 | `sync.ts` | Live sync, and the rule about requests from other websites. |
 | `runs.ts` | Agent runs: start, stop, keep, undo and restore. Also the changes that a program makes through the API, which use the same tools and the same undo. |

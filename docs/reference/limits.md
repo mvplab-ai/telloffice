@@ -148,6 +148,19 @@ A step is one answer of the model, with the tools that it uses in that answer. W
 
 TellOffice has no limit on the number of requests, and no limit on the number of access keys.
 
+## Sign-in for assistants
+
+| Limit | Value | Source file |
+| --- | --- | --- |
+| Time that an access token is good for | 1 hour | `apps/server/src/store.ts` |
+| Time to answer on the sign-in page | 10 minutes | `apps/server/src/oauth.ts` |
+| Wrong passwords on one sign-in page | 5 | `apps/server/src/oauth.ts` |
+| Time that the assistant has to change the code for tokens | 2 minutes | `apps/server/src/oauth.ts` |
+| Time that a replaced refresh token is accepted one more time | 1 minute | `apps/server/src/store.ts` |
+| Time after which a sign-in that is not in use ends | 90 days | `apps/server/src/store.ts` |
+| Size of the document that describes an assistant | 64 KB | `apps/server/src/clients.ts` |
+| Time that the server waits for that document | 5 seconds | `apps/server/src/clients.ts` |
+
 ## Models
 
 | Limit | Value | Source file |

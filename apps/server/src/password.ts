@@ -12,6 +12,9 @@ export function passwordOk(header: string | undefined, password: string): boolea
   return at >= 0 && timingSafeEqual(digest(pair.slice(at + 1)), digest(password));
 }
 
+/** True when a password that somebody typed is the password of the server. */
+export const samePassword = (given: string, password: string) => timingSafeEqual(digest(given), digest(password));
+
 /** What a request without the password gets: the browser shows its sign-in box. */
 export const ASK = { 'WWW-Authenticate': 'Basic realm="TellOffice", charset="UTF-8"' };
 

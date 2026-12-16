@@ -53,7 +53,11 @@ These parts are in the code and in the image `ghcr.io/mvplab-ai/telloffice:edge`
 
 **TellOffice as an MCP server** ([#52](https://github.com/mvplab-ai/telloffice/issues/52)): a coding agent or an assistant connects to `/mcp` on your server and gets 25 tools. It makes and renames files, reads and writes cells and doc parts, uses a sheet as a calculator, fills templates, and uses each edit tool of the agent inside TellOffice (charts, formats, sort, filters and more) as one step. It can also give an instruction to the agent inside TellOffice. Each change is one entry in the Activity list and one undo step, and an access key limits the agent to some files or to reading. See [Connect an agent (MCP)](docs/use/connect-an-agent.md).
 
-Three limits are not rows yet. An assistant that runs in the cloud (claude.ai, ChatGPT) cannot connect, because TellOffice has no OAuth sign-in. A client with only the stdio transport needs a bridge program. The server does not tell a connected agent when a person changes a file.
+**Sign-in for assistants**: an assistant that cannot send a fixed key, such as a connector of the Claude apps or of ChatGPT, signs in to a server that has a password (OAuth 2.1 with PKCE and Client ID Metadata Documents). The person gives the password on a page of their own server and selects read, or read and change. A sign-in is an access key that the person can cancel.
+
+**A check on the name of the server**: a server with no password accepts a request only for `localhost`, an address in numbers, or a name in the new setting `TELLOFFICE_ALLOWED_HOSTS`. This stops a page of another website that points its own name at your computer (DNS rebinding). A server behind a proxy that asks for the password needs the setting after an update.
+
+These limits are not rows yet. Sign-in has no Dynamic Client Registration, and it gives all the files of a server. The browser app has no screen for the connected assistants. A client with only the stdio transport needs a bridge program. The server does not tell a connected agent when a person changes a file.
 
 ## Next: Docs
 

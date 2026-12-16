@@ -21,6 +21,13 @@ const MIGRATIONS: string[] = [
   `CREATE TABLE api_keys (id TEXT PRIMARY KEY, name TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, hint TEXT NOT NULL, access TEXT NOT NULL, files TEXT, created_at INTEGER NOT NULL, expires_at INTEGER, last_used_at INTEGER);
    CREATE TABLE repeats (key TEXT PRIMARY KEY, request TEXT NOT NULL, status INTEGER NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL);
    CREATE INDEX repeats_age ON repeats(created_at);`,
+  // A key that an assistant got by sign-in (OAuth): the client it belongs to, and the tokens, which change each hour.
+  `ALTER TABLE api_keys ADD COLUMN client TEXT;
+   ALTER TABLE api_keys ADD COLUMN refresh TEXT;
+   ALTER TABLE api_keys ADD COLUMN refresh_before TEXT;
+   ALTER TABLE api_keys ADD COLUMN rotated_at INTEGER;
+   ALTER TABLE api_keys ADD COLUMN token_expires_at INTEGER;
+   CREATE INDEX api_keys_refresh ON api_keys(refresh);`,
 ];
 
 export type Db = DatabaseSync;

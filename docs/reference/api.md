@@ -188,6 +188,7 @@ A run is one piece of work that the agent does for one instruction.
 | `createdAt` | The time when the key was made. |
 | `expiresAt` | The end date, or `null` when the key has no end date. |
 | `lastUsedAt` | The time of the last request with the key, or `null`. The server updates it one time each minute at most. |
+| `client` | `null` for a key that you made. For a sign-in of an assistant: the web address that identifies the assistant. Such a key has no `hint`. |
 
 ### Provider
 
@@ -814,6 +815,34 @@ The path `/mcp` is an MCP server, for an agent that connects with the Model Cont
 Each MCP tool is a request to a route on this page, with the `Authorization` header of the agent. Thus the password, the access keys and the limits of a key apply to the tools in the same way. The rule for requests from other websites applies also.
 
 For the setup and the list of tools, see [Connect an agent (MCP)](../use/connect-an-agent.md).
+
+## Sign-in for assistants
+
+A server with a password has these paths for an assistant that signs in with OAuth 2.1, as the MCP authorization specification describes. A server with no password answers each of them with the status 404. For the steps that a person does, see [Connect an agent (MCP)](../use/connect-an-agent.md#sign-in-for-an-assistant).
+
+| Path | What it does |
+| --- | --- |
+| `GET /.well-known/oauth-protected-resource/mcp` | Tells an assistant that the MCP server is `/mcp`, and that this server does its own sign-in. The same document is at `/.well-known/oauth-protected-resource`. |
+| `GET /.well-known/oauth-authorization-server` | Tells an assistant the paths and the methods below. |
+| `GET /oauth/authorize` | Shows the page where a person gives the password and selects the access. |
+| `POST /oauth/authorize` | Takes the answer of the person, and sends the browser back to the assistant with a code. |
+| `POST /oauth/token` | Gives tokens for a code, and new tokens for a refresh token. |
+| `POST /oauth/revoke` | Ends the sign-in that a token belongs to. |
+
+These rules apply:
+
+- A request to `/mcp` with no key, or with a token that is not valid, gets the status 401. The header `WWW-Authenticate` gives the address of the first document.
+- An assistant identifies itself with a Client ID Metadata Document: its `client_id` is an HTTPS address, and TellOffice reads the document at that address. TellOffice does not have Dynamic Client Registration.
+- A program on the computer of the person can go back to `http://localhost` or `http://127.0.0.1` on each port, when its document lists that address.
+- PKCE with the method `S256` is necessary. The only response type is `code`.
+- The scopes are `files:read` and `files:write`. An assistant that asks only for `files:read` gets only that.
+- An access token is good for 1 hour. Each use of a refresh token gives a new refresh token, and the old one stops.
+- A request that is not correct gets a page with the cause. Before the person answers, the server does not send the browser to a different website.
+- The answer to the assistant has the parameter `iss` with the address of the server.
+- A sign-in that gets no new token for 90 days ends.
+- The addresses in the 2 documents use the `Host` header of the request and, behind a proxy, the header `X-Forwarded-Proto`.
+
+An access token works as an [access key](#access-keys): in the `Authorization` header, for `/mcp` and for the routes under `/api/`.
 
 ## Other paths
 

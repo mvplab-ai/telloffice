@@ -55,8 +55,8 @@ export function newId(prefix: string, length = 10): string {
   return `${prefix}_${out}`;
 }
 
-/** A key that lets a program use the API. `files` is the list of files it can open, or null for all of them. `hint` is the last four characters of the key. */
-export interface ApiKey { id: string; name: string; access: 'read' | 'write'; files: string[] | null; hint: string; createdAt: number; expiresAt: number | null; lastUsedAt: number | null }
+/** A key that lets a program use the API. `files` is the list of files it can open, or null for all of them. `hint` is the last four characters of the key. `client` is set when an assistant got the key by sign-in: the address that identifies that assistant. */
+export interface ApiKey { id: string; name: string; access: 'read' | 'write'; files: string[] | null; hint: string; createdAt: number; expiresAt: number | null; lastUsedAt: number | null; client: string | null }
 
 /** Message sent to every open copy of a tab when an agent run changes. */
 export interface RunEvent { type: 'run'; run: Run }

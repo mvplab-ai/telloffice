@@ -5,6 +5,7 @@ import { WebSocketServer } from 'ws';
 import type { Server as HttpServer, IncomingMessage } from 'node:http';
 import { kitFor, saved } from './formats.ts';
 import type { Store } from './store.ts';
+import { hostOk, knownHosts } from './hosts.ts';
 import { passwordOk } from './password.ts';
 
 export function createSync(store: Store): Hocuspocus {
@@ -31,10 +32,10 @@ export function crossSite(origin: string | undefined, host: string | undefined):
 }
 
 /** Serve live sync on `/sync` of the same port as everything else. */
-export function attachSync(http: HttpServer, sync: Hocuspocus, password?: string | null) {
+export function attachSync(http: HttpServer, sync: Hocuspocus, password?: string | null, known: Set<string> = knownHosts()) {
   const wss = new WebSocketServer({ noServer: true });
   http.on('upgrade', (req: IncomingMessage, socket, head) => {
-    if (!req.url?.startsWith('/sync') || crossSite(req.headers.origin, req.headers.host) || (password && !passwordOk(req.headers.authorization, password))) { socket.destroy(); return; }
+    if (!req.url?.startsWith('/sync') || crossSite(req.headers.origin, req.headers.host) || (password ? !passwordOk(req.headers.authorization, password) : !hostOk(req.headers.host, known))) { socket.destroy(); return; }
     wss.handleUpgrade(req, socket, head, ws => {
       const headers = new Headers();
       for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);

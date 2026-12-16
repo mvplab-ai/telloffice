@@ -25,7 +25,7 @@ The first release is **Docs and Sheets**.
 - **The agent** can do each of these things through its own tools. You can limit it to a selection, stop it, and undo a full run as one step. You can also work by hand in the same file.
 - **Comments** attach to a part of a file. Address a comment to the agent, and the agent answers with an edit. Leave a comment as a note, and your team reads it.
 - **Programs** can use an [HTTP API](docs/use/use-the-api.md): read and write cells and doc parts, fill a template with data, convert files, use a sheet as a calculator, and give instructions to the agent. This part is new in version 0.2.0.
-- **Other agents** can use TellOffice as an [MCP server](docs/use/connect-an-agent.md). Claude Code, Cursor or your own agent makes and changes real sheets and docs, and you watch and undo the work in the browser. This part came after version 0.2.0, so it is in the `edge` image and in the source now.
+- **Other agents** can use TellOffice as an [MCP server](docs/use/connect-an-agent.md). Claude Code, Cursor or your own agent makes and changes real sheets and docs, and you watch and undo the work in the browser. An assistant in the cloud can sign in to a server that has a public address. This part came after version 0.2.0, so it is in the `edge` image and in the source now.
 
 Slides, Motion (video by instruction), Whiteboard, Design and Data are on the [roadmap](ROADMAP.md), which has more than 200 rows. They are not built.
 
@@ -62,6 +62,7 @@ Your files and settings live in one folder, `./telloffice-data`. Back that folde
 | `PORT` | `4300` | Port to listen on |
 | `HOST` | `127.0.0.1` | Set to `0.0.0.0` to accept connections from other machines |
 | `TELLOFFICE_DATA` | `./telloffice-data` | Where files and settings are kept |
+| `TELLOFFICE_ALLOWED_HOSTS` | off | More names for a server with no password, for example the domain name behind a proxy that asks for the password. Other names are refused |
 | `TELLOFFICE_ALLOWED_ORIGINS` | off | The websites whose pages can call the API from a browser, with commas between them. All others are refused |
 | `TELLOFFICE_PASSWORD` | off | A password the browser asks for before TellOffice opens; any user name works. Use it on every server others can reach |
 | `TELLOFFICE_DEMO_MODEL` | off | Set to `1` to add a scripted "Demo" model with no AI in it, for trying the app without a key |

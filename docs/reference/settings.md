@@ -41,6 +41,7 @@ A setting is read only when the server starts. To change a setting, stop the ser
 | `HOST` | `127.0.0.1` | The network address that the server listens on. |
 | `TELLOFFICE_DATA` | `./telloffice-data` | The folder for the database, the key file and the pictures. |
 | `TELLOFFICE_PASSWORD` | Not set | A password that the browser asks for before TellOffice opens. |
+| `TELLOFFICE_ALLOWED_HOSTS` | Not set | More names for this server, when it has no password. |
 | `TELLOFFICE_ALLOWED_ORIGINS` | Not set | The websites whose pages can call the API from a browser. |
 | `TELLOFFICE_WEB` | Found automatically | The folder that contains the built browser app. |
 | `TELLOFFICE_DEMO_MODEL` | Not set | The value `1` adds a demo model that needs no key. |
@@ -90,6 +91,29 @@ The check applies to each address of the server, including the live connection o
 > **Caution:** Use the password only with HTTPS. Without HTTPS, other people on the network can read the password. A hosting service such as Render or Fly gives HTTPS. On your own server, put a proxy with HTTPS in front. See [Put a password in front](../self-host/put-a-password-in-front.md).
 
 If `HOST` lets other computers connect and the password is not set, the server shows a warning when it starts.
+
+### `TELLOFFICE_ALLOWED_HOSTS`
+
+More names that a request can use for this server. Give each name without a port, with commas between them.
+
+```sh
+TELLOFFICE_ALLOWED_HOSTS="office.example.com" pnpm start
+```
+
+This setting has an effect only on a server with no `TELLOFFICE_PASSWORD`. Such a server accepts a request only if the `Host` header of the request has one of these:
+
+- `localhost`, or a name that ends in `.localhost`.
+- An address in numbers, for example `127.0.0.1` or `192.168.1.20`.
+- The name of the computer, also with `.local` at the end.
+- A name from this setting.
+
+A request with a different name gets the status 403. The path `/api/health` stays open.
+
+The check stops an attack with the name DNS rebinding. In that attack, a page on a different website points its own name at your computer. The browser then lets the page read your files. The page cannot use `localhost` or an address in numbers as its name, so the check stops it. A server with a password does not need the check, because the page does not have the password.
+
+You need this setting when a proxy or a tunnel gives the server a domain name, and the proxy asks for the password. See [Put a password in front](../self-host/put-a-password-in-front.md).
+
+This setting came after version 0.2.0. A server that people open by a domain name, with no `TELLOFFICE_PASSWORD`, needs it after the update.
 
 ### `TELLOFFICE_ALLOWED_ORIGINS`
 

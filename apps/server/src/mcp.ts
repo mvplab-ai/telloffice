@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { FileSummary, Run, Tab } from '@telloffice/kernel';
 import { KITS } from './formats.ts';
 import { VIA } from './runs.ts';
+import { publicOrigin } from './hosts.ts';
 
 export interface McpDeps { version: string; /** Send a request to this server's own routes. */ fetch(request: Request): Response | Promise<Response> }
 
@@ -35,8 +36,7 @@ const names = (format: 'doc' | 'sheet') => KITS[format]!.tools.map(t => t.name).
 export function createMcp({ version, fetch: send }: McpDeps) {
   const factory = ({ requestInfo }: { requestInfo?: Request }) => {
     const from = requestInfo ? new URL(requestInfo.url) : new URL('http://127.0.0.1');
-    const proto = requestInfo?.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
-    const origin = `${proto === 'https' || proto === 'http' ? `${proto}:` : from.protocol}//${from.host}`;
+    const origin = requestInfo ? publicOrigin(requestInfo) : from.origin;
     const auth = requestInfo?.headers.get('authorization');
     const api = async (method: string, path: string, body?: unknown, extra: Record<string, string> = {}): Promise<Answer> => {
       const raw = body instanceof Uint8Array;

@@ -19,8 +19,10 @@ import { bearer, refusal } from './keys.ts';
 import { contentRoutes } from './content.ts';
 import { fill, fillText } from './fill.ts';
 import { createMcp } from './mcp.ts';
+import { hostOk, knownHosts, publicOrigin, unknownHost } from './hosts.ts';
+import { SIGN_IN_PATHS, challenge, oauthRoutes } from './oauth.ts';
 
-export interface AppDeps { store: Store; runs: RunManager; modelFor: (p: Provider) => LanguageModel; demo: boolean; version: string; build?: string; assets: Assets; connect: Connect; /** A tab's document as it is right now: the live copy when it is open, else the saved one. */ docFor(tabId: string): Y.Doc | null; /** When set, every request but the health check needs it, or an API key. */ password?: string | null; /** Websites whose pages can call the API from a browser. All others are refused. */ origins?: string[] }
+export interface AppDeps { store: Store; runs: RunManager; modelFor: (p: Provider) => LanguageModel; demo: boolean; version: string; build?: string; assets: Assets; connect: Connect; /** A tab's document as it is right now: the live copy when it is open, else the saved one. */ docFor(tabId: string): Y.Doc | null; /** When set, every request but the health check needs it, or an API key. */ password?: string | null; /** Websites whose pages can call the API from a browser. All others are refused. */ origins?: string[]; /** Names of this server besides localhost and its addresses, for a server with no password. */ hosts?: string[]; /** Read the document of an assistant that asks to sign in. Tests give their own. */ clientDocument?: (url: URL) => Promise<unknown> }
 type Env = { Variables: { key?: ApiKey } };
 
 const MAX_IMPORT = 30 * 1024 * 1024;
@@ -44,9 +46,16 @@ const passing = (stored: FileContext): FileContext => {
   return { asset: async url => kept.get(url) ?? stored.asset(url), saveAsset: async (bytes, mime) => { const url = `/api/assets/m_${kept.size}`; kept.set(url, { bytes, mime }); return url; } };
 };
 
-export function createApp({ store, runs, modelFor, demo, version, build = 'dev', assets, connect, docFor, password, origins = [] }: AppDeps) {
+export function createApp({ store, runs, modelFor, demo, version, build = 'dev', assets, connect, docFor, password, origins = [], hosts = [], clientDocument }: AppDeps) {
   const app = new Hono<Env>();
   const api = new Hono<Env>();
+
+  // With no password, a request must name the server in a way that another website cannot fake. The health check stays open for a host that asks by name.
+  const known = knownHosts(hosts);
+  if (!password) app.use('*', async (c, next) => {
+    if (OPEN_PATHS.has(c.req.path) || hostOk(c.req.header('host'), known)) return next();
+    return c.req.path.startsWith('/api/') || c.req.path === '/mcp' ? c.json({ error: unknownHost(c.req.header('host')) }, 403) : c.text(unknownHost(c.req.header('host')), 403);
+  });
 
   // A page of another website can call the API only when the server lists that website. This comes before the password,
   // because the question a browser asks first (OPTIONS) carries no password.
@@ -66,14 +75,17 @@ export function createApp({ store, runs, modelFor, demo, version, build = 'dev',
 
   // A program shows an access key. A person shows the password of the server, when it has one.
   app.use('*', async (c, next) => {
-    const secret = c.req.path.startsWith('/api/') || c.req.path === '/mcp' ? bearer(c.req.header('authorization')) : null;
+    const path = c.req.path, mcp = path === '/mcp';
+    const secret = path.startsWith('/api/') || mcp ? bearer(c.req.header('authorization')) : null;
     if (secret) {
       const key = store.keyFor(secret);
-      if (!key) return c.json({ error: 'That access key is not valid, or its time has ended.' }, 401);
+      // On /mcp the refusal also tells an assistant where to sign in again, for a token whose hour has ended.
+      if (!key) return c.json({ error: 'That access key is not valid, or its time has ended.' }, 401, mcp && password ? { 'WWW-Authenticate': challenge(publicOrigin(c.req.raw), true) } : {});
       c.set('key', key);
       return next();
     }
-    if (!password || OPEN_PATHS.has(c.req.path) || passwordOk(c.req.header('authorization'), password)) return next();
+    if (!password || OPEN_PATHS.has(path) || SIGN_IN_PATHS.has(path) || path.startsWith('/.well-known/') || passwordOk(c.req.header('authorization'), password)) return next();
+    if (mcp) return c.json({ error: 'This TellOffice server needs a sign-in or an access key.' }, 401, { 'WWW-Authenticate': challenge(publicOrigin(c.req.raw)) });
     return c.text('TellOffice needs the password of this server.', 401, ASK);
   });
 
@@ -403,5 +415,9 @@ export function createApp({ store, runs, modelFor, demo, version, build = 'dev',
   // Other agents come in here. Each of their tools is a request to the routes above, with the caller's own password or key.
   const mcp = createMcp({ version, fetch: request => app.fetch(request) });
   app.all('/mcp', c => mcp.fetch(c.req.raw));
+
+  // Sign-in for assistants that cannot send a fixed key. A server with no password has nothing to sign in to.
+  if (password) oauthRoutes(app, { store, password, clientDocument });
+  app.all('/.well-known/*', c => c.json({ error: 'This server has nothing at that address.' }, 404));
   return app;
 }

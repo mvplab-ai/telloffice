@@ -18,10 +18,11 @@ import { RunManager } from './runs.ts';
 import { Assets } from './assets.ts';
 import { Connect, type ConnectUrls } from './connect.ts';
 import { createApp } from './app.ts';
+import { knownHosts } from './hosts.ts';
 import { demoModel } from './demo-model.ts';
 
 export const VERSION = '0.2.0';
-export interface ServerOptions { /** Where the sign-in services are, for tests. */ connect?: Partial<ConnectUrls>; dataDir: string; port?: number; host?: string; webDir?: string | null; demo?: boolean; /** TELLOFFICE_PASSWORD: when set, the browser asks for it before anything opens. */ password?: string | null; /** TELLOFFICE_ALLOWED_ORIGINS: websites whose pages can call the API from a browser. */ origins?: string[]; modelFor?: (p: Provider) => LanguageModel }
+export interface ServerOptions { /** Where the sign-in services are, for tests. */ connect?: Partial<ConnectUrls>; dataDir: string; port?: number; host?: string; webDir?: string | null; demo?: boolean; /** TELLOFFICE_PASSWORD: when set, the browser asks for it before anything opens. */ password?: string | null; /** TELLOFFICE_ALLOWED_ORIGINS: websites whose pages can call the API from a browser. */ origins?: string[]; /** Read the document of an assistant that asks to sign in, for tests. */ clientDocument?: (url: URL) => Promise<unknown>; /** TELLOFFICE_ALLOWED_HOSTS: names of this server besides localhost and its addresses, for a server with no password. */ hosts?: string[]; modelFor?: (p: Provider) => LanguageModel }
 export interface Running { url: string; port: number; store: Store; runs: RunManager; close(): Promise<void> }
 
 export async function startServer(o: ServerOptions): Promise<Running> {
@@ -52,7 +53,7 @@ export async function startServer(o: ServerOptions): Promise<Running> {
     const doc = new Y.Doc(); Y.applyUpdate(doc, state);
     return doc;
   };
-  const app = createApp({ store, runs, modelFor, demo, version: VERSION, build, assets: new Assets(dataDir), connect, docFor, password: o.password, origins: o.origins });
+  const app = createApp({ store, runs, modelFor, demo, version: VERSION, build, assets: new Assets(dataDir), connect, docFor, password: o.password, origins: o.origins, hosts: o.hosts, clientDocument: o.clientDocument });
 
   if (o.webDir && index) {
     app.use('*', async (c, next) => {
@@ -71,7 +72,7 @@ export async function startServer(o: ServerOptions): Promise<Running> {
     const s = serve({ fetch: app.fetch, port: o.port ?? 4300, hostname: host }, () => ok(s as HttpServer));
     (s as HttpServer).once('error', fail);
   });
-  const wss = attachSync(http, sync, o.password);
+  const wss = attachSync(http, sync, o.password, knownHosts(o.hosts));
   const address = http.address();
   const port = typeof address === 'object' && address ? address.port : (o.port ?? 4300);
   connect.port = port;

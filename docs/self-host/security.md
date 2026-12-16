@@ -48,6 +48,17 @@ Know these limits of an access key:
 - Each key can read a picture, if the program knows the address of the picture. The address has a random name of 24 characters.
 - On a server without a password, a program does not need a key. A key then limits only the program that sends it.
 
+### Sign-in for an assistant
+
+An assistant that cannot send a fixed key, for example a connector of a chat app, can sign in. The assistant sends you to a page of your TellOffice server. On that page you give the password of the server, and you select what the assistant can do. See [Connect an agent (MCP)](../use/connect-an-agent.md#sign-in-for-an-assistant).
+
+- Sign-in is there only on a server with a password.
+- A sign-in is an access key. It is in the list of `GET /api/keys`, and you end it with `DELETE /api/keys/<key id>`.
+- The assistant gets a token that stops after 1 hour, and a second token to get the next one. The server keeps only a SHA-256 digest of each token.
+- The assistant gets all the files of the server, to read or to read and change. To give an agent only some files, use an access key with a list of files.
+- The page shows the name that the assistant gives, the website that the request comes from, and the website that the browser goes to after your answer. Read the 2 websites before you connect. An assistant can give a false name, but it cannot give a false website.
+- TellOffice reads the description of an assistant from the web address that the assistant gives. It reads only an HTTPS address on the public internet, and never an address of your own network.
+
 An agent that connects through MCP uses the path `/mcp`. It needs the same password or an access key, and the limits of the key apply to each of its tools. See [Connect an agent (MCP)](../use/connect-an-agent.md).
 
 Give each program and each agent its own access key, with the smallest limits that it needs. Cancel a key when you stop the program: send `DELETE /api/keys/<key id>`.
@@ -75,7 +86,15 @@ A request that has no `Origin` header is not checked. Thus this rule does not st
 
 You can make an exception for a website that you control. The setting `TELLOFFICE_ALLOWED_ORIGINS` lists the websites whose pages can call the API. The exception applies only to paths under `/api/` and to `/mcp`, and not to the live connection. See [Settings](../reference/settings.md#telloffice_allowed_origins).
 
-A reverse proxy must pass the original `Host` header, or this rule refuses the requests of your own team. See [Put a password in front](put-a-password-in-front.md).
+A reverse proxy must pass the original `Host` header, or this rule refuses the requests of your own team.
+
+### A page that uses its own name for your computer
+
+A page on a different website can point its own domain name at your computer. This attack has the name DNS rebinding. The browser then sends the same name in the `Origin` header and in the `Host` header, and the rule above does not stop the request.
+
+TellOffice has a second rule for that. A server with no password accepts a request only when the `Host` header has `localhost`, an address in numbers, the name of the computer, or a name from the setting `TELLOFFICE_ALLOWED_HOSTS`. The rule applies to each path and to the live connection. Only `/api/health` stays open. See [Settings](../reference/settings.md#telloffice_allowed_hosts).
+
+A server with a password does not use this rule. The page of the other website does not have the password. See [Put a password in front](put-a-password-in-front.md).
 
 ## Model keys and sign-ins
 
@@ -186,7 +205,7 @@ Know these gaps before you put TellOffice on a server:
 - No sharing of one file with only some people.
 - No audit log.
 - No HTTPS in the server itself. Use a reverse proxy for HTTPS.
-- No limit on the number of requests from one address.
+- No limit on the number of requests from one address. The sign-in page for an assistant stops after 5 wrong passwords, but a new sign-in gives 5 more.
 - No encryption of the files in the database. Only model keys and sign-in tokens are encrypted.
 
 To protect the files on the disk, use the disk encryption of your operating system.
