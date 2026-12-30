@@ -16,7 +16,7 @@ Covers: apps/web/src/FilePage.tsx, apps/server/src/runs.ts, apps/server/src/stor
 
 ## Driving it with Playwright
 
-Preconditions: this recipe starts its own server so it can restart on the same data folder.
+Preconditions: this recipe starts its own server so it can restart on the same data folder. Drive uses the recorded page.
 
 - **Write.** Type `Keep this sentence.` Run the demo model. Demo draft appears.
 - **Restart.** Stop the server and start it on the same data folder. Open the file. Demo draft is still there. Restore the version before appears.
@@ -25,3 +25,4 @@ Preconditions: this recipe starts its own server so it can restart on the same d
 ## Gotchas
 
 - Undo is not available after the restart. The recipe must use Restore the version before.
+- `drive restore --record` must capture this page, not a second browser.

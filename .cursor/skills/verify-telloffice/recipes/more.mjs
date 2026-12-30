@@ -1,29 +1,10 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { inflateRawSync } from 'node:zlib';
 import {
-  PNG, api, armSaveWatch, assertGridValue, blankFile, downloadNamed, openHome, putCell,
-  startIsolated, statusOf, stopIsolated, waitSaved, waitSavedAfterEdit, withPage,
+  PNG, api, armSaveWatch, assertGridValue, assertWorkbook, blankFile, downloadNamed, openHome, putCell,
+  setBasicAuth, startIsolated, statusOf, stopIsolated, stubPrint, unzipText, waitSaved, waitSavedAfterEdit,
 } from './lib.mjs';
-
-function unzipText(buf) {
-  const parts = [];
-  let i = 0;
-  while (i < buf.length - 30) {
-    if (buf[i] !== 0x50 || buf[i + 1] !== 0x4b || buf[i + 2] !== 0x03 || buf[i + 3] !== 0x04) { i++; continue; }
-    const method = buf.readUInt16LE(i + 8);
-    const comp = buf.readUInt32LE(i + 18);
-    const nameLen = buf.readUInt16LE(i + 26);
-    const extra = buf.readUInt16LE(i + 28);
-    const start = i + 30 + nameLen + extra;
-    const slice = buf.subarray(start, start + comp);
-    const raw = method === 0 ? slice : method === 8 ? inflateRawSync(slice) : slice;
-    parts.push(raw.toString('utf8'));
-    i = start + comp;
-  }
-  return parts.join('\n');
-}
 
 async function typeDoc(page, text) {
   const editor = page.getByLabel('Document');
@@ -274,6 +255,26 @@ export const moreRecipes = {
     await page.getByRole('dialog', { name: 'Slide 2 of 2' }).waitFor();
     await page.keyboard.press('Escape');
     await page.getByRole('dialog', { name: 'Slide 2 of 2' }).waitFor({ state: 'detached' });
+    await caption('Print the deck and confirm one print page per slide');
+    await stubPrint(page);
+    await page.getByRole('button', { name: 'File', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Print, or save as PDF' }).click();
+    await page.locator('.sl-print').waitFor({ state: 'attached' });
+    await page.waitForFunction(() => window.__verifyPrinted === true);
+    await page.emulateMedia({ media: 'print' });
+    await page.locator('.sl-print').waitFor();
+    const frames = page.locator('.sl-print .sl-frame');
+    const count = await frames.count();
+    if (count !== 2) throw new Error(`Print layout had ${count} slides`);
+    await frames.nth(0).getByText('Title', { exact: true }).waitFor();
+    await frames.nth(1).getByText('Title', { exact: true }).waitFor();
+    const shown = await page.locator('.sl-print').evaluate(el => getComputedStyle(el).display);
+    if (shown !== 'block') throw new Error(`Print layout display was ${shown}`);
+    const breakAfter = await frames.first().evaluate(el => getComputedStyle(el).breakAfter);
+    if (breakAfter !== 'page') throw new Error(`Print page break was ${breakAfter}`);
+    await page.emulateMedia({ media: 'screen' });
+    await page.evaluate(() => dispatchEvent(new Event('afterprint')));
+    await page.locator('.sl-print').waitFor({ state: 'detached' });
     await caption('Reload and confirm the layout and Midnight theme remain');
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByRole('option', { name: 'Slide 2: Title' }).click();
@@ -421,7 +422,7 @@ export const moreRecipes = {
     const csvText = csv.bytes.toString('utf8').replace(/^\uFEFF/, '');
     if (!csvText.includes('Tea,4.5') || !csvText.includes('Cake,3')) throw new Error(`CSV download was ${csvText}`);
     const xlsx = await downloadNamed(page, 'File', 'Download as Excel (.xlsx)');
-    if (xlsx.bytes.subarray(0, 2).toString() !== 'PK') throw new Error('Excel download was not a zip');
+    await assertWorkbook(state, xlsx.bytes, ['Tea', 4.5, 'Cake', 3]);
     await caption('Import the Excel file again and confirm Tea is still there');
     await openHome(page, state, caption, 'Open the downloaded Excel file');
     const xlsxPath = join(dir, 'prices.xlsx');
@@ -432,9 +433,13 @@ export const moreRecipes = {
     const editor = await typeDoc(page, 'Exported sentence.');
     await editor.getByText('Exported sentence.').waitFor();
     const docx = await downloadNamed(page, 'File', 'Download as Word (.docx)');
-    if (docx.bytes.subarray(0, 2).toString() !== 'PK') throw new Error('Word download was not a zip');
+    if (!unzipText(docx.bytes).includes('Exported sentence.')) throw new Error('Word download missed the sentence');
     const md = await downloadNamed(page, 'File', 'Download as Markdown (.md)');
     if (!md.bytes.toString('utf8').includes('Exported sentence.')) throw new Error('Markdown download missed the sentence');
+    const html = await downloadNamed(page, 'File', 'Download as web page (.html)');
+    if (!html.bytes.toString('utf8').includes('Exported sentence.')) throw new Error('HTML download missed the sentence');
+    const txt = await downloadNamed(page, 'File', 'Download as plain text (.txt)');
+    if (!txt.bytes.toString('utf8').includes('Exported sentence.')) throw new Error('Plain text download missed the sentence');
     const docxPath = join(dir, 'notes.docx');
     writeFileSync(docxPath, docx.bytes);
     await openHome(page, state, caption, 'Open the downloaded Word file');
@@ -451,7 +456,6 @@ export const moreRecipes = {
     await page.keyboard.press('Escape');
     await page.getByRole('option', { name: 'Slide 1: Export deck' }).waitFor();
     const pptx = await downloadNamed(page, 'File', 'Download as PowerPoint (.pptx)');
-    if (pptx.bytes.subarray(0, 2).toString() !== 'PK') throw new Error('PowerPoint download was not a zip');
     if (!unzipText(pptx.bytes).includes('Export deck')) throw new Error('PowerPoint file missed Export deck');
   },
 
@@ -470,9 +474,10 @@ export const moreRecipes = {
       headers: { 'x-file-name': 'prices.csv', 'content-type': 'application/octet-stream' },
       body: 'Item,Price\r\nTea,4.5\r\n',
     });
-    if (xlsx.status !== 200 || xlsx.bytes.subarray(0, 2).toString() !== 'PK') throw new Error('Convert to Excel failed');
+    if (xlsx.status !== 200) throw new Error(`Convert to Excel status ${xlsx.status}`);
     const afterConvert = await api(state, '/files');
     if (afterConvert.body.length !== before.body.length) throw new Error('Convert saved a file');
+    await assertWorkbook(state, xlsx.bytes, ['Tea', 4.5]);
     await caption('Fill a doc template and open the filled file');
     const made = await api(state, '/files', { json: { name: 'Letter', format: 'doc' } });
     if (made.status !== 201) throw new Error(`Create file status ${made.status}`);
@@ -500,41 +505,37 @@ export const moreRecipes = {
     await page.getByRole('heading', { name: 'Demo draft' }).waitFor();
   },
 
-  async restore({ caption }) {
+  async restore({ page, caption }) {
     let server = await startIsolated();
     let fileUrl = '';
     try {
       await caption('Write a sentence, run the demo model, then restart the server');
-      await withPage(async ({ page }) => {
-        await page.goto(server.url, { waitUntil: 'networkidle' });
-        await page.getByRole('button', { name: 'Doc Reports, plans, letters and notes' }).click();
-        await page.getByLabel('Document').waitFor();
-        const editor = page.getByLabel('Document');
-        await editor.click();
-        await armSaveWatch(page);
-        await page.keyboard.type('Keep this sentence.');
-        await waitSavedAfterEdit(page);
-        await page.getByLabel('Instruction for the agent').fill('Write a short demo draft');
-        await page.getByRole('button', { name: 'Send' }).click();
-        await page.getByRole('heading', { name: 'Demo draft' }).waitFor({ timeout: 20000 });
-        fileUrl = page.url();
-      });
+      await page.goto(server.url, { waitUntil: 'networkidle' });
+      await page.getByRole('button', { name: 'Doc Reports, plans, letters and notes' }).click();
+      await page.getByLabel('Document').waitFor();
+      const editor = page.getByLabel('Document');
+      await editor.click();
+      await armSaveWatch(page);
+      await page.keyboard.type('Keep this sentence.');
+      await waitSavedAfterEdit(page);
+      await page.getByLabel('Instruction for the agent').fill('Write a short demo draft');
+      await page.getByRole('button', { name: 'Send' }).click();
+      await page.getByRole('heading', { name: 'Demo draft' }).waitFor({ timeout: 20000 });
+      fileUrl = page.url();
       const dataDir = server.dataDir;
       await stopIsolated(server, { removeData: false });
       server = await startIsolated({ dataDir });
       await caption('Restore the version before the run and confirm the earlier sentence');
-      await withPage(async ({ page }) => {
-        if (!fileUrl) throw new Error('The file URL was not saved before the restart');
-        await page.goto(`${server.url}${new URL(fileUrl).pathname}`, { waitUntil: 'networkidle' });
-        await page.getByRole('heading', { name: 'Demo draft' }).waitFor();
-        const activity = await openActivity(page);
-        await activity.getByRole('button', { name: 'Restore the version before' }).click();
-        await page.getByRole('heading', { name: 'Demo draft' }).waitFor({ state: 'detached' });
-        await page.getByLabel('Document').getByText('Keep this sentence.').waitFor();
-        await page.reload({ waitUntil: 'networkidle' });
-        await page.getByLabel('Document').getByText('Keep this sentence.').waitFor();
-        await page.getByRole('heading', { name: 'Demo draft' }).waitFor({ state: 'detached' });
-      });
+      if (!fileUrl) throw new Error('The file URL was not saved before the restart');
+      await page.goto(`${server.url}${new URL(fileUrl).pathname}`, { waitUntil: 'networkidle' });
+      await page.getByRole('heading', { name: 'Demo draft' }).waitFor();
+      const activity = await openActivity(page);
+      await activity.getByRole('button', { name: 'Restore the version before' }).click();
+      await page.getByRole('heading', { name: 'Demo draft' }).waitFor({ state: 'detached' });
+      await page.getByLabel('Document').getByText('Keep this sentence.').waitFor();
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.getByLabel('Document').getByText('Keep this sentence.').waitFor();
+      await page.getByRole('heading', { name: 'Demo draft' }).waitFor({ state: 'detached' });
     } finally {
       await stopIsolated(server, { removeData: true });
     }
@@ -554,7 +555,7 @@ export const moreRecipes = {
     await again.getByText('Stopped before it finished.').waitFor();
   },
 
-  async password({ caption }) {
+  async password({ page, context, caption }) {
     const secret = 'river stone 42';
     const server = await startIsolated({ password: secret, demo: false });
     try {
@@ -562,16 +563,15 @@ export const moreRecipes = {
       const bare = await fetch(server.url);
       if (bare.status !== 401) throw new Error(`No password status ${bare.status}`);
       await caption('A wrong password is refused');
-      await withPage(async ({ page }) => {
-        const res = await page.goto(server.url, { waitUntil: 'domcontentloaded' });
-        if (!res || res.status() !== 401) throw new Error(`Wrong-password navigation status ${res?.status()}`);
-      }, { credentials: { username: 'anyone', password: 'wrong' } });
+      await setBasicAuth(context, 'anyone', 'wrong');
+      const wrong = await page.goto(server.url, { waitUntil: 'domcontentloaded' });
+      if (!wrong || wrong.status() !== 401) throw new Error(`Wrong-password navigation status ${wrong?.status()}`);
       await caption('The right password opens Home');
-      await withPage(async ({ page }) => {
-        await page.goto(server.url, { waitUntil: 'networkidle' });
-        await page.getByRole('heading', { name: 'What should the agent make?' }).waitFor();
-      }, { credentials: { username: 'anyone', password: secret } });
+      await setBasicAuth(context, 'anyone', secret);
+      await page.goto(server.url, { waitUntil: 'networkidle' });
+      await page.getByRole('heading', { name: 'What should the agent make?' }).waitFor();
     } finally {
+      await setBasicAuth(context, '', '');
       await stopIsolated(server);
     }
   },

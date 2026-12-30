@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { inflateRawSync } from 'node:zlib';
 
 export const here = dirname(fileURLToPath(import.meta.url));
 export const skill = resolve(here, '..');
@@ -94,6 +94,51 @@ export async function mcpCall(url, method, params, id = 1) {
   const text = await r.text();
   const jsonLine = text.split('\n').map(l => l.replace(/^data:\s*/, '')).find(l => l.startsWith('{')) ?? text;
   return { status: r.status, body: JSON.parse(jsonLine) };
+}
+
+export function unzipText(buf) {
+  const parts = [];
+  let i = 0;
+  while (i < buf.length - 30) {
+    if (buf[i] !== 0x50 || buf[i + 1] !== 0x4b || buf[i + 2] !== 0x03 || buf[i + 3] !== 0x04) { i++; continue; }
+    const method = buf.readUInt16LE(i + 8);
+    const comp = buf.readUInt32LE(i + 18);
+    const nameLen = buf.readUInt16LE(i + 26);
+    const extra = buf.readUInt16LE(i + 28);
+    const start = i + 30 + nameLen + extra;
+    const slice = buf.subarray(start, start + comp);
+    const raw = method === 0 ? slice : method === 8 ? inflateRawSync(slice) : slice;
+    parts.push(raw.toString('utf8'));
+    i = start + comp;
+  }
+  return parts.join('\n');
+}
+
+export async function assertWorkbook(state, bytes, values) {
+  const imported = await api(state, '/import', {
+    method: 'POST',
+    headers: { 'x-file-name': encodeURIComponent('verify-workbook.xlsx'), 'content-type': 'application/octet-stream' },
+    body: bytes,
+  });
+  if (imported.status !== 201) throw new Error(`Workbook import status ${imported.status} ${JSON.stringify(imported.body)}`);
+  const tab = imported.body.tabs?.[0]?.id;
+  if (!tab) throw new Error('Workbook import made no sheet tab');
+  const cells = await api(state, `/tabs/${tab}/cells`);
+  if (cells.status !== 200) throw new Error(`Workbook cells status ${cells.status}`);
+  const flat = JSON.stringify(cells.body.rows ?? []);
+  for (const value of values) {
+    if (!flat.includes(JSON.stringify(value)) && !flat.includes(String(value))) {
+      throw new Error(`Workbook missed ${JSON.stringify(value)}: ${flat}`);
+    }
+  }
+  return cells.body.rows;
+}
+
+export async function stubPrint(page) {
+  await page.evaluate(() => {
+    window.__verifyPrinted = false;
+    window.print = () => { window.__verifyPrinted = true; };
+  });
 }
 
 export async function downloadNamed(page, menu, item) {
@@ -211,17 +256,6 @@ export async function stopIsolated(instance, { removeData = true } = {}) {
   if (removeData && instance.dataDir && existsSync(instance.dataDir)) rmSync(instance.dataDir, { recursive: true, force: true });
 }
 
-export async function withPage(fn, { credentials } = {}) {
-  const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({
-    viewport: VIEW,
-    ...(credentials ? { httpCredentials: credentials } : {}),
-  });
-  const page = await context.newPage();
-  try {
-    return await fn({ page, context, browser });
-  } finally {
-    await context.close();
-    await browser.close();
-  }
+export async function setBasicAuth(context, username, password) {
+  await context.setHTTPCredentials(username || password ? { username, password } : null);
 }

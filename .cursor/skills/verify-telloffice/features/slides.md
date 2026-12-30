@@ -31,4 +31,4 @@ Preconditions: doctor reports a healthy demo server.
 
 - A new deck has no slides until you add one or the agent writes some.
 - The starter title is `Title`. The recipe must replace that text.
-- Present mode, themes and layouts are in `slides-present`.
+- Present mode, themes, layouts and print are in `slides-present`.

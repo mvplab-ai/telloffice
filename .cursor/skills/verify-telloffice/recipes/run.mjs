@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   api, armSaveWatch, assertGridValue, blankFile, evidenceDir, mcpCall, openHome,
-  skill, statusOf, waitSavedAfterEdit,
+  skill, statusOf, stubPrint, waitSavedAfterEdit,
 } from './lib.mjs';
 import { moreRecipes } from './more.mjs';
 
@@ -21,6 +21,23 @@ export const recipes = {
     await page.keyboard.type('The quarterly plan is ready.');
     await waitSavedAfterEdit(page);
     await editor.getByText('The quarterly plan is ready.').waitFor();
+    await caption('Print the doc and confirm the print layout shows the sentence');
+    await stubPrint(page);
+    await page.getByRole('button', { name: 'File', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Print or save as PDF' }).click();
+    await page.waitForFunction(() => window.__verifyPrinted === true);
+    await page.emulateMedia({ media: 'print' });
+    const printed = await page.evaluate(() => {
+      const doc = document.querySelector('[aria-label="Document"]');
+      const tools = document.querySelector('.toolrow');
+      return {
+        text: doc?.textContent ?? '',
+        tools: tools ? getComputedStyle(tools).display : 'missing',
+      };
+    });
+    if (!printed.text.includes('The quarterly plan is ready.')) throw new Error(`Print layout missed the sentence: ${printed.text}`);
+    if (printed.tools !== 'none') throw new Error(`Print layout still showed the toolbar: ${printed.tools}`);
+    await page.emulateMedia({ media: 'screen' });
     await caption('Reload and confirm the sentence is still there');
     await page.reload({ waitUntil: 'networkidle' });
     await editor.waitFor();
@@ -316,7 +333,7 @@ async function main() {
     writeFileSync(join(evidenceDir, 'recipes.json'), JSON.stringify(results, null, 2));
     console.log(`Ran ${results.length} recipes`);
   } finally {
-    if (launched || process.env.TELLOFFICE_VERIFY_CLEANUP === '1') await runControl(['cleanup']).catch(() => {});
+    if (launched || process.env.TELLOFFICE_VERIFY_CLEANUP === '1') await runControl(['cleanup']);
   }
 }
 

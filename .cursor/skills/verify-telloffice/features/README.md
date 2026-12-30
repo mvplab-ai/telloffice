@@ -29,7 +29,7 @@ Each feature file starts with an H1 and one paragraph. It then uses `Sub-feature
 
 ## Features
 
-- [Docs](./docs.md) types in a doc and checks the text after reload.
+- [Docs](./docs.md) types in a doc, checks the print layout, and checks the text after reload.
 - [Sheets](./sheets.md) enters a SUM formula and checks the result.
 - [Slides](./slides.md) adds a title slide and checks it after reload.
 - [Agent runs](./agent-runs.md) runs the demo model, then Undo and Keep.
@@ -45,13 +45,13 @@ Each feature file starts with an H1 and one paragraph. It then uses `Sub-feature
 - [Doc blocks](./docs-blocks.md) adds a list, a link and an outline heading.
 - [Sheet tools](./sheets-tools.md) adds a sheet, a filter, a rule and a chart.
 - [Sheet formats](./sheets-format.md) formats currency, merges, freezes and sorts.
-- [Slides present](./slides-present.md) changes layout and theme, then presents.
+- [Slides present](./slides-present.md) changes layout and theme, presents, and prints one page per slide.
 - [Slides edit](./slides-edit.md) writes notes, duplicates a slide and edits a table.
 - [Comments that ask the agent](./comments-agent.md) starts a run from a comment.
 - [Comment threads](./comments-thread.md) replies, resolves and reopens a note.
 - [Sheet and slides templates](./templates-formats.md) starts Monthly budget and Pitch deck.
 - [Rename and delete a tab](./tabs-edit.md) renames a tab and deletes it.
-- [Import and export](./import-export.md) opens CSV, Word and Excel, and downloads PowerPoint.
+- [Import and export](./import-export.md) opens CSV, Word and Excel, and downloads PowerPoint, HTML and plain text.
 - [Convert and fill](./convert-fill.md) converts a file and fills a template.
 - [Home prompt](./home-prompt.md) starts a run from Home.
 - [Restore](./restore.md) restores the version before a run after a restart.

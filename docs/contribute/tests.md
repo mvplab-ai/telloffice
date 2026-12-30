@@ -41,7 +41,7 @@ Check the types of each package:
 pnpm typecheck
 ```
 
-Run `pnpm test` and `pnpm typecheck` before you send a change. Also run `scripts/factory_check.sh`. That script runs the type check, the tests, the builds, the helper self-check, every verification recipe, the concurrent-edit check, the upgrade check from v0.2.0, the seeded monkey, the property checks and the touched-recipe check. CI runs the recipes in four shards. A pull request body edit reruns only the touched-recipe check and reuses the previous green result for that head SHA.
+Run `pnpm test` and `pnpm typecheck` before you send a change. Also run `scripts/factory_check.sh`. That script runs the type check, the tests, the builds, the helper self-check, every verification recipe, the concurrent-edit check, the upgrade check from v0.2.0, the seeded monkey, the property checks and the touched-recipe check. CI runs the recipes in four shards. A pull request body edit reruns only the touched-recipe check and reuses the previous green GitHub Actions CI suite for that head SHA. A base-branch change runs the full suite.
 
 ## Where the tests are
 

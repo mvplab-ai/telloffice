@@ -36,7 +36,7 @@ node .cursor/skills/verify-telloffice/helpers/control.mjs drive docs --record
 node .cursor/skills/verify-telloffice/recipes/run.mjs
 ```
 
-`drive` runs one recipe from `recipes/run.mjs`. `run.mjs` runs every recipe named in `features/*.md`. Set `FACTORY_RECIPE_SHARD=1/4` to run one shard. Prefer ARIA names from the feature map. Browser flows go through Chromium at 1280x800. Local runs record each recipe. CI records a recipe only after it fails. `control.mjs drive <recipe> --record` still records one recipe.
+`drive` runs one recipe from `recipes/run.mjs`. `run.mjs` runs every recipe named in `features/*.md`. Set `FACTORY_RECIPE_SHARD=1/4` to run one shard. Prefer ARIA names from the feature map. Browser flows go through Chromium at 1280x800. Every recipe, including `password` and `restore`, drives the recorded page. Local runs record each recipe. CI records a recipe only after it fails. `control.mjs drive <recipe> --record` still records one recipe.
 
 API and MCP recipes call those interfaces, then open the file in the browser to confirm the result.
 

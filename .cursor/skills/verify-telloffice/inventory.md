@@ -1,10 +1,11 @@
 # Coverage inventory
 
-Each user-facing feature is covered by a recipe, covered by an existing test, or untested because it needs paid keys or an outside account.
+Each user-facing feature is covered by a recipe, covered by an existing test, a known issue, or untested with a reason.
 
 | Feature | Status | Proof or reason |
 | --- | --- | --- |
 | Docs: type and persist | covered | recipe `docs` |
+| Docs: print or save as PDF | covered | recipe `docs` |
 | Docs: formatting, tables, pictures, fonts | covered | recipe `docs-format` |
 | Docs: lists, links, outline | covered | recipe `docs-blocks` |
 | Sheets: formula result | covered | recipe `sheets` |
@@ -12,6 +13,7 @@ Each user-facing feature is covered by a recipe, covered by an existing test, or
 | Sheets: currency, merge, freeze, sort | covered | recipe `sheets-format` |
 | Slides: add a title slide | covered | recipe `slides` |
 | Slides: present mode, themes, layouts | covered | recipe `slides-present` |
+| Slides: print or save as PDF | covered | recipe `slides-present` |
 | Slides: notes, duplicate, tables | covered | recipe `slides-edit` |
 | Agent runs, Keep and Undo | covered | recipe `agent-runs` |
 | Home prompt that starts a run | covered | recipe `home-prompt` |
@@ -26,7 +28,7 @@ Each user-facing feature is covered by a recipe, covered by an existing test, or
 | Sheet and slides templates | covered | recipe `templates-formats` |
 | Tabs: add a tab | covered | recipe `tabs` |
 | Rename and delete a tab | covered | recipe `tabs-edit` |
-| Import and export Word, Excel, CSV, PowerPoint | covered | recipe `import-export` |
+| Import and export Word, Excel, CSV, PowerPoint, HTML, plain text | covered | recipe `import-export` |
 | Convert and fill | covered | recipe `convert-fill` |
 | Sharing and access: read-only key, cross-site refuse | covered | recipe `sharing-access` |
 | Password prompt in the browser | covered | recipe `password` |
@@ -45,6 +47,8 @@ Each user-facing feature is covered by a recipe, covered by an existing test, or
 | Property checks | covered | `.cursor/skills/verify-telloffice/checks/property.mjs` |
 | Mechanical touched-recipe check | covered | `scripts/touched_recipes.mjs` |
 | Invalid JSON returns 500 | known issue | `POST` with a body that is not JSON, or an empty JSON body, returns 500 from `api.onError`. Repro: `curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:PORT/api/files -H 'content-type: application/json' --data '{nope'`. The property check records this case and still fails on any other 5xx. |
+| Chart still plots filtered-out rows | known issue | After a filter hides Cake, the grid shows `Filter 1 of 2 rows` and the chart still plots Cake. `readChart` in `packages/format-sheet/src/charts.ts` reads the stored range and does not skip `hiddenRows`. Copy, status figures and Excel export do skip hidden rows. Repro: recipe `sheets-tools` filter, then insert a chart of A1:B3. |
+| Remaining editor menu commands | untested | Menu sweep after print: doc New doc, undo, zoom, divider, numbered list, quote, code, italic and table row edits; sheet fill, copy, wrap and fit column; slide delete, move, text box, picture and z-order. These are editor commands whose stored marks or cells are covered by a sibling recipe, or they need a second file. Sheets have no Print menu. Source: `apps/web/src/DocEditor.tsx`, `apps/web/src/sheet/SheetView.tsx`, `apps/web/src/slides/SlidesView.tsx`. |
 | OAuth sign-in for assistants | untested | needs an outside assistant client and a public callback. Source: `apps/server/src/oauth.ts`, `apps/web/src/Agents.tsx` |
 | ChatGPT sign-in | untested | needs a ChatGPT account. Source: `apps/server/src/connect.ts`, `apps/web/src/Models.tsx` |
 | OpenRouter sign-in | untested | needs an OpenRouter account. Source: `apps/server/src/connect.ts`, `apps/web/src/Models.tsx` |
