@@ -67,6 +67,14 @@ describe('tables', () => {
     expect(lookOf(table).font).toBe(fontCss('Lora'));
   });
 
+  it('skips an empty line when it takes the font of the surrounding text', () => {
+    const doc = new Y.Doc();
+    expect(run(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Body in Lora', font: 'Lora' }, { type: 'paragraph', text: '' }] }).ok).toBe(true);
+    const r = run(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'table', rows: [['North', 'East'], ['South', 'West']] }] });
+    expect(r.ok, r.message).toBe(true);
+    expect(lookOf(findBlock(doc, r.changed[0]!)!.node).font).toBe(fontCss('Lora'));
+  });
+
   it('leaves a new table in the default font when the doc has no font, and does not restyle an existing table', () => {
     const doc = new Y.Doc();
     expect(run(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Plain body' }] }).ok).toBe(true);
