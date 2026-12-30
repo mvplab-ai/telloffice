@@ -41,10 +41,11 @@ Each user-facing feature is covered by a core recipe, covered by an existing tes
 | GitHub Copilot | untested | needs the Copilot add-on and a signed-in GitHub account |
 | Paid model keys (Anthropic, OpenAI, others) | untested | needs a paid key and the network |
 | Real-model checks `pnpm check:model` | untested | needs a real model |
-| Concurrent edit and data loss | deferred to PR B | |
-| Upgrade from v0.2.0 | deferred to PR B | |
-| Seeded monkey breaker | deferred to PR B | |
-| Property checks | deferred to PR B | |
-| Mechanical touched-recipe check | deferred to PR B | |
+| Concurrent edit and data loss | covered | `.cursor/skills/verify-telloffice/checks/concurrent.mjs` |
+| Upgrade from v0.2.0 | covered | `.cursor/skills/verify-telloffice/checks/upgrade.mjs` |
+| Seeded monkey breaker | covered | `.cursor/skills/verify-telloffice/checks/monkey.mjs` |
+| Property checks | covered | `.cursor/skills/verify-telloffice/checks/property.mjs` |
+| Mechanical touched-recipe check | covered | `scripts/touched_recipes.mjs` |
+| Invalid JSON returns 500 | known issue | `POST` with a body that is not JSON, or an empty JSON body, returns 500 from `api.onError`. Repro: `curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:PORT/api/files -H 'content-type: application/json' --data '{nope'`. The property check records this case and still fails on any other 5xx. |
 
 Changes that touch an untested feature wait for Deep.

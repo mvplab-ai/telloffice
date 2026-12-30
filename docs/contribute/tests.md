@@ -41,7 +41,7 @@ Check the types of each package:
 pnpm typecheck
 ```
 
-Run `pnpm test` and `pnpm typecheck` before you send a change. Also run `scripts/factory_check.sh`. That script runs the type check, the tests, the builds, the helper self-check and every verification recipe.
+Run `pnpm test` and `pnpm typecheck` before you send a change. Also run `scripts/factory_check.sh`. That script runs the type check, the tests, the builds, the helper self-check, every verification recipe, the concurrent-edit check, the upgrade check from v0.2.0, the seeded monkey, the property checks and the touched-recipe check.
 
 ## Where the tests are
 
@@ -55,7 +55,9 @@ Each package has a folder `test` next to its folder `src`.
 | `packages/agent/test` | The GitHub Copilot connection, with a stand-in for the Copilot program. |
 | `apps/server/test` | The server as a whole: the routes, live sync, agent runs, keep, undo, restore, pictures, files and the sign-ins. The file `api.test.ts` has the API for programs: content, templates, convert, access keys, events, repeats and pages. The file `mcp.test.ts` connects the official MCP client to the MCP server, also for a deck of slides. The file `oauth.test.ts` has the sign-in for assistants, also with the official MCP client. The file `hosts.test.ts` has the check on the name of the server. |
 
-The browser app is checked by the verify-telloffice recipes. Run `scripts/factory_check.sh` to start an isolated server, drive each recipe in the browser, and keep the recordings. Look at a change of the browser app in a browser as well.
+The browser app is checked by the verify-telloffice recipes. Run `scripts/factory_check.sh` to start an isolated server, drive each recipe in the browser, and keep the recordings. The same script runs the concurrent-edit check, the upgrade check from v0.2.0, the seeded monkey and the property checks. Look at a change of the browser app in a browser as well.
+
+On a pull request, list each touched recipe in the body as `- recipe-id: pass`. CI fails when a changed `Covers:` path has no passing line.
 
 ## The rule: no model, no network
 

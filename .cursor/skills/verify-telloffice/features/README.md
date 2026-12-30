@@ -41,3 +41,5 @@ Each feature file starts with an H1 and one paragraph. It then uses `Sub-feature
 - [Sharing and access](./sharing-access.md) makes a read-only key and refuses a write and a cross-site request.
 - [HTTP API](./api.md) writes a doc through the API and opens it in the browser.
 - [MCP](./mcp.md) writes a sheet through MCP and checks the total.
+
+The concurrent-edit, upgrade, monkey, property and touched-recipe checks are in `../checks/` and `scripts/touched_recipes.mjs`. `scripts/factory_check.sh` runs them.

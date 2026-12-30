@@ -17,6 +17,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change the code.
 2. A developer makes the change on a branch and opens a pull request.
 3. An independent verifier checks that head SHA. The verifier did not write the code.
 4. The manager merges when the self-merge bar is met.
+5. Close an issue only after its whole feature is merged and verified on main. A split part says `Part of #N`.
 
 Setup pull requests A, B and C are exempt from the size limit and from the rule that gate changes wait for Deep. Later changes to factory gates wait for Deep. Adding or updating feature-map recipes is normal work.
 
@@ -29,6 +30,8 @@ pnpm build
 pnpm --filter @telloffice/site build
 scripts/factory_check.sh
 ```
+
+`scripts/factory_check.sh` runs typecheck, test, build, the helper self-check, every recipe, the concurrent-edit check, the upgrade check from v0.2.0, the seeded monkey, the property checks and the touched-recipe check.
 
 The whole suite must be green. Check each acceptance criterion of the spec.
 
