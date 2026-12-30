@@ -41,7 +41,7 @@ Check the types of each package:
 pnpm typecheck
 ```
 
-Run `pnpm test` and `pnpm typecheck` before you send a change.
+Run `pnpm test` and `pnpm typecheck` before you send a change. Also run `scripts/factory_check.sh`. That script runs the type check, the tests, the builds, the helper self-check and every verification recipe.
 
 ## Where the tests are
 
@@ -55,7 +55,7 @@ Each package has a folder `test` next to its folder `src`.
 | `packages/agent/test` | The GitHub Copilot connection, with a stand-in for the Copilot program. |
 | `apps/server/test` | The server as a whole: the routes, live sync, agent runs, keep, undo, restore, pictures, files and the sign-ins. The file `api.test.ts` has the API for programs: content, templates, convert, access keys, events, repeats and pages. The file `mcp.test.ts` connects the official MCP client to the MCP server, also for a deck of slides. The file `oauth.test.ts` has the sign-in for assistants, also with the official MCP client. The file `hosts.test.ts` has the check on the name of the server. |
 
-The browser app has no automatic tests at this time. Look at a change of the browser app in a browser.
+The browser app is checked by the verify-telloffice recipes. Run `scripts/factory_check.sh` to start an isolated server, drive each recipe in the browser, and keep the recordings. Look at a change of the browser app in a browser as well.
 
 ## The rule: no model, no network
 

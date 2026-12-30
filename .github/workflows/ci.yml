@@ -9,11 +9,40 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  factory:
+    name: Factory checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: bash scripts/factory_check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factory-evidence
+          path: factory-evidence/
+          if-no-files-found: warn
+
   check:
     name: Typecheck, test and build
+    needs: [factory]
+    if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
+      - name: Fail unless factory checks succeeded
+        if: needs.factory.result != 'success'
+        run: |
+          echo "Factory checks result: ${{ needs.factory.result }}"
+          echo "This required job fails when factory checks fail, are cancelled, or are skipped."
+          exit 1
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
@@ -26,3 +55,21 @@ jobs:
       - run: pnpm build
       # The website build fails when a link or a section id in the documentation is wrong.
       - run: pnpm --filter @telloffice/site build
+
+  factory-gate:
+    name: factory-gate
+    needs: [factory, check]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Succeed only when every other job succeeded
+        run: |
+          factory="${{ needs.factory.result }}"
+          check="${{ needs.check.result }}"
+          echo "factory=$factory"
+          echo "check=$check"
+          if [ "$factory" != "success" ] || [ "$check" != "success" ]; then
+            echo "factory-gate fails when any other job failed, was cancelled, or was skipped."
+            exit 1
+          fi

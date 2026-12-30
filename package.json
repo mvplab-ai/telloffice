@@ -16,9 +16,10 @@
     "check:model:sheet": "pnpm --filter @telloffice/server exec tsx scripts/model-check-sheet.ts"
   },
   "devDependencies": {
+    "@types/node": "^24.0.0",
+    "playwright": "^1.66.1",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2",
-    "@types/node": "^24.0.0"
+    "vitest": "^5.1.2"
   },
   "license": "Apache-2.0"
 }
