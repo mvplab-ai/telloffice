@@ -30,3 +30,4 @@ Preconditions: doctor reports a healthy demo server.
 
 - A Saved label from before the edit is not proof. Wait for Saving, then Saved.
 - The editor accessible name is `Document`.
+- Formatting, tables, pictures and fonts are in `docs-format`. Lists, links and the outline are in `docs-blocks`.

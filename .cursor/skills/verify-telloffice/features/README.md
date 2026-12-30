@@ -41,5 +41,21 @@ Each feature file starts with an H1 and one paragraph. It then uses `Sub-feature
 - [Sharing and access](./sharing-access.md) makes a read-only key and refuses a write and a cross-site request.
 - [HTTP API](./api.md) writes a doc through the API and opens it in the browser.
 - [MCP](./mcp.md) writes a sheet through MCP and checks the total.
+- [Doc formatting](./docs-format.md) applies bold, a heading, Lora, a table and a picture.
+- [Doc blocks](./docs-blocks.md) adds a list, a link and an outline heading.
+- [Sheet tools](./sheets-tools.md) adds a sheet, a filter, a rule and a chart.
+- [Sheet formats](./sheets-format.md) formats currency, merges, freezes and sorts.
+- [Slides present](./slides-present.md) changes layout and theme, then presents.
+- [Slides edit](./slides-edit.md) writes notes, duplicates a slide and edits a table.
+- [Comments that ask the agent](./comments-agent.md) starts a run from a comment.
+- [Comment threads](./comments-thread.md) replies, resolves and reopens a note.
+- [Sheet and slides templates](./templates-formats.md) starts Monthly budget and Pitch deck.
+- [Rename and delete a tab](./tabs-edit.md) renames a tab and deletes it.
+- [Import and export](./import-export.md) opens CSV, Word and Excel, and downloads PowerPoint.
+- [Convert and fill](./convert-fill.md) converts a file and fills a template.
+- [Home prompt](./home-prompt.md) starts a run from Home.
+- [Restore](./restore.md) restores the version before a run after a restart.
+- [Stop](./stop.md) stops a run in progress.
+- [Browser password](./password.md) refuses a wrong password and admits the right one.
 
-The concurrent-edit, upgrade, monkey, property and touched-recipe checks are in `../checks/` and `scripts/touched_recipes.mjs`. `scripts/factory_check.sh` runs them.
+The concurrent-edit, upgrade, monkey, property and touched-recipe checks are in `../checks/` and `scripts/touched_recipes.mjs`. `scripts/factory_check.sh` runs them. CI shards the recipes.

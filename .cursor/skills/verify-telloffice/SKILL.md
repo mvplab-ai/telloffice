@@ -1,6 +1,6 @@
 ---
 name: verify-telloffice
-description: Drive a local TellOffice in the browser with Playwright, run the core feature-map recipes, and keep screenshots and 1280x800 recordings. Use when you need to prove TellOffice behavior without paid keys or the network.
+description: Drive a local TellOffice in the browser with Playwright, run the feature-map recipes, and keep screenshots and 1280x800 recordings. Use when you need to prove TellOffice behavior without paid keys or the network.
 ---
 
 # Verify TellOffice
@@ -36,7 +36,7 @@ node .cursor/skills/verify-telloffice/helpers/control.mjs drive docs --record
 node .cursor/skills/verify-telloffice/recipes/run.mjs
 ```
 
-`drive` runs one recipe from `recipes/run.mjs`. `run.mjs` runs every recipe named in `features/*.md`. Prefer ARIA names from the feature map. Browser flows go through Chromium at 1280x800.
+`drive` runs one recipe from `recipes/run.mjs`. `run.mjs` runs every recipe named in `features/*.md`. Set `FACTORY_RECIPE_SHARD=1/4` to run one shard. Prefer ARIA names from the feature map. Browser flows go through Chromium at 1280x800. Local runs record each recipe. CI records a recipe only after it fails. `control.mjs drive <recipe> --record` still records one recipe.
 
 API and MCP recipes call those interfaces, then open the file in the browser to confirm the result.
 

@@ -28,3 +28,4 @@ Preconditions: the demo provider is connected.
 
 - The demo model writes a fixed draft. It does not follow the instruction text.
 - Undo is in the Activity panel. The toolbar Undo is the person's own edit history.
+- The Home prompt is in `home-prompt`. Restore is in `restore`. Stop is in `stop`.

@@ -26,4 +26,4 @@ Preconditions: a blank doc is open.
 ## Gotchas
 
 - Enter asks the agent. Use Leave a note for a note that must not start a run.
-- Asking the agent from a comment is deferred to PR C.
+- Asking the agent from a comment is in `comments-agent`. Reply, resolve and reopen are in `comments-thread`.

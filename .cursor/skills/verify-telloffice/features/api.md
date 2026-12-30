@@ -26,4 +26,4 @@ Preconditions: doctor reports a healthy demo server.
 
 ## Gotchas
 
-- Convert, fill, export and import are deferred to PR C.
+- Convert and fill are in `convert-fill`. Import and export are in `import-export`.

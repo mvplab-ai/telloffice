@@ -6,18 +6,39 @@ on:
     types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
+  checks: read
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event.action == 'edited' && 'body' || 'suite' }}
   cancel-in-progress: true
 jobs:
-  factory:
-    name: Factory checks
+  unit:
+    name: Unit checks
+    if: github.event.action != 'edited'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
-          fetch-depth: 0
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: bash scripts/factory_check.sh
+        env:
+          FACTORY_PART: unit
+
+  recipes:
+    name: Recipes ${{ matrix.shard }}/4
+    if: github.event.action != 'edited'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -27,47 +48,129 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: bash scripts/factory_check.sh
         env:
+          FACTORY_PART: recipes
+          FACTORY_RECIPE_SHARD: ${{ matrix.shard }}/4
+          TELLOFFICE_VERIFY_RECORD: "0"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factory-evidence-recipes-${{ matrix.shard }}
+          path: factory-evidence/
+          if-no-files-found: warn
+
+  breakers:
+    name: Breaker checks
+    if: github.event.action != 'edited'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: bash scripts/factory_check.sh
+        env:
+          FACTORY_PART: breakers
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factory-evidence-breakers
+          path: factory-evidence/
+          if-no-files-found: warn
+
+  touched:
+    name: Touched recipes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: bash scripts/factory_check.sh
+        env:
+          FACTORY_PART: touched
           FACTORY_EVENT_NAME: ${{ github.event_name }}
           FACTORY_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           FACTORY_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           FACTORY_PR_BODY: ${{ github.event.pull_request.body }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: factory-evidence
-          path: factory-evidence/
-          if-no-files-found: warn
 
   check:
     name: Typecheck, test and build
-    needs: [factory]
-    if: always()
+    needs: [unit, recipes, breakers, touched]
+    if: always() && !cancelled()
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Fail unless factory checks succeeded
-        if: needs.factory.result != 'success'
+      - name: Fail unless every suite job succeeded
+        if: github.event.action != 'edited'
         run: |
-          echo "Factory checks result: ${{ needs.factory.result }}"
-          echo "This required job fails when factory checks fail, are cancelled, or are skipped."
-          exit 1
-      - name: Typecheck, test and build already ran in Factory checks
-        run: echo "Factory checks ran typecheck, test, build, site build and the PR B checks."
+          unit="${{ needs.unit.result }}"
+          recipes="${{ needs.recipes.result }}"
+          breakers="${{ needs.breakers.result }}"
+          touched="${{ needs.touched.result }}"
+          echo "unit=$unit recipes=$recipes breakers=$breakers touched=$touched"
+          if [ "$unit" != "success" ] || [ "$recipes" != "success" ] || [ "$breakers" != "success" ]; then
+            echo "This required job fails when factory checks fail, are cancelled, or are skipped."
+            exit 1
+          fi
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ "$touched" != "success" ]; then
+            echo "Touched-recipe check result: $touched"
+            exit 1
+          fi
+      - name: Body edit reuses the previous green result for this SHA
+        if: github.event.action == 'edited'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FACTORY_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          touched="${{ needs.touched.result }}"
+          echo "touched=$touched"
+          if [ "$touched" != "success" ]; then
+            echo "Touched-recipe check result: $touched"
+            exit 1
+          fi
+          bash scripts/previous_check.sh
+      - name: Typecheck, test and build already ran in Unit checks
+        if: github.event.action != 'edited'
+        run: echo "Unit checks ran typecheck, test, build and the site build."
 
   factory-gate:
     name: factory-gate
-    needs: [factory, check]
-    if: always()
+    needs: [check, unit, recipes, breakers, touched]
+    if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Succeed only when every other job succeeded
         run: |
-          factory="${{ needs.factory.result }}"
           check="${{ needs.check.result }}"
-          echo "factory=$factory"
           echo "check=$check"
-          if [ "$factory" != "success" ] || [ "$check" != "success" ]; then
-            echo "factory-gate fails when any other job failed, was cancelled, or was skipped."
+          if [ "$check" != "success" ]; then
+            echo "factory-gate fails when the required check failed, was cancelled, or was skipped."
+            exit 1
+          fi
+          if [ "${{ github.event.action }}" = "edited" ]; then
+            echo "Body edit reused the previous suite result for this head SHA."
+            exit 0
+          fi
+          unit="${{ needs.unit.result }}"
+          recipes="${{ needs.recipes.result }}"
+          breakers="${{ needs.breakers.result }}"
+          touched="${{ needs.touched.result }}"
+          echo "unit=$unit recipes=$recipes breakers=$breakers touched=$touched"
+          if [ "$unit" != "success" ] || [ "$recipes" != "success" ] || [ "$breakers" != "success" ]; then
+            echo "factory-gate fails when any suite job failed, was cancelled, or was skipped."
+            exit 1
+          fi
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ "$touched" != "success" ]; then
+            echo "factory-gate fails when the touched-recipe check failed, was cancelled, or was skipped."
             exit 1
           fi
