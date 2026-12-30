@@ -125,6 +125,8 @@ jobs:
             echo "Touched-recipe check result: $touched"
             exit 1
           fi
+      - uses: actions/checkout@v7
+        if: github.event.action == 'edited'
       - name: Body edit reuses the previous green result for this SHA
         if: github.event.action == 'edited'
         env:
