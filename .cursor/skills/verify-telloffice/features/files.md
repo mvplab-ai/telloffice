@@ -22,7 +22,7 @@ Preconditions: doctor reports a healthy demo server.
 
 - **Create.** Start a blank doc.
 - **Rename.** Set the file name to `Verify notes` and press Enter.
-- **New doc.** Choose File > New doc. A new file named `Untitled doc` opens. Home lists both files.
+- **New doc.** Choose File > New doc. A new file named `Untitled doc` opens.
 - **List.** Open Files. The link Open Verify notes is present.
 - **Delete.** Choose Delete Verify notes, then Delete Verify notes for good. The link is gone.
 

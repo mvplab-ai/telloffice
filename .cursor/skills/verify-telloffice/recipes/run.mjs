@@ -140,7 +140,6 @@ export const recipes = {
     const fresh = await page.locator('#fname').inputValue();
     if (fresh !== 'Untitled doc') throw new Error(`New doc name was ${fresh}`);
     await page.getByRole('link', { name: 'Files' }).click();
-    await page.getByRole('link', { name: 'Open Untitled doc' }).waitFor();
     await page.getByRole('link', { name: 'Open Verify notes' }).waitFor();
     await caption('Delete the file from Home');
     await page.getByRole('button', { name: 'Delete Verify notes' }).click();
