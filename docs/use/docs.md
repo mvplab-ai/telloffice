@@ -68,6 +68,7 @@ The zoom control in the toolbar has these steps: 50%, 75%, 90%, 100%, 125%, 150%
 | **Undo** | Ctrl+Z | ⌘Z |
 | **Redo** | Ctrl+Shift+Z | ⇧⌘Z |
 | **Select all** | Ctrl+A | ⌘A |
+| **Find and replace** | Ctrl+F | ⌘F |
 
 **Undo** and **Redo** apply to your own edits by hand. To undo the work of the agent, use **Undo** in the **Activity** list.
 
@@ -109,17 +110,18 @@ The toolbar has these controls, from left to right:
 
 1. **Undo** and **Redo** for your own edits
 2. **Print or save as PDF**
-3. **Zoom**
-4. **Text style**: **Normal text**, **Title**, **Heading** or **Subheading**
-5. **Font**
-6. **Smaller text**, **Font size** and **Larger text**
-7. **Bold**, **Italic**, **Underline** and **Strikethrough**
-8. **Text colour** and **Highlight**
-9. **Link**
-10. **Align left**, **Centre**, **Align right**, **Justify** and **Line spacing**
-11. **Bulleted list** and **Numbered list**
-12. **Insert a table**, **Insert a picture from this computer** and **Comment on the selection**
-13. **Quote**, **Divider**, **Code**, **Superscript**, **Subscript** and **Clear formatting**
+3. **Find and replace**
+4. **Zoom**
+5. **Text style**: **Normal text**, **Title**, **Heading** or **Subheading**
+6. **Font**
+7. **Smaller text**, **Font size** and **Larger text**
+8. **Bold**, **Italic**, **Underline** and **Strikethrough**
+9. **Text colour** and **Highlight**
+10. **Link**
+11. **Align left**, **Centre**, **Align right**, **Justify** and **Line spacing**
+12. **Bulleted list** and **Numbered list**
+13. **Insert a table**, **Insert a picture from this computer** and **Comment on the selection**
+14. **Quote**, **Divider**, **Code**, **Superscript**, **Subscript** and **Clear formatting**
 
 Hold the pointer on a button to see its name. If the window is narrow, the last group moves into the **More formatting** button. When the cursor is in a table, the toolbar also shows **Cell background**.
 
@@ -308,6 +310,19 @@ The Home screen has 8 doc templates, for example **Project proposal** and **Meet
 
 The print shows only the doc, with margins of 1 inch. It does not show the menus, the toolbar or the side panel.
 
+## Find and replace
+
+1. Press Ctrl+F (⌘F on a Mac). As an alternative, click **Find and replace** on the toolbar, or **Edit** > **Find and replace**.
+2. Type the text to find. The bar shows the match count, for example `1 of 3`. If there is no match, it shows **No matches**.
+3. Click **Next match** or **Previous match** to move through the matches.
+4. To replace text, type the new text in **Replace**. Click **Replace** to change the current match. Click **Replace all** to change every match.
+5. Select **Match case** to match upper case and lower case. Select **Whole word** to skip a match that is part of a longer word.
+6. Press Escape to close the bar.
+
+The search is literal. Characters such as `.`, `*` and `$` have no special meaning. One **Undo** reverts a **Replace all**.
+
+The agent uses the same matching. Ask it to replace text, and say if the case or a whole word matters.
+
 ## What is not available in Docs
 
 These items are not built:
@@ -317,7 +332,6 @@ These items are not built:
 - Headers, footers and page numbers
 - Footnotes
 - A table of contents
-- Find and replace
 - Suggested edits
 
 The [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md) lists them.

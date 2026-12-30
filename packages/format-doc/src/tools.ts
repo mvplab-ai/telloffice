@@ -6,7 +6,8 @@ import { BLOCK_TYPES, IMAGE_ALIGN, buildBlock, describe, findBlock, fragment, im
 import { MAX_COLS, MAX_ROWS, addColumn, addRow, grid, pipeRows, removeColumn, removeRow, setCell, setHeader, styleCells } from './table.ts';
 import { FONT_NAMES_NOTE } from '@telloffice/kernel/look';
 import { fontCss } from '@telloffice/kernel/look';
-import { ALIGNMENTS, type Look, applyLook, attrsAt, colour, fontAround, formatBlock, formatRange, lookOf, takeDocFont, type Alignment, type TextFormat } from './format.ts';
+import { ALIGNMENTS, type Look, applyLook, colour, fontAround, formatBlock, formatRange, lookOf, takeDocFont, type Alignment, type TextFormat } from './format.ts';
+import { replaceInBlock } from './find.ts';
 
 import { applyTool as apply, fail, type FormatTool, type ToolResult } from '@telloffice/kernel/kit';
 export type { ToolResult };
@@ -120,27 +121,19 @@ export const replaceBlock: DocTool<{ id: string; block: BlockInput }> = {
   },
 };
 
-export const editText: DocTool<{ id: string; find: string; replace: string; all?: boolean }> = {
+export const editText: DocTool<{ id: string; find: string; replace: string; all?: boolean; match_case?: boolean; whole_word?: boolean }> = {
   name: 'edit_text', label: 'Editing',
-  description: 'Change part of the text inside one block and leave the rest of the block untouched. "find" must match the existing text exactly, without Markdown marks. Prefer this over replace_block for small edits.',
-  schema: z.object({ id: z.string(), find: z.string().min(1), replace: z.string(), all: z.boolean().optional().describe('Replace every match in the block. Default: only the first') }),
-  run(doc, { id, find, replace, all }) {
+  description: 'Change part of the text inside one block and leave the rest of the block untouched. "find" is literal text without Markdown marks: ".", "*" and "$" have no special meaning. Prefer this over replace_block for small edits.',
+  schema: z.object({
+    id: z.string(), find: z.string().min(1), replace: z.string(),
+    all: z.boolean().optional().describe('Replace every match in the block. Default: only the first'),
+    match_case: z.boolean().optional().describe('Match upper and lower case. Default: true'),
+    whole_word: z.boolean().optional().describe('Match only a whole word. Default: false'),
+  }),
+  run(doc, { id, find, replace, all, match_case, whole_word }) {
     const hit = findBlock(doc, id);
     if (!hit) return fail(`No block has the id "${id}". Existing ids: ${ids(doc)}`);
-    let count = 0;
-    for (const t of textNodes(hit.node)) {
-      let from = 0;
-      while (true) {
-        const i = plain(t).indexOf(find, from);
-        if (i < 0) break;
-        const keep = attrsAt(t, i); // the new words take the formatting of the words they replace
-        t.delete(i, find.length);
-        if (replace) t.insert(i, replace, keep);
-        count++; from = i + replace.length;
-        if (!all) break;
-      }
-      if (count && !all) break;
-    }
+    const count = replaceInBlock(hit.node, find, replace, { all, matchCase: match_case !== false, wholeWord: !!whole_word });
     if (!count) return fail(`The text "${find}" is not in block ${id}. Its text is: ${describe(hit.node).text}`);
     return { ok: true, message: `Changed ${count} place(s) in block ${id}`, changed: [id] };
   },

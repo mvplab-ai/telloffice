@@ -94,7 +94,7 @@ Replace the whole content of one block, keeping its id and position. Use this to
 
 ### `edit_text`
 
-Change part of the text inside one block and leave the rest of the block untouched. "find" must match the existing text exactly, without Markdown marks. Prefer this over replace\_block for small edits.
+Change part of the text inside one block and leave the rest of the block untouched. "find" is literal text without Markdown marks: ".", "\*" and "\$" have no special meaning. Prefer this over replace\_block for small edits.
 
 | Input | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -102,6 +102,8 @@ Change part of the text inside one block and leave the rest of the block untouch
 | `find` | text (minimum 1 characters) | Yes |  |
 | `replace` | text | Yes |  |
 | `all` | true or false | No | Replace every match in the block. Default: only the first |
+| `match_case` | true or false | No | Match upper and lower case. Default: true |
+| `whole_word` | true or false | No | Match only a whole word. Default: false |
 
 ### `edit_table`
 

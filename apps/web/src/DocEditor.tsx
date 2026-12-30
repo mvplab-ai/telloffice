@@ -19,6 +19,7 @@ import { api, download, go } from './lib.ts';
 import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, type MenuItem } from './ui.tsx';
 import type { ViewProps } from './views.tsx';
 import { DocImage, NoteMarks, TableParts, TablePicker, insertImages, insertTable, notices, pickImage, showNotes } from './doc/parts.tsx';
+import { FindBar, FindMarks } from './doc/find.tsx';
 import './doc/doc.css';
 
 const ZOOMS = [50, 75, 90, 100, 125, 150, 200];
@@ -50,6 +51,15 @@ export function DocView(props: ViewProps) {
   useEffect(() => { if (!editor) return; editor.on('transaction', redraw); return () => { editor.off('transaction', redraw); }; }, [editor]);
   const [zoom, setZoomState] = useState(() => Number(localStorage.getItem('telloffice.zoom')) || 100);
   const [rail, setRail] = useState(() => localStorage.getItem('telloffice.outline') !== 'off');
+  const [findOpen, setFindOpen] = useState(false);
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); setFindOpen(true); }
+      if (e.key === 'Escape') setFindOpen(false);
+    };
+    addEventListener('keydown', on);
+    return () => removeEventListener('keydown', on);
+  }, []);
   const setZoom = (z: number) => { const v = Math.min(200, Math.max(50, z)); setZoomState(v); localStorage.setItem('telloffice.zoom', String(v)); };
   const selected = editor ? selectedBlocks(editor) : [];
   const phrase = editor && selected.length ? selectedPhrase(editor) : '';
@@ -66,8 +76,9 @@ export function DocView(props: ViewProps) {
   const view = { zoom, setZoom, rail, setRail: (on: boolean) => { setRail(on); localStorage.setItem('telloffice.outline', on ? 'on' : 'off'); } };
   return (
     <div className="work">
-      {editor && menus && createPortal(<Menus editor={editor} doc={doc} view={view} tabId={tabId} onComment={onComment} />, menus)}
-      {editor && <div className="toolrow"><Toolbar editor={editor} doc={doc} view={view} onComment={onComment} /></div>}
+      {editor && menus && createPortal(<Menus editor={editor} doc={doc} view={view} tabId={tabId} onComment={onComment} onFind={() => setFindOpen(true)} />, menus)}
+      {editor && <div className="toolrow"><Toolbar editor={editor} doc={doc} view={view} onComment={onComment} onFind={() => setFindOpen(true)} /></div>}
+      {editor && findOpen && <FindBar editor={editor} onClose={() => setFindOpen(false)} />}
       <div className="cols">
         {rail && <nav className="rail" aria-label="Outline">
           <h3>Outline</h3>
@@ -107,7 +118,7 @@ async function setLink(editor: Editor) {
 const LinkKey = Extension.create({ name: 'linkKey', addKeyboardShortcuts() { return { 'Mod-Shift-k': () => { void setLink(this.editor as Editor); return true; } }; } });
 
 /** File, Edit, View, Insert, Format. Every command here also has a toolbar button, a shortcut, or can be asked of the agent. */
-function Menus({ editor, doc, view, tabId, onComment }: { editor: Editor; doc: Y.Doc; view: ViewState; tabId: string; onComment(): void }) {
+function Menus({ editor, doc, view, tabId, onComment, onFind }: { editor: Editor; doc: Y.Doc; view: ViewState; tabId: string; onComment(): void; onFind(): void }) {
   const c = () => editor.chain().focus();
   const align = (['center', 'right', 'justify'] as const).find(a => editor.isActive({ textAlign: a })) ?? 'left';
   const spacing = String(editor.getAttributes('paragraph').lineHeight ?? editor.getAttributes('heading').lineHeight ?? '');
@@ -151,6 +162,7 @@ function Menus({ editor, doc, view, tabId, onComment }: { editor: Editor; doc: Y
     { label: 'Redo', icon: 'redo', hint: key('Z', true), disabled: !editor.can().redo(), run: () => c().redo().run() },
     sep,
     { label: 'Select all', hint: key('A'), run: () => c().selectAll().run() },
+    { label: 'Find and replace', icon: 'search', hint: key('F'), run: onFind },
   ];
   const see: MenuItem[] = [
     { label: 'Show outline', on: view.rail, run: () => view.setRail(!view.rail) },
@@ -256,7 +268,7 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
       TextStyleKit.configure({ lineHeight: false }), // line spacing belongs to the paragraph, as in Word; see LineSpacing
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       LineSpacing, LinkKey, Subscript, Superscript,
-      ...TableParts, DocImage, NoteMarks,
+      ...TableParts, DocImage, NoteMarks, FindMarks,
       Placeholder.configure({ placeholder: 'Write here, or tell the agent what to make in the box below' }),
     ],
     editorProps: { attributes: { 'aria-label': 'Document', spellcheck: 'true' } },
@@ -280,7 +292,7 @@ const LineSpacing = Extension.create({
 });
 
 /** Hand controls for text, in the order word processors use. Everything here can also be asked of the agent, which stores the same formatting. */
-export function Toolbar({ editor, doc, view, onComment }: { editor: Editor; doc: Y.Doc; view: ViewState; onComment?(): void }) {
+export function Toolbar({ editor, doc, view, onComment, onFind }: { editor: Editor; doc: Y.Doc; view: ViewState; onComment?(): void; onFind?(): void }) {
   const style = editor.isActive('heading', { level: 1 }) ? '1' : editor.isActive('heading', { level: 2 }) ? '2' : editor.isActive('heading', { level: 3 }) ? '3' : 'p';
   const ts = editor.getAttributes('textStyle') as { fontFamily?: string | null; fontSize?: string | null; color?: string | null; backgroundColor?: string | null };
   const font = ts.fontFamily ?? '', size = /^([\d.]+)pt$/.exec(ts.fontSize ?? '')?.[1] ?? '';
@@ -305,6 +317,7 @@ export function Toolbar({ editor, doc, view, onComment }: { editor: Editor; doc:
       <B n="undo" label={`Undo your last edit (${key('Z')})`} run={() => c().undo().run()} disabled={!editor.can().undo()} />
       <B n="redo" label={`Redo (${key('Z', true)})`} run={() => c().redo().run()} disabled={!editor.can().redo()} />
       <B n="print" label={`Print or save as PDF (${key('P')})`} run={() => print()} />
+      <B n="search" label={`Find and replace (${key('F')})`} run={() => onFind?.()} />
       <label className="vh" htmlFor="tzoom">Zoom</label>
       <select id="tzoom" style={{ width: 68 }} value={view.zoom} title="Zoom" onChange={e => view.setZoom(Number(e.target.value))}>
         {!ZOOMS.includes(view.zoom) && <option value={view.zoom}>{view.zoom}%</option>}

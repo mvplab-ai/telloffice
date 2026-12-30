@@ -878,6 +878,61 @@ export const moreRecipes = {
     await again.getByText('Stopped before it finished.').waitFor();
   },
 
+  async 'docs-find'({ page, state, caption }) {
+    await blankFile(page, state, caption, 'Doc');
+    const editor = await typeDoc(page, 'cat and Cat and catalog');
+    await caption('Open find from the toolbar and count matches');
+    await page.getByRole('button', { name: /Find and replace/ }).click();
+    const bar = page.getByRole('search', { name: 'Find and replace' });
+    await bar.waitFor();
+    await page.getByLabel('Find', { exact: true }).fill('cat');
+    const count = page.getByLabel('Match count', { exact: true });
+    await count.filter({ hasText: /^1 of 3$/ }).waitFor();
+    if (await page.locator('.findhit').count() !== 3) throw new Error(`Find highlights were ${await page.locator('.findhit').count()}, expected 3`);
+    await page.getByRole('button', { name: 'Next match' }).click();
+    await count.filter({ hasText: /^2 of 3$/ }).waitFor();
+    await caption('Whole word and match case change the matches');
+    await page.getByLabel('Whole word', { exact: true }).check();
+    await count.filter({ hasText: /^1 of 2$/ }).waitFor();
+    await page.getByLabel('Match case', { exact: true }).check();
+    await count.filter({ hasText: /^1 of 1$/ }).waitFor();
+    await page.keyboard.press('Escape');
+    if (await bar.isVisible()) throw new Error('Escape did not close find');
+    await caption('Ctrl+F opens find, a missing query shows No matches');
+    await page.keyboard.press('Control+f');
+    await bar.waitFor();
+    await page.getByLabel('Find', { exact: true }).fill('zzz');
+    await count.filter({ hasText: /^No matches$/ }).waitFor();
+    await page.getByLabel('Find', { exact: true }).fill('cat');
+    await page.getByLabel('Match case', { exact: true }).uncheck();
+    await page.getByLabel('Whole word', { exact: true }).uncheck();
+    await count.filter({ hasText: /^1 of 3$/ }).waitFor();
+    await page.getByLabel('Replace', { exact: true }).fill('dog');
+    await page.waitForTimeout(600);
+    await caption('Replace one match, then replace all, then undo');
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: 'Replace', exact: true }).click();
+    await waitSavedAfterEdit(page);
+    const once = (await editor.innerText()).replace(/\s+/g, ' ').trim();
+    if (once !== 'dog and Cat and catalog') throw new Error(`After replace one the doc was ${JSON.stringify(once)}`);
+    await page.getByRole('button', { name: /Undo your last edit/ }).click();
+    await editor.getByText('cat and Cat and catalog').waitFor();
+    await page.waitForTimeout(600);
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: 'Replace all', exact: true }).click();
+    await waitSavedAfterEdit(page);
+    const replaced = (await editor.innerText()).replace(/\s+/g, ' ').trim();
+    if (replaced !== 'dog and dog and dogalog') throw new Error(`After replace all the doc was ${JSON.stringify(replaced)}`);
+    await page.getByRole('button', { name: /Undo your last edit/ }).click();
+    await editor.getByText('cat and Cat and catalog').waitFor();
+    await page.waitForTimeout(600);
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: 'Replace all', exact: true }).click();
+    await waitSavedAfterEdit(page);
+    await page.reload({ waitUntil: 'networkidle' });
+    await editor.getByText('dog and dog and dogalog').waitFor();
+  },
+
   async password({ page, context, caption }) {
     const secret = 'river stone 42';
     const server = await startIsolated({ password: secret, demo: false });

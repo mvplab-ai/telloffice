@@ -58,6 +58,27 @@ describe('doc tools', () => {
     expect(listBlocks(doc)[0]!.text).toBe('The launch is in **March** next year.');
   });
 
+  it('finds a phrase that spans formatted runs and keeps the first run look', () => {
+    const doc = fresh();
+    const [id] = insert(doc, 'end', [{ type: 'paragraph', text: 'Say **hello** there.' }]).changed;
+    const r = applyTool(doc, 'edit_text', { id, find: 'hello there', replace: 'hi' }, RUN);
+    expect(r.ok).toBe(true);
+    expect(listBlocks(doc)[0]!.text).toBe('Say **hi**.');
+  });
+
+  it('honours match case, whole word, replace all and literal punctuation', () => {
+    const doc = fresh();
+    const [id] = insert(doc, 'end', [{ type: 'paragraph', text: 'Cat catalog. Cost is $5. Use a*b and a.b.' }]).changed;
+    expect(applyTool(doc, 'edit_text', { id, find: 'cat', replace: 'dog', match_case: false, whole_word: true, all: true }, RUN).ok).toBe(true);
+    expect(listBlocks(doc)[0]!.text).toBe('dog catalog. Cost is $5. Use a*b and a.b.');
+    expect(applyTool(doc, 'edit_text', { id, find: '$5', replace: '$6' }, RUN).ok).toBe(true);
+    expect(applyTool(doc, 'edit_text', { id, find: 'a*b', replace: 'star' }, RUN).ok).toBe(true);
+    expect(applyTool(doc, 'edit_text', { id, find: 'a.b', replace: 'dot' }, RUN).ok).toBe(true);
+    expect(listBlocks(doc)[0]!.text).toBe('dog catalog. Cost is $6. Use star and dot.');
+    expect(applyTool(doc, 'edit_text', { id, find: 'CAT', replace: 'x' }, RUN).ok).toBe(false);
+    expect(applyTool(doc, 'edit_text', { id, find: 'DOG', replace: 'x' }, RUN).ok).toBe(false);
+  });
+
   it('tells the model what the block says when the text to find is missing', () => {
     const doc = fresh();
     const [id] = insert(doc, 'end', [{ type: 'paragraph', text: 'Hello there.' }]).changed;
