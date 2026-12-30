@@ -67,6 +67,20 @@ describe('tables', () => {
     expect(lookOf(table).font).toBe(fontCss('Lora'));
   });
 
+  it('keeps a cleared font when a filled cell is rewritten', () => {
+    const doc = new Y.Doc();
+    expect(run(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Body in Lora', font: 'Lora' }] }).ok).toBe(true);
+    const r = run(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'table', rows: [['North', 'East'], ['South', '']] }] });
+    expect(r.ok, r.message).toBe(true);
+    const id = r.changed[0]!;
+    expect(run(doc, 'format', { ids: [id], find: 'North', font: 'default' }).ok).toBe(true);
+    expect(edit(doc, id, { action: 'set_cell', row: 1, column: 1, text: 'North wind' }).ok).toBe(true);
+    const g = grid(findBlock(doc, id)!.node);
+    expect(lookOf(g.at[0]![0]!.el).font).toBeUndefined();
+    expect(edit(doc, id, { action: 'set_cell', row: 2, column: 2, text: 'West' }).ok).toBe(true);
+    expect(lookOf(g.at[1]![1]!.el).font).toBe(fontCss('Lora'));
+  });
+
   it('skips an empty line when it takes the font of the surrounding text', () => {
     const doc = new Y.Doc();
     expect(run(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Body in Lora', font: 'Lora' }, { type: 'paragraph', text: '' }] }).ok).toBe(true);

@@ -175,6 +175,9 @@ export const moreRecipes = {
     await page.keyboard.press('End');
     await page.keyboard.press('Enter');
     await insertTable();
+    await caption('Reload the empty table, then type in a cell');
+    await page.reload({ waitUntil: 'networkidle' });
+    await editor.locator('table').waitFor();
     await editor.locator('table td, table th').first().click();
     await armSaveWatch(page);
     await page.keyboard.type('North');
@@ -212,6 +215,47 @@ export const moreRecipes = {
     await editor.locator('table').getByText('Agent cell', { exact: true }).waitFor();
     const agentReload = await fontOf('Agent cell');
     if (!/Lora/i.test(agentReload)) throw new Error(`Agent table font after reload was ${agentReload}`);
+
+    await caption('Choose Default font on North and confirm it sticks');
+    await editor.locator('table').getByText('North', { exact: true }).click({ clickCount: 3 });
+    await page.getByRole('button', { name: 'Font' }).click();
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: 'Default font', exact: true }).click();
+    await waitSavedAfterEdit(page);
+    const northReset = await fontOf('North');
+    if (!/Newsreader/i.test(northReset) || /Lora/i.test(northReset)) throw new Error(`North after Default font was ${northReset}`);
+    await editor.locator('table').getByText('North', { exact: true }).click();
+    await page.keyboard.press('End');
+    await armSaveWatch(page);
+    await page.keyboard.type('er');
+    await waitSavedAfterEdit(page);
+    await editor.locator('table').getByText('Norther', { exact: true }).waitFor();
+    const northerFont = await fontOf('Norther');
+    if (!/Newsreader/i.test(northerFont) || /Lora/i.test(northerFont)) throw new Error(`Norther after more typing was ${northerFont}`);
+    await page.reload({ waitUntil: 'networkidle' });
+    await editor.locator('table').getByText('Norther', { exact: true }).waitFor();
+    const northerReload = await fontOf('Norther');
+    if (!/Newsreader/i.test(northerReload) || /Lora/i.test(northerReload)) throw new Error(`Norther after reload was ${northerReload}`);
+    await editor.locator('table td, table th').nth(1).click();
+    await armSaveWatch(page);
+    await page.keyboard.type('Later');
+    await waitSavedAfterEdit(page);
+    const laterFont = await fontOf('Later');
+    if (!/Lora/i.test(laterFont)) throw new Error(`Later cell font was ${laterFont}`);
+
+    await caption('Clear the agent cell font and confirm the default sticks');
+    const parts = await api(state, `/tabs/${tab}/parts`);
+    const agentTable = (parts.body.parts ?? []).find(p => p.type === 'table' && (p.rows ?? []).flat().includes('Agent cell'));
+    if (!agentTable?.id) throw new Error('Agent table id missing');
+    const cleared = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'format', input: { ids: [agentTable.id], find: 'Agent cell', font: 'default' } }] } });
+    if (cleared.status !== 200) throw new Error(`Agent clear font status ${cleared.status} ${JSON.stringify(cleared.body)}`);
+    await editor.locator('table').getByText('Agent cell', { exact: true }).waitFor();
+    const agentCleared = await fontOf('Agent cell');
+    if (!/Newsreader/i.test(agentCleared) || /Lora/i.test(agentCleared)) throw new Error(`Agent cell after default font was ${agentCleared}`);
+    await page.reload({ waitUntil: 'networkidle' });
+    await editor.locator('table').getByText('Agent cell', { exact: true }).waitFor();
+    const agentClearedReload = await fontOf('Agent cell');
+    if (!/Newsreader/i.test(agentClearedReload) || /Lora/i.test(agentClearedReload)) throw new Error(`Agent cell after clear and reload was ${agentClearedReload}`);
   },
 
   async 'docs-blocks'({ page, state, caption }) {

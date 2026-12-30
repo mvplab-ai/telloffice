@@ -55,26 +55,46 @@ const tableFont = {
     renderHTML: (a: { font?: string | null }) => (a.font ? { 'data-font': a.font } : {}),
   },
 };
-/** When text is typed into a new table, give it the font stored on that table unless the text already has a font. */
+const cellKey = (cell: PMNode) => {
+  const id = cell.firstChild?.attrs.id;
+  return id ? String(id) : '';
+};
+/** Ids of table cells that still have no words, so a later first keystroke can take the table font. */
+function emptyCells(doc: PMNode) {
+  const ids = new Set<string>();
+  doc.descendants(node => {
+    if ((node.type.name === 'tableCell' || node.type.name === 'tableHeader') && !node.textContent) {
+      const id = cellKey(node);
+      if (id) ids.add(id);
+    }
+  });
+  return ids;
+}
+/** The table font is a starting point: apply it only when an empty cell first gets words. */
 const TableDocFont = Extension.create({
   name: 'tableDocFont',
   addProseMirrorPlugins() {
     return [new Plugin({
-      appendTransaction(trs, _old, state) {
+      appendTransaction(trs, old, state) {
         if (!trs.some(tr => tr.docChanged)) return null;
         const mark = state.schema.marks.textStyle;
         if (!mark) return null;
+        const wasEmpty = emptyCells(old.doc);
         let tr = state.tr, changed = false;
         state.doc.descendants((node, pos) => {
           if (node.type.name !== 'table' || !node.attrs.font) return;
           const font = String(node.attrs.font);
-          node.descendants((child, at) => {
-            if (!child.isText) return;
-            const style = child.marks.find(m => m.type === mark);
-            if (style?.attrs.fontFamily) return;
-            const from = pos + 1 + at;
-            tr = tr.addMark(from, from + child.nodeSize, mark.create({ ...style?.attrs, fontFamily: font }));
-            changed = true;
+          node.descendants((cell, at) => {
+            if (cell.type.name !== 'tableCell' && cell.type.name !== 'tableHeader') return;
+            if (!cell.textContent || !wasEmpty.has(cellKey(cell))) return;
+            cell.descendants((child, inner) => {
+              if (!child.isText) return;
+              const style = child.marks.find(m => m.type === mark);
+              if (style?.attrs.fontFamily) return;
+              const from = pos + 1 + at + 1 + inner;
+              tr = tr.addMark(from, from + child.nodeSize, mark.create({ ...style?.attrs, fontFamily: font }));
+              changed = true;
+            });
           });
         });
         return changed ? tr : null;

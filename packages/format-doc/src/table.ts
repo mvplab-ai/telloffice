@@ -82,7 +82,7 @@ export function setCell(table: Y.XmlElement, row: number, col: number, text: str
   const cell = g.at[row]![col];
   if (!cell) return `Row ${row + 1} has no cell in column ${col + 1}.`;
   const look = lookOf(cell.el); // new words keep the alignment, font and colour the cell had throughout
-  if (!look.font) { const font = table.getAttribute('font'); if (typeof font === 'string' && font) look.font = font; }
+  if (!look.font && !cellText(cell.el)) { const font = table.getAttribute('font'); if (typeof font === 'string' && font) look.font = font; }
   cell.el.delete(0, cell.el.length);
   cell.el.insert(0, text.split('\n').map(para));
   applyLook(cell.el, look);
