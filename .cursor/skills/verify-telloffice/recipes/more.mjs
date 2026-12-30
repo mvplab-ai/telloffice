@@ -1,0 +1,771 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  PNG, api, armSaveWatch, assertGridValue, assertWorkbook, blankFile, downloadNamed, openHome, putCell,
+  setBasicAuth, startIsolated, statusOf, stopIsolated, stubPrint, unzipText, waitSaved, waitSavedAfterEdit,
+} from './lib.mjs';
+
+async function typeDoc(page, text) {
+  const editor = page.getByLabel('Document');
+  await editor.click();
+  await armSaveWatch(page);
+  await page.keyboard.type(text);
+  await waitSavedAfterEdit(page);
+  return editor;
+}
+
+async function clickDocTool(page, name) {
+  const button = page.getByRole('button', { name, exact: true });
+  if (!(await button.isVisible())) await page.getByRole('button', { name: 'More formatting', exact: true }).click();
+  await button.click();
+}
+
+async function editSlideText(page, current, next) {
+  await page.locator('.sl-stage').getByText(current, { exact: true }).locator('visible=true').dblclick();
+  const box = page.getByLabel('Text of this part');
+  await box.waitFor();
+  await box.click();
+  await page.keyboard.press('Control+A');
+  await armSaveWatch(page);
+  await page.keyboard.type(next);
+  await page.keyboard.press('Escape');
+  await waitSavedAfterEdit(page);
+}
+
+async function openActivity(page) {
+  const activity = page.getByRole('complementary', { name: 'Activity' });
+  if (!(await activity.isVisible())) await page.getByRole('button', { name: 'Activity' }).click();
+  return activity;
+}
+
+export const moreRecipes = {
+  async 'docs-format'({ page, state, caption }) {
+    await blankFile(page, state, caption, 'Doc');
+    const editor = await typeDoc(page, 'Format sample');
+    await caption('Make the sentence bold, a heading, and set a second line in Lora');
+    await editor.click();
+    await page.keyboard.press('Control+A');
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: /Bold/ }).click();
+    await waitSavedAfterEdit(page);
+    await editor.locator('strong').getByText('Format sample', { exact: true }).waitFor();
+    await caption('Undo the bold mark, then redo it');
+    await page.getByRole('button', { name: /Undo your last edit/ }).click();
+    await editor.locator('strong').getByText('Format sample', { exact: true }).waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: /Redo/ }).click();
+    await editor.locator('strong').getByText('Format sample', { exact: true }).waitFor();
+    await page.locator('#tstyle').selectOption('2');
+    await editor.getByRole('heading', { name: 'Format sample', exact: true }).waitFor();
+    await editor.getByRole('heading', { name: 'Format sample', exact: true }).click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.locator('#tstyle').selectOption('p');
+    await editor.click();
+    await armSaveWatch(page);
+    await page.keyboard.type('Font sample');
+    await waitSavedAfterEdit(page);
+    await editor.getByText('Font sample', { exact: true }).waitFor();
+    await editor.locator('p').filter({ hasText: 'Font sample' }).click({ clickCount: 3 });
+    await page.getByRole('button', { name: 'Font' }).click();
+    await page.getByLabel('Find a font').fill('Lora');
+    await page.getByRole('button', { name: 'Lora', exact: true }).click();
+    await waitSaved(page);
+    await editor.locator('p').filter({ hasText: 'Font sample' }).click({ clickCount: 3 });
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: /Italic/ }).click();
+    await waitSavedAfterEdit(page);
+    await editor.locator('em').getByText('Font sample', { exact: true }).waitFor();
+    const fontOf = () => page.evaluate(() => {
+      const root = document.querySelector('[aria-label="Document"]');
+      const nodes = [...(root?.querySelectorAll('span, p, em') ?? [])].filter(n => n.textContent === 'Font sample');
+      const el = nodes.find(n => n.tagName === 'SPAN') ?? nodes[0];
+      return el ? getComputedStyle(el).fontFamily : '';
+    });
+    const font = await fontOf();
+    if (!/Lora/i.test(font)) throw new Error(`Paragraph font was ${font}`);
+    await waitSaved(page);
+    if (!(await editor.innerText()).includes('Font sample')) throw new Error('Font sample lost before the table');
+    await editor.locator('p').filter({ hasText: 'Font sample' }).click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await caption('Insert a 2 by 2 table and a picture');
+    await page.getByRole('button', { name: 'Insert a table' }).click();
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: '2 rows by 2 columns' }).click();
+    await waitSavedAfterEdit(page);
+    await editor.locator('table').waitFor();
+    await editor.locator('table td, table th').first().click();
+    await armSaveWatch(page);
+    await page.keyboard.type('North');
+    await waitSavedAfterEdit(page);
+    await editor.locator('table').getByText('North', { exact: true }).waitFor();
+    await editor.locator('table td, table th').first().click();
+    await page.getByRole('button', { name: 'Table', exact: true }).click();
+    await armSaveWatch(page);
+    await page.getByRole('menuitem', { name: 'Insert row below', exact: true }).click();
+    await waitSavedAfterEdit(page);
+    const rows = await editor.locator('table tr').count();
+    if (rows !== 3) throw new Error(`Table rows after insert were ${rows}`);
+    if (!(await editor.innerText()).includes('Font sample')) throw new Error('Font sample lost after the table');
+    await editor.locator('p').last().click();
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Insert a picture from this computer' }).click();
+    await (await chooser).setFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
+    await editor.locator('img').waitFor();
+    await caption('Reload and confirm bold, heading, Lora, table and picture remain');
+    await page.reload({ waitUntil: 'networkidle' });
+    await editor.getByRole('heading', { name: 'Format sample', exact: true }).waitFor();
+    await editor.locator('strong').getByText('Format sample', { exact: true }).waitFor();
+    const hasFontSample = await page.evaluate(() => document.querySelector('[aria-label="Document"]')?.textContent?.includes('Font sample') === true);
+    if (!hasFontSample) throw new Error('Font sample missing after reload');
+    const fontAgain = await fontOf();
+    if (!/Lora/i.test(fontAgain)) throw new Error(`Paragraph font after reload was ${fontAgain}`);
+    await editor.locator('table').getByText('North', { exact: true }).waitFor();
+    const rowsAgain = await editor.locator('table tr').count();
+    if (rowsAgain !== 3) throw new Error(`Table rows after reload were ${rowsAgain}`);
+    await editor.locator('em').getByText('Font sample', { exact: true }).waitFor();
+    await editor.locator('img').waitFor();
+  },
+
+  async 'docs-blocks'({ page, state, caption }) {
+    await blankFile(page, state, caption, 'Doc');
+    const editor = page.getByLabel('Document');
+    await caption('Add a heading, a bulleted item and a link');
+    await editor.click();
+    await page.locator('#tstyle').selectOption('2');
+    await armSaveWatch(page);
+    await page.keyboard.type('Plan outline');
+    await waitSavedAfterEdit(page);
+    await page.keyboard.press('Enter');
+    await page.locator('#tstyle').selectOption('p');
+    await page.getByRole('button', { name: 'Bulleted list' }).click();
+    await armSaveWatch(page);
+    await page.keyboard.type('First task');
+    await waitSavedAfterEdit(page);
+    await editor.getByRole('listitem').getByText('First task').waitFor();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'Numbered list' }).click();
+    await armSaveWatch(page);
+    await page.keyboard.type('Second task');
+    await waitSavedAfterEdit(page);
+    await editor.locator('ol').getByText('Second task').waitFor();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await clickDocTool(page, 'Quote');
+    await armSaveWatch(page);
+    await page.keyboard.type('Quoted line');
+    await waitSavedAfterEdit(page);
+    await editor.locator('blockquote').getByText('Quoted line').waitFor();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'Insert', exact: true }).click();
+    await armSaveWatch(page);
+    await page.getByRole('menuitem', { name: 'Code block', exact: true }).click();
+    await page.keyboard.type('code line');
+    await waitSavedAfterEdit(page);
+    await editor.locator('pre').getByText('code line').waitFor();
+    await page.keyboard.press('Enter');
+    await clickDocTool(page, 'Divider');
+    await editor.locator('hr').waitFor();
+    await waitSaved(page);
+    await page.keyboard.press('Enter');
+    await armSaveWatch(page);
+    await page.keyboard.type('example.com');
+    await waitSavedAfterEdit(page);
+    await editor.getByText('example.com', { exact: true }).click({ clickCount: 3 });
+    await page.getByRole('button', { name: 'Link' }).click();
+    await page.getByLabel('Web address').fill('https://example.com');
+    await page.getByRole('button', { name: 'Add link' }).click();
+    await editor.locator('a[href="https://example.com"]').waitFor();
+    await caption('The outline lists Plan outline, then reload keeps the list and the link');
+    await page.getByRole('navigation', { name: 'Outline' }).getByRole('button', { name: 'Plan outline' }).waitFor();
+    await page.getByRole('status').filter({ hasText: /words$/ }).waitFor();
+    await page.reload({ waitUntil: 'networkidle' });
+    await editor.getByRole('heading', { name: 'Plan outline' }).waitFor();
+    await editor.getByRole('listitem').getByText('First task').waitFor();
+    await editor.locator('ol').getByText('Second task').waitFor();
+    await editor.locator('blockquote').getByText('Quoted line').waitFor();
+    await editor.locator('pre').getByText('code line').waitFor();
+    await editor.locator('hr').waitFor();
+    await editor.locator('a[href="https://example.com"]').waitFor();
+  },
+
+  async 'sheets-tools'({ page, state, caption }) {
+    await blankFile(page, state, caption, 'Sheet');
+    await caption('Enter a small table, add a sheet, filter, rule and chart');
+    await putCell(page, 'A1', 'Item');
+    await putCell(page, 'B1', 'Cost');
+    await putCell(page, 'A2', 'Tea');
+    await putCell(page, 'B2', '4');
+    await putCell(page, 'A3', 'Cake');
+    await putCell(page, 'B3', '9');
+    await page.getByRole('button', { name: 'Add a sheet' }).click();
+    await page.getByRole('tab', { name: 'Sheet 2' }).waitFor();
+    await waitSaved(page);
+    await page.getByRole('tab', { name: 'Sheet 1' }).click();
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('A1');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByRole('button', { name: 'Create a filter' }).click();
+    await page.locator('[data-fc="0"]').waitFor();
+    await waitSaved(page);
+    await page.locator('[data-fc="0"]').click();
+    await page.getByRole('dialog', { name: 'Filter and sort by column A' }).waitFor();
+    await page.getByRole('group', { name: 'Values to show' }).getByText('Cake', { exact: true }).click();
+    await waitSaved(page);
+    await page.keyboard.press('Escape');
+    await page.getByRole('status').filter({ hasText: /1 of 2 rows/ }).waitFor();
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('A2');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    const teaNow = await page.getByLabel('Content of cell A2').inputValue();
+    if (teaNow !== 'Tea') throw new Error(`A2 after filter was ${teaNow}`);
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('B2:B3');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByRole('button', { name: 'Conditional formatting' }).click();
+    await page.getByRole('complementary', { name: 'Conditional formatting' }).getByRole('button', { name: 'Add a rule' }).click();
+    await page.getByLabel('Value', { exact: true }).fill('5');
+    await page.getByRole('button', { name: 'Add rule' }).click();
+    await waitSaved(page);
+    await page.getByRole('complementary', { name: 'Conditional formatting' }).getByText('Greater than 5').waitFor();
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('A1:B3');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByRole('button', { name: 'Insert a chart of the selected cells' }).click();
+    await page.getByRole('dialog', { name: 'Edit chart' }).waitFor();
+    await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Verify sales');
+    await page.getByRole('textbox', { name: 'Title', exact: true }).press('Enter');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await waitSaved(page);
+    await page.getByRole('img', { name: 'Column chart: Verify sales' }).waitFor();
+    await caption('Reload and confirm the extra sheet, filter, rule and chart remain');
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('tab', { name: 'Sheet 2' }).waitFor();
+    await page.getByRole('img', { name: 'Column chart: Verify sales' }).waitFor();
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('A2');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    const tea = await page.getByLabel('Content of cell A2').inputValue();
+    if (tea !== 'Tea') throw new Error(`A2 after reload was ${tea}`);
+    await page.getByRole('status').filter({ hasText: /1 of 2 rows/ }).waitFor();
+    await page.getByRole('button', { name: 'Conditional formatting' }).click();
+    await page.getByRole('complementary', { name: 'Conditional formatting' }).getByText('Greater than 5').waitFor();
+  },
+
+  async 'sheets-format'({ page, state, caption }) {
+    await blankFile(page, state, caption, 'Sheet');
+    await caption('Format currency, merge, freeze and sort');
+    await putCell(page, 'A1', 'Name');
+    await putCell(page, 'B1', 'Amount');
+    await putCell(page, 'A2', 'Zed');
+    await putCell(page, 'B2', '12.5');
+    await putCell(page, 'A3', 'Amy');
+    await putCell(page, 'B3', '3');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('B2');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByRole('button', { name: 'Format as currency' }).click();
+    await assertGridValue(page, '$12.50');
+    await waitSaved(page);
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('A2');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByRole('button', { name: 'Sort A to Z' }).click();
+    await waitSaved(page);
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('A2');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    const sorted = await page.getByLabel('Content of cell A2').inputValue();
+    if (sorted !== 'Amy') throw new Error(`After sort A2 was ${sorted}`);
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('A1:B1');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByRole('button', { name: 'Merge cells' }).click();
+    await page.getByRole('button', { name: 'Unmerge cells' }).waitFor();
+    await waitSaved(page);
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Freeze 1 row' }).click();
+    await waitSaved(page);
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Freeze 1 row' }).locator('svg').waitFor();
+    await page.keyboard.press('Escape');
+    await caption('Reload and confirm currency, merge, freeze and sort remain');
+    await page.reload({ waitUntil: 'networkidle' });
+    await assertGridValue(page, '$12.50');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('A1');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByRole('button', { name: 'Unmerge cells' }).waitFor();
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Freeze 1 row' }).locator('svg').waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('A2');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    const again = await page.getByLabel('Content of cell A2').inputValue();
+    if (again !== 'Amy') throw new Error(`After reload A2 was ${again}`);
+    await caption('Fill down, copy, wrap and fit a column');
+    await putCell(page, 'C1', 'Seed');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('C1:C2');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByRole('menuitem', { name: /^Fill down/ }).click();
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('C2');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByLabel('Content of cell C2').waitFor();
+    const filled = await page.getByLabel('Content of cell C2').inputValue();
+    if (filled !== 'Seed') throw new Error(`C2 after fill down was ${filled}`);
+    await waitSaved(page);
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('C1');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByRole('grid', { name: 'Sheet cells' }).focus();
+    await page.keyboard.press('Control+C');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('D1');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByRole('grid', { name: 'Sheet cells' }).focus();
+    await page.keyboard.press('Control+V');
+    await waitSaved(page);
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('D1');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    const pasted = await page.getByLabel('Content of cell D1').inputValue();
+    if (pasted !== 'Seed') throw new Error(`D1 after paste was ${pasted}`);
+    await putCell(page, 'E1', 'A long wrapped sentence for the sheet');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('E1');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByRole('button', { name: 'Wrap text', exact: true }).click();
+    await page.locator('.sh-c.wrap').waitFor();
+    await waitSaved(page);
+    const beforeFit = await page.locator('.sh-ch').filter({ hasText: /^E$/ }).evaluate(el => el.getBoundingClientRect().width);
+    await page.getByRole('button', { name: 'Fit column width to content', exact: true }).click();
+    await waitSaved(page);
+    const afterFit = await page.locator('.sh-ch').filter({ hasText: /^E$/ }).evaluate(el => el.getBoundingClientRect().width);
+    if (!(afterFit > beforeFit)) throw new Error(`Column E width stayed ${afterFit} after fit`);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('C2');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    const filledAgain = await page.getByLabel('Content of cell C2').inputValue();
+    if (filledAgain !== 'Seed') throw new Error(`C2 after reload was ${filledAgain}`);
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('D1');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    const pastedAgain = await page.getByLabel('Content of cell D1').inputValue();
+    if (pastedAgain !== 'Seed') throw new Error(`D1 after reload was ${pastedAgain}`);
+    await page.locator('.sh-c.wrap').waitFor();
+  },
+
+  async 'slides-present'({ page, state, caption }) {
+    await blankFile(page, state, caption, 'Slides');
+    await caption('Add a title slide, change layout and theme, then present');
+    await page.getByRole('button', { name: 'Add a title slide' }).click();
+    await page.getByRole('option', { name: 'Slide 1: Title' }).waitFor();
+    await editSlideText(page, 'Title', 'Opening talk');
+    await page.getByRole('option', { name: 'Slide 1: Opening talk' }).waitFor();
+    await page.getByRole('button', { name: 'New slide' }).first().click();
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: 'Title and content: A title, and text or a list below it' }).click();
+    await waitSavedAfterEdit(page);
+    await page.getByRole('option', { name: 'Slide 2: Title' }).waitFor();
+    await editSlideText(page, 'Title', 'Agenda items');
+    await editSlideText(page, 'Text', 'First point');
+    await page.getByRole('option', { name: 'Slide 2: Agenda items' }).waitFor();
+    await page.locator('.sl-stage').getByText('First point', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Layout of this slide' }).click();
+    await page.getByRole('button', { name: 'Title and content: A title, and text or a list below it' }).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Theme of the deck' }).click();
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: 'Midnight: Dark navy, with white text and a cyan accent' }).click();
+    await waitSavedAfterEdit(page);
+    const bg = await page.locator('.sl-page').first().evaluate(el => getComputedStyle(el).backgroundColor);
+    if (bg !== 'rgb(14, 22, 40)') throw new Error(`Midnight background was ${bg}`);
+    await page.getByRole('button', { name: 'Present' }).click();
+    await page.getByRole('dialog', { name: 'Slide 2 of 2' }).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog', { name: 'Slide 2 of 2' }).waitFor({ state: 'detached' });
+    await caption('Print the deck and confirm one print page per slide');
+    await stubPrint(page);
+    await page.getByRole('button', { name: 'File', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Print, or save as PDF' }).click();
+    await page.locator('.sl-print').waitFor({ state: 'attached' });
+    await page.waitForFunction(() => window.__verifyPrinted === true);
+    await page.emulateMedia({ media: 'print' });
+    await page.locator('.sl-print').waitFor();
+    const frames = page.locator('.sl-print .sl-frame');
+    const count = await frames.count();
+    if (count !== 2) throw new Error(`Print layout had ${count} slides`);
+    await frames.nth(0).getByText('Opening talk', { exact: true }).waitFor();
+    await frames.nth(0).getByText('Subtitle', { exact: true }).waitFor();
+    if (await frames.nth(0).getByText('Agenda items', { exact: true }).count()) throw new Error('Print frame 1 showed the second slide');
+    await frames.nth(1).getByText('Agenda items', { exact: true }).waitFor();
+    await frames.nth(1).getByText('First point', { exact: true }).waitFor();
+    if (await frames.nth(1).getByText('Opening talk', { exact: true }).count()) throw new Error('Print frame 2 showed the first slide');
+    const shown = await page.locator('.sl-print').evaluate(el => getComputedStyle(el).display);
+    if (shown !== 'block') throw new Error(`Print layout display was ${shown}`);
+    const breakAfter = await frames.first().evaluate(el => getComputedStyle(el).breakAfter);
+    if (breakAfter !== 'page') throw new Error(`Print page break was ${breakAfter}`);
+    await page.emulateMedia({ media: 'screen' });
+    await page.evaluate(() => dispatchEvent(new Event('afterprint')));
+    await page.locator('.sl-print').waitFor({ state: 'detached' });
+    await caption('Reload and confirm the layout and Midnight theme remain');
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('option', { name: 'Slide 2: Agenda items' }).click();
+    await page.locator('.sl-stage').getByText('First point', { exact: true }).waitFor();
+    const bgAgain = await page.locator('.sl-page').first().evaluate(el => getComputedStyle(el).backgroundColor);
+    if (bgAgain !== 'rgb(14, 22, 40)') throw new Error(`Midnight background after reload was ${bgAgain}`);
+  },
+
+  async 'slides-edit'({ page, state, caption }) {
+    await blankFile(page, state, caption, 'Slides');
+    await caption('Add speaker notes, duplicate the slide, then add a table');
+    await page.getByRole('button', { name: 'Add a title slide' }).click();
+    await page.getByLabel('Speaker notes').fill('Say the opening line.');
+    await page.getByLabel('Speaker notes').blur();
+    await statusOf(page).filter({ hasText: /^Saved$/ }).waitFor({ timeout: 15000 });
+    await page.getByRole('button', { name: 'Slide', exact: true }).click();
+    await armSaveWatch(page);
+    await page.getByRole('menuitem', { name: 'Duplicate slide' }).click();
+    await waitSavedAfterEdit(page);
+    await page.getByRole('option', { name: 'Slide 2: Title' }).waitFor();
+    await page.getByRole('option', { name: 'Slide 1: Title' }).click();
+    await editSlideText(page, 'Title', 'Keep slide');
+    await page.getByRole('option', { name: 'Slide 2: Title' }).click();
+    await editSlideText(page, 'Title', 'Move slide');
+    await page.getByRole('button', { name: 'Table' }).click();
+    await page.locator('.sl-stage').getByRole('table').waitFor();
+    await page.locator('.sl-stage').getByRole('cell').first().dblclick();
+    await armSaveWatch(page);
+    await page.getByLabel('Row 1, column 1').fill('Owner');
+    await page.keyboard.press('Escape');
+    await waitSavedAfterEdit(page);
+    await page.locator('.sl-stage').getByRole('cell').getByText('Owner', { exact: true }).waitFor();
+    await caption('Reload and confirm notes, the second slide and the table cell remain');
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('option', { name: 'Slide 2: Move slide' }).waitFor();
+    await page.getByLabel('Speaker notes').waitFor();
+    await page.getByRole('option', { name: 'Slide 1: Keep slide' }).click();
+    const firstNotes = await page.getByLabel('Speaker notes').inputValue();
+    if (firstNotes !== 'Say the opening line.') throw new Error(`Speaker notes were ${firstNotes}`);
+    await page.getByRole('option', { name: 'Slide 2: Move slide' }).click();
+    await page.locator('.sl-stage').getByRole('cell').getByText('Owner', { exact: true }).waitFor();
+    await caption('Add a text box and a picture, change order, move and delete a slide');
+    await page.getByRole('option', { name: 'Slide 1: Keep slide' }).click();
+    await page.getByRole('button', { name: 'Text box', exact: true }).click();
+    const firstBox = page.getByLabel('Text of this part');
+    await firstBox.waitFor();
+    await firstBox.click();
+    await page.keyboard.press('Control+A');
+    await armSaveWatch(page);
+    await page.keyboard.type('Back box');
+    await page.keyboard.press('Escape');
+    await waitSavedAfterEdit(page);
+    await page.locator('.sl-stage').getByText('Back box', { exact: true }).waitFor();
+    await page.locator('.sl-stage').getByText('Back box', { exact: true }).click();
+    for (let i = 0; i < 8; i++) await page.keyboard.press('Shift+ArrowUp');
+    await waitSaved(page);
+    await page.getByRole('button', { name: 'Text box', exact: true }).click();
+    const secondBox = page.getByLabel('Text of this part');
+    await secondBox.waitFor();
+    await secondBox.click();
+    await page.keyboard.press('Control+A');
+    await armSaveWatch(page);
+    await page.keyboard.type('Front box');
+    await page.keyboard.press('Escape');
+    await waitSavedAfterEdit(page);
+    await page.locator('.sl-stage').getByText('Front box', { exact: true }).waitFor();
+    await page.locator('.sl-stage').getByText('Back box', { exact: true }).click();
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: 'Bring to front', exact: true }).click();
+    await waitSavedAfterEdit(page);
+    const order = await page.locator('.sl-stage .sl-part').evaluateAll(nodes => nodes.map(n => n.textContent ?? ''));
+    if (order.findIndex(t => t.includes('Back box')) <= order.findIndex(t => t.includes('Front box'))) {
+      throw new Error(`Bring to front left order ${JSON.stringify(order)}`);
+    }
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Picture', exact: true }).click();
+    await (await chooser).setFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
+    await page.locator('.sl-stage img').waitFor();
+    await page.getByRole('option', { name: 'Slide 2: Move slide' }).click();
+    await page.getByRole('button', { name: 'Slide', exact: true }).click();
+    await armSaveWatch(page);
+    await page.getByRole('menuitem', { name: 'Move slide up', exact: true }).click();
+    await waitSavedAfterEdit(page);
+    await page.getByRole('option', { name: 'Slide 1: Move slide' }).waitFor();
+    await page.getByRole('option', { name: 'Slide 2: Keep slide' }).waitFor();
+    await page.getByRole('button', { name: 'New slide' }).first().click();
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: 'Title: The first slide: a large title and a line below it' }).click();
+    await waitSavedAfterEdit(page);
+    await page.getByRole('option', { name: 'Slide 2: Title' }).waitFor();
+    await page.getByRole('button', { name: 'Slide', exact: true }).click();
+    await armSaveWatch(page);
+    await page.getByRole('menuitem', { name: 'Delete slide', exact: true }).click();
+    await waitSavedAfterEdit(page);
+    await page.getByRole('option', { name: 'Slide 2: Title' }).waitFor({ state: 'detached' });
+    await page.getByRole('option', { name: 'Slide 2: Keep slide' }).waitFor();
+    await caption('Reload and confirm the moved slides, text box, picture and order remain');
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('option', { name: 'Slide 1: Move slide' }).waitFor();
+    await page.getByRole('option', { name: 'Slide 2: Keep slide' }).waitFor();
+    await page.getByRole('option', { name: 'Slide 2: Keep slide' }).click();
+    await page.locator('.sl-stage').getByText('Back box', { exact: true }).waitFor();
+    await page.locator('.sl-stage').getByText('Front box', { exact: true }).waitFor();
+    await page.locator('.sl-stage img').waitFor();
+    const orderAgain = await page.locator('.sl-stage .sl-part').evaluateAll(nodes => nodes.map(n => n.textContent ?? ''));
+    if (orderAgain.findIndex(t => t.includes('Back box')) <= orderAgain.findIndex(t => t.includes('Front box'))) {
+      throw new Error(`Order after reload was ${JSON.stringify(orderAgain)}`);
+    }
+  },
+
+  async 'comments-agent'({ page, state, caption }) {
+    await blankFile(page, state, caption, 'Doc');
+    await caption('Ask the agent from a comment');
+    await page.getByRole('button', { name: 'Comment', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Comment', exact: true }).fill('Write a short demo draft');
+    await page.getByRole('button', { name: 'Ask the agent' }).click();
+    await page.getByRole('heading', { name: 'Demo draft' }).waitFor({ timeout: 20000 });
+    await page.getByRole('complementary', { name: 'Comments' }).getByText('Added a demo draft with a heading, a paragraph and a short list.').waitFor({ timeout: 20000 });
+    await caption('Reload and confirm the draft and the agent reply remain');
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('heading', { name: 'Demo draft' }).waitFor();
+    const comments = page.getByRole('complementary', { name: 'Comments' });
+    if (!(await comments.isVisible())) await page.getByRole('button', { name: /Comments/ }).click();
+    await comments.getByText('Added a demo draft with a heading, a paragraph and a short list.').waitFor();
+  },
+
+  async 'comments-thread'({ page, state, caption }) {
+    await blankFile(page, state, caption, 'Doc');
+    await caption('Leave a note, reply, resolve and reopen');
+    await page.getByRole('button', { name: 'Comment', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Comment', exact: true }).fill('Check the opening line.');
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: 'Leave a note' }).click();
+    await waitSavedAfterEdit(page);
+    const comments = page.getByRole('complementary', { name: 'Comments' });
+    await comments.getByPlaceholder('Reply, or tell the agent what to do next').fill('I will fix it.');
+    await armSaveWatch(page);
+    await comments.getByRole('button', { name: 'Leave a note' }).click();
+    await waitSavedAfterEdit(page);
+    await comments.getByText('I will fix it.', { exact: true }).waitFor();
+    await comments.getByRole('button', { name: 'Resolve', exact: true }).click();
+    await comments.getByRole('button', { name: /^Resolved/ }).click();
+    await comments.getByText('Check the opening line.', { exact: true }).waitFor();
+    await comments.getByRole('button', { name: /The whole doc/ }).click();
+    await comments.getByRole('button', { name: 'Reopen', exact: true }).waitFor();
+    await comments.getByRole('button', { name: 'Reopen', exact: true }).click();
+    await comments.getByRole('button', { name: /^Open/ }).click();
+    await comments.getByText('Check the opening line.', { exact: true }).waitFor();
+    await caption('Reload and confirm the reply is still on the open thread');
+    await page.reload({ waitUntil: 'networkidle' });
+    const again = page.getByRole('complementary', { name: 'Comments' });
+    if (!(await again.isVisible())) await page.getByRole('button', { name: /Comments/ }).click();
+    await again.getByRole('button', { name: /The whole doc/ }).click();
+    await again.getByText('I will fix it.', { exact: true }).waitFor();
+  },
+
+  async 'templates-formats'({ page, state, caption }) {
+    await openHome(page, state, caption, 'Start the Monthly budget sheet template');
+    const more = page.getByRole('button', { name: /Show all \d+ templates/ });
+    if (await more.isVisible()) await more.click();
+    await page.getByRole('button', { name: 'Start from the Monthly budget template' }).click();
+    await page.getByRole('grid', { name: 'Sheet cells' }).waitFor();
+    await assertGridValue(page, 'Monthly budget');
+    await page.getByRole('grid', { name: 'Sheet cells' }).getByText('$4,200.00', { exact: true }).first().waitFor();
+    await caption('Reload the budget, then start the Pitch deck template');
+    await page.reload({ waitUntil: 'networkidle' });
+    await assertGridValue(page, 'Monthly budget');
+    await page.getByRole('grid', { name: 'Sheet cells' }).getByText('$4,200.00', { exact: true }).first().waitFor();
+    await openHome(page, state, caption, 'Start the Pitch deck template');
+    if (await more.isVisible()) await more.click();
+    await page.getByRole('button', { name: 'Start from the Pitch deck template' }).click();
+    await page.getByRole('option', { name: 'Slide 1: Company name' }).waitFor();
+    await page.locator('.sl-stage').getByText('Company name', { exact: true }).waitFor();
+    const bg = await page.locator('.sl-page').first().evaluate(el => getComputedStyle(el).backgroundColor);
+    if (bg !== 'rgb(14, 22, 40)') throw new Error(`Pitch deck background was ${bg}`);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('option', { name: 'Slide 1: Company name' }).waitFor();
+  },
+
+  async 'tabs-edit'({ page, state, caption }) {
+    await blankFile(page, state, caption, 'Doc');
+    await caption('Add a sheet tab, rename it, then delete it');
+    await page.getByRole('button', { name: 'Add a tab to this file' }).click();
+    await page.getByRole('button', { name: 'Sheet' }).click();
+    await page.getByRole('grid', { name: 'Sheet cells' }).waitFor();
+    await page.getByRole('button', { name: 'Rename or delete the Sheet tab' }).click();
+    await page.getByLabel('Tab name').fill('Budget');
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+    const tabs = page.getByRole('navigation', { name: 'Tabs in this file' });
+    await tabs.getByText('Budget').waitFor();
+    await page.reload({ waitUntil: 'networkidle' });
+    await tabs.getByText('Budget').waitFor();
+    await page.getByRole('button', { name: 'Rename or delete the Budget tab' }).click();
+    await page.getByRole('button', { name: 'Delete tab' }).click();
+    await page.getByRole('button', { name: 'Delete this tab for good?' }).click();
+    await tabs.getByText('Budget').waitFor({ state: 'detached' });
+    await tabs.getByText('Doc').waitFor();
+    await page.getByLabel('Document').waitFor();
+    await caption('Reload and confirm only the Doc tab remains');
+    await page.reload({ waitUntil: 'networkidle' });
+    await tabs.getByText('Doc').waitFor();
+    await tabs.getByText('Budget').waitFor({ state: 'detached' });
+  },
+
+  async 'import-export'({ page, state, caption }) {
+    const dir = mkdtempSync(join(tmpdir(), 'telloffice-io-'));
+    const csvPath = join(dir, 'prices.csv');
+    writeFileSync(csvPath, 'Item,Price\r\nTea,4.5\r\nCake,3\r\n');
+    await openHome(page, state, caption, 'Open a CSV file from Home');
+    await page.locator('input[type=file]').setInputFiles(csvPath);
+    await page.getByRole('grid', { name: 'Sheet cells' }).waitFor();
+    await assertGridValue(page, 'Tea');
+    await assertGridValue(page, '4.5');
+    await caption('Download the sheet as CSV and as Excel');
+    const csv = await downloadNamed(page, 'File', 'Download as CSV');
+    const csvText = csv.bytes.toString('utf8').replace(/^\uFEFF/, '');
+    if (!csvText.includes('Tea,4.5') || !csvText.includes('Cake,3')) throw new Error(`CSV download was ${csvText}`);
+    const xlsx = await downloadNamed(page, 'File', 'Download as Excel (.xlsx)');
+    await assertWorkbook(state, xlsx.bytes, ['Tea', 4.5, 'Cake', 3]);
+    await caption('Import the Excel file again and confirm Tea is still there');
+    await openHome(page, state, caption, 'Open the downloaded Excel file');
+    const xlsxPath = join(dir, 'prices.xlsx');
+    writeFileSync(xlsxPath, xlsx.bytes);
+    await page.locator('input[type=file]').setInputFiles(xlsxPath);
+    await assertGridValue(page, 'Tea');
+    await blankFile(page, state, caption, 'Doc');
+    const editor = await typeDoc(page, 'Exported sentence.');
+    await editor.getByText('Exported sentence.').waitFor();
+    const docx = await downloadNamed(page, 'File', 'Download as Word (.docx)');
+    if (!unzipText(docx.bytes).includes('Exported sentence.')) throw new Error('Word download missed the sentence');
+    const md = await downloadNamed(page, 'File', 'Download as Markdown (.md)');
+    if (!md.bytes.toString('utf8').includes('Exported sentence.')) throw new Error('Markdown download missed the sentence');
+    const html = await downloadNamed(page, 'File', 'Download as web page (.html)');
+    if (!html.bytes.toString('utf8').includes('Exported sentence.')) throw new Error('HTML download missed the sentence');
+    const txt = await downloadNamed(page, 'File', 'Download as plain text (.txt)');
+    if (!txt.bytes.toString('utf8').includes('Exported sentence.')) throw new Error('Plain text download missed the sentence');
+    const docxPath = join(dir, 'notes.docx');
+    writeFileSync(docxPath, docx.bytes);
+    await openHome(page, state, caption, 'Open the downloaded Word file');
+    await page.locator('input[type=file]').setInputFiles(docxPath);
+    await page.getByLabel('Document').getByText('Exported sentence.').waitFor();
+    await blankFile(page, state, caption, 'Slides');
+    await page.getByRole('button', { name: 'Add a title slide' }).click();
+    await page.locator('.sl-stage').getByText('Title', { exact: true }).dblclick();
+    const box = page.getByLabel('Text of this part');
+    await box.waitFor();
+    await box.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('Export deck');
+    await page.keyboard.press('Escape');
+    await page.getByRole('option', { name: 'Slide 1: Export deck' }).waitFor();
+    const pptx = await downloadNamed(page, 'File', 'Download as PowerPoint (.pptx)');
+    if (!unzipText(pptx.bytes).includes('Export deck')) throw new Error('PowerPoint file missed Export deck');
+  },
+
+  async 'convert-fill'({ page, state, caption }) {
+    await caption('Convert Markdown to text and CSV to Excel, saving nothing');
+    await page.goto(state.url, { waitUntil: 'domcontentloaded' });
+    const before = await api(state, '/files');
+    const txt = await api(state, '/convert?to=txt', {
+      method: 'POST',
+      headers: { 'x-file-name': 'note.md', 'content-type': 'application/octet-stream' },
+      body: '# Title\n\nSome *words*.\n',
+    });
+    if (txt.status !== 200 || txt.body !== 'Title\nSome words.\n') throw new Error(`Convert text was ${JSON.stringify(txt.body)}`);
+    const xlsx = await api(state, '/convert?to=xlsx', {
+      method: 'POST',
+      headers: { 'x-file-name': 'prices.csv', 'content-type': 'application/octet-stream' },
+      body: 'Item,Price\r\nTea,4.5\r\n',
+    });
+    if (xlsx.status !== 200) throw new Error(`Convert to Excel status ${xlsx.status}`);
+    const afterConvert = await api(state, '/files');
+    if (afterConvert.body.length !== before.body.length) throw new Error('Convert saved a file');
+    await assertWorkbook(state, xlsx.bytes, ['Tea', 4.5]);
+    await caption('Fill a doc template and open the filled file');
+    const made = await api(state, '/files', { json: { name: 'Letter', format: 'doc' } });
+    if (made.status !== 201) throw new Error(`Create file status ${made.status}`);
+    const tab = made.body.tabs[0].id;
+    const wrote = await api(state, `/tabs/${tab}/parts`, { json: { markdown: 'Dear {{name}},\n\nThank you.' } });
+    if (wrote.status !== 200) throw new Error(`Write parts status ${wrote.status}`);
+    const filled = await api(state, '/fill', { json: { template: made.body.id, data: { name: 'Ada' }, name: 'Letter to {{name}}' } });
+    if (filled.status !== 201) throw new Error(`Fill status ${filled.status} ${JSON.stringify(filled.body)}`);
+    const file = filled.body.files[0];
+    if (file.name !== 'Letter to Ada') throw new Error(`Filled name was ${file.name}`);
+    await page.goto(`${state.url}/f/${file.id}`, { waitUntil: 'networkidle' });
+    await page.getByLabel('Document').getByText('Dear Ada,').waitFor();
+    await page.getByLabel('Document').getByText('Thank you.').waitFor();
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByLabel('Document').getByText('Dear Ada,').waitFor();
+  },
+
+  async 'home-prompt'({ page, state, caption }) {
+    await openHome(page, state, caption, 'Send a Home prompt with Doc selected');
+    await page.getByLabel('Describe what you need').fill('Write a short demo draft');
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.getByRole('heading', { name: 'Demo draft' }).waitFor({ timeout: 20000 });
+    await caption('Reload and confirm the demo draft is still in the new file');
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('heading', { name: 'Demo draft' }).waitFor();
+  },
+
+  async restore({ page, caption }) {
+    let server = await startIsolated();
+    let fileUrl = '';
+    try {
+      await caption('Write a sentence, run the demo model, then restart the server');
+      await page.goto(server.url, { waitUntil: 'networkidle' });
+      await page.getByRole('button', { name: 'Doc Reports, plans, letters and notes' }).click();
+      await page.getByLabel('Document').waitFor();
+      const editor = page.getByLabel('Document');
+      await editor.click();
+      await armSaveWatch(page);
+      await page.keyboard.type('Keep this sentence.');
+      await waitSavedAfterEdit(page);
+      await page.getByLabel('Instruction for the agent').fill('Write a short demo draft');
+      await page.getByRole('button', { name: 'Send' }).click();
+      await page.getByRole('heading', { name: 'Demo draft' }).waitFor({ timeout: 20000 });
+      fileUrl = page.url();
+      const dataDir = server.dataDir;
+      await stopIsolated(server, { removeData: false });
+      server = await startIsolated({ dataDir });
+      await caption('Restore the version before the run and confirm the earlier sentence');
+      if (!fileUrl) throw new Error('The file URL was not saved before the restart');
+      await page.goto(`${server.url}${new URL(fileUrl).pathname}`, { waitUntil: 'networkidle' });
+      await page.getByRole('heading', { name: 'Demo draft' }).waitFor();
+      const activity = await openActivity(page);
+      await activity.getByRole('button', { name: 'Restore the version before' }).click();
+      await page.getByRole('heading', { name: 'Demo draft' }).waitFor({ state: 'detached' });
+      await page.getByLabel('Document').getByText('Keep this sentence.').waitFor();
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.getByLabel('Document').getByText('Keep this sentence.').waitFor();
+      await page.getByRole('heading', { name: 'Demo draft' }).waitFor({ state: 'detached' });
+    } finally {
+      await stopIsolated(server, { removeData: true });
+    }
+  },
+
+  async stop({ page, state, caption }) {
+    await blankFile(page, state, caption, 'Doc');
+    await caption('Start a run and stop it before it finishes');
+    await page.getByLabel('Instruction for the agent').fill('Write a short demo draft');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByRole('button', { name: 'Stop the agent' }).click();
+    const activity = await openActivity(page);
+    await activity.getByText('Stopped before it finished.').waitFor({ timeout: 15000 });
+    await caption('Reload and confirm the run is still marked stopped');
+    await page.reload({ waitUntil: 'networkidle' });
+    const again = await openActivity(page);
+    await again.getByText('Stopped before it finished.').waitFor();
+  },
+
+  async password({ page, context, caption }) {
+    const secret = 'river stone 42';
+    const server = await startIsolated({ password: secret, demo: false });
+    try {
+      await caption('A browser with no password is refused');
+      const bare = await fetch(server.url);
+      if (bare.status !== 401) throw new Error(`No password status ${bare.status}`);
+      await caption('A wrong password is refused');
+      await setBasicAuth(context, 'anyone', 'wrong');
+      const wrong = await page.goto(server.url, { waitUntil: 'domcontentloaded' });
+      if (!wrong || wrong.status() !== 401) throw new Error(`Wrong-password navigation status ${wrong?.status()}`);
+      await caption('The right password opens Home');
+      await setBasicAuth(context, 'anyone', secret);
+      await page.goto(server.url, { waitUntil: 'networkidle' });
+      await page.getByRole('heading', { name: 'What should the agent make?' }).waitFor();
+    } finally {
+      await setBasicAuth(context, '', '');
+      await stopIsolated(server);
+    }
+  },
+};

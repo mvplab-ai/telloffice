@@ -23,4 +23,4 @@ Preconditions: a blank doc is open.
 
 ## Gotchas
 
-- A file needs at least one tab. This recipe does not delete a tab.
+- A file needs at least one tab. Rename and delete are in `tabs-edit`.

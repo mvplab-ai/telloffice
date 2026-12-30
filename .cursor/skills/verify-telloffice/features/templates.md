@@ -24,5 +24,5 @@ Preconditions: Home lists templates.
 
 ## Gotchas
 
-- Sheet and slides templates are deferred to PR C.
+- Sheet and slides templates are in `templates-formats`.
 - Do not accept any non-empty editor text. The headings must match this template.

@@ -1,78 +1,15 @@
 #!/usr/bin/env node
-// Executable checks for every core recipe in the feature map.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  api, armSaveWatch, assertGridValue, blankFile, evidenceDir, mcpCall, openHome,
+  skill, statusOf, stubPrint, waitSavedAfterEdit,
+} from './lib.mjs';
+import { moreRecipes } from './more.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const skill = resolve(here, '..');
-const root = resolve(skill, '../../..');
-const evidenceDir = resolve(process.env.TELLOFFICE_VERIFY_EVIDENCE ?? join(root, 'factory-evidence'));
 const control = join(skill, 'helpers/control.mjs');
-
-const api = async (state, path, init = {}) => {
-  const r = await fetch(`${state.url}/api${path}`, {
-    method: init.method ?? (init.json !== undefined ? 'POST' : 'GET'),
-    headers: { ...(init.json !== undefined ? { 'content-type': 'application/json' } : {}), ...init.headers },
-    body: init.json !== undefined ? JSON.stringify(init.json) : init.body,
-  });
-  const text = await r.text();
-  let body = text;
-  try { body = JSON.parse(text); } catch { /* keep text */ }
-  return { status: r.status, body, headers: r.headers };
-};
-
-const statusOf = page => page.locator('span.saved[role="status"]');
-
-/** Arm a watcher before an edit. A later waitSavedAfterEdit fails if Saving never appeared. */
-async function armSaveWatch(page) {
-  await page.evaluate(() => {
-    const el = document.querySelector('span.saved[role="status"]');
-    window.__sawSaving = el?.textContent === 'Saving';
-    window.__saveObs?.disconnect();
-    const obs = new MutationObserver(() => {
-      if (el?.textContent === 'Saving') window.__sawSaving = true;
-    });
-    if (el) obs.observe(el, { childList: true, characterData: true, subtree: true });
-    window.__saveObs = obs;
-  });
-}
-
-/** Wait until the edit left the stale Saved state, then until the status is Saved again. */
-async function waitSavedAfterEdit(page) {
-  await page.waitForFunction(() => window.__sawSaving === true, null, { timeout: 8000 });
-  await statusOf(page).filter({ hasText: /^Saved$/ }).waitFor({ timeout: 15000 });
-}
-
-async function assertGridValue(page, value) {
-  await page.getByRole('grid', { name: 'Sheet cells' }).getByText(String(value), { exact: true }).waitFor();
-}
-
-async function openHome(page, state, caption, step) {
-  await caption(step);
-  await page.goto(state.url, { waitUntil: 'networkidle' });
-  await page.getByRole('heading', { name: 'What should the agent make?' }).waitFor();
-}
-
-async function blankFile(page, state, caption, formatLabel) {
-  await openHome(page, state, caption, `Open Home and start a blank ${formatLabel}`);
-  const startName = { Doc: 'Doc Reports, plans, letters and notes', Sheet: 'Sheet Budgets, trackers and calculations', Slides: 'Slides Pitches, updates and lessons to present' }[formatLabel];
-  await page.getByRole('button', { name: startName }).click();
-  await page.getByLabel('File name').waitFor();
-  await statusOf(page).filter({ hasText: /^Saved$/ }).waitFor({ timeout: 15000 });
-}
-
-async function mcpCall(url, method, params, id = 1) {
-  const r = await fetch(`${url}/mcp`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-    body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
-  });
-  const text = await r.text();
-  const jsonLine = text.split('\n').map(l => l.replace(/^data:\s*/, '')).find(l => l.startsWith('{')) ?? text;
-  return { status: r.status, body: JSON.parse(jsonLine) };
-}
 
 export const recipes = {
   async docs({ page, state, caption }) {
@@ -84,6 +21,30 @@ export const recipes = {
     await page.keyboard.type('The quarterly plan is ready.');
     await waitSavedAfterEdit(page);
     await editor.getByText('The quarterly plan is ready.').waitFor();
+    await caption('Zoom in and confirm the page scale changes');
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Zoom in', exact: true }).click();
+    const zoom = await page.locator('#tzoom').inputValue();
+    if (zoom !== '125') throw new Error(`Zoom after Zoom in was ${zoom}`);
+    const scale = await page.locator('article.doc').evaluate(el => el.style.zoom);
+    if (scale !== '1.25') throw new Error(`Doc zoom style was ${scale}`);
+    await caption('Print the doc and confirm the print layout shows the sentence');
+    await stubPrint(page);
+    await page.getByRole('button', { name: 'File', exact: true }).click();
+    await page.getByRole('menuitem', { name: /^Print or save as PDF/ }).click();
+    await page.waitForFunction(() => window.__verifyPrinted === true);
+    await page.emulateMedia({ media: 'print' });
+    const printed = await page.evaluate(() => {
+      const doc = document.querySelector('[aria-label="Document"]');
+      const tools = document.querySelector('.toolrow');
+      return {
+        text: doc?.textContent ?? '',
+        tools: tools ? getComputedStyle(tools).display : 'missing',
+      };
+    });
+    if (!printed.text.includes('The quarterly plan is ready.')) throw new Error(`Print layout missed the sentence: ${printed.text}`);
+    if (printed.tools !== 'none') throw new Error(`Print layout still showed the toolbar: ${printed.tools}`);
+    await page.emulateMedia({ media: 'screen' });
     await caption('Reload and confirm the sentence is still there');
     await page.reload({ waitUntil: 'networkidle' });
     await editor.waitFor();
@@ -166,6 +127,18 @@ export const recipes = {
     const name = page.getByLabel('File name');
     await name.fill('Verify notes');
     await name.press('Enter');
+    await page.locator('#fname').waitFor();
+    const renamed = await page.locator('#fname').inputValue();
+    if (renamed !== 'Verify notes') throw new Error(`Rename left the file name ${renamed}`);
+    await caption('Make a second doc from the File menu');
+    const firstUrl = page.url();
+    await page.getByRole('button', { name: 'File', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'New doc', exact: true }).click();
+    await page.waitForURL(url => url.href !== firstUrl);
+    await page.locator('#fname').waitFor();
+    await page.waitForFunction(() => document.querySelector('#fname')?.value === 'Untitled doc');
+    const fresh = await page.locator('#fname').inputValue();
+    if (fresh !== 'Untitled doc') throw new Error(`New doc name was ${fresh}`);
     await page.getByRole('link', { name: 'Files' }).click();
     await page.getByRole('link', { name: 'Open Verify notes' }).waitFor();
     await caption('Delete the file from Home');
@@ -296,6 +269,8 @@ export const recipes = {
     await page.goto(`${state.url}/f/${file.id}`, { waitUntil: 'networkidle' });
     await assertGridValue(page, '4600');
   },
+
+  ...moreRecipes,
 };
 
 function mappedIds() {
@@ -311,12 +286,33 @@ function mappedIds() {
   return ids;
 }
 
+function shardIds(ids) {
+  const spec = process.env.FACTORY_RECIPE_SHARD ?? '';
+  if (!spec) return ids;
+  const m = /^(\d+)\/(\d+)$/.exec(spec);
+  if (!m) throw new Error(`FACTORY_RECIPE_SHARD must look like 1/4, got ${spec}`);
+  const shard = Number(m[1]);
+  const total = Number(m[2]);
+  if (shard < 1 || shard > total) throw new Error(`Shard ${spec} is out of range`);
+  return ids.filter((_, i) => i % total === shard - 1);
+}
+
+function wantsRecord() {
+  if (process.env.TELLOFFICE_VERIFY_RECORD === '1') return true;
+  if (process.env.TELLOFFICE_VERIFY_RECORD === '0') return false;
+  return !process.env.CI;
+}
+
 async function runControl(args) {
   const code = await new Promise(ok => {
     const c = spawn(process.execPath, [control, ...args], { stdio: 'inherit', env: process.env });
     c.on('exit', ok);
   });
   if (code !== 0) throw new Error(`control.mjs ${args.join(' ')} failed`);
+}
+
+async function drive(id, record) {
+  await runControl(record ? ['drive', id, '--record'] : ['drive', id]);
 }
 
 async function main() {
@@ -326,11 +322,13 @@ async function main() {
   for (const id of ids) {
     if (typeof recipes[id] !== 'function') throw new Error(`Recipe ${id} has no executable check`);
   }
-  const only = process.argv[2];
-  const runIds = only ? [only] : ids;
+  const only = process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : '';
+  const runIds = only ? [only] : shardIds(ids);
   if (only && !ids.includes(only)) throw new Error(`Recipe ${only} is not in the feature map`);
+  if (!runIds.length) throw new Error('This shard lists zero recipes');
   const results = [];
   let launched = false;
+  const record = wantsRecord() || process.argv.includes('--record');
   try {
     if (!existsSync(process.env.TELLOFFICE_VERIFY_STATE ?? join(evidenceDir, 'state.json'))) {
       await runControl(['launch']);
@@ -339,9 +337,12 @@ async function main() {
     await runControl(['doctor']);
     for (const id of runIds) {
       try {
-        await runControl(['drive', id, '--record']);
+        await drive(id, record);
         results.push({ id, result: 'pass' });
       } catch (e) {
+        if (!record) {
+          try { await drive(id, true); } catch { /* keep the first failure */ }
+        }
         results.push({ id, result: 'fail', error: e instanceof Error ? e.message : String(e) });
         writeFileSync(join(evidenceDir, 'recipes.json'), JSON.stringify(results, null, 2));
         throw e;
@@ -351,7 +352,7 @@ async function main() {
     writeFileSync(join(evidenceDir, 'recipes.json'), JSON.stringify(results, null, 2));
     console.log(`Ran ${results.length} recipes`);
   } finally {
-    if (launched || process.env.TELLOFFICE_VERIFY_CLEANUP === '1') await runControl(['cleanup']).catch(() => {});
+    if (launched || process.env.TELLOFFICE_VERIFY_CLEANUP === '1') await runControl(['cleanup']);
   }
 }
 

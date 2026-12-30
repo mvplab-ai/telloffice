@@ -146,6 +146,7 @@ async function withBrowser(record, fn) {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({
     viewport: VIEW,
+    permissions: ['clipboard-read', 'clipboard-write'],
     ...(record ? { recordVideo: { dir: videoDir, size: VIEW } } : {}),
   });
   await context.addInitScript(() => {

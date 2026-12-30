@@ -27,4 +27,4 @@ Preconditions: doctor reports a healthy demo server.
 ## Gotchas
 
 - The full key is shown once. Copy it from the page before leaving.
-- Password login in the browser is covered by `apps/server/test/password.test.ts`. A second password server is deferred to PR C.
+- The browser password prompt is in recipe `password`.

@@ -29,3 +29,4 @@ Preconditions: doctor reports a healthy demo server.
 
 - Use the name box to jump to a cell, then the formula bar to type.
 - The formula bar of A3 shows the formula, not 30. Assert 30 on the grid.
+- Charts, filters, rules and extra sheets are in `sheets-tools`. Currency, merge, freeze and sort are in `sheets-format`.

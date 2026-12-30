@@ -29,11 +29,11 @@ Each feature file starts with an H1 and one paragraph. It then uses `Sub-feature
 
 ## Features
 
-- [Docs](./docs.md) types in a doc and checks the text after reload.
+- [Docs](./docs.md) types in a doc, zooms the page, checks the print layout, and checks the text after reload.
 - [Sheets](./sheets.md) enters a SUM formula and checks the result.
 - [Slides](./slides.md) adds a title slide and checks it after reload.
 - [Agent runs](./agent-runs.md) runs the demo model, then Undo and Keep.
-- [Files](./files.md) renames and deletes a file from Home.
+- [Files](./files.md) makes a second doc, then renames and deletes a file from Home.
 - [Models](./models.md) checks that the demo model is connected.
 - [Comments](./comments.md) leaves a note and checks it after reload.
 - [Templates](./templates.md) starts from a template and checks the content.
@@ -41,5 +41,21 @@ Each feature file starts with an H1 and one paragraph. It then uses `Sub-feature
 - [Sharing and access](./sharing-access.md) makes a read-only key and refuses a write and a cross-site request.
 - [HTTP API](./api.md) writes a doc through the API and opens it in the browser.
 - [MCP](./mcp.md) writes a sheet through MCP and checks the total.
+- [Doc formatting](./docs-format.md) applies bold, italic, a heading, Lora, a table row and a picture.
+- [Doc blocks](./docs-blocks.md) adds lists, a quote, a code block, a divider, a link and an outline heading.
+- [Sheet tools](./sheets-tools.md) adds a sheet, a filter, a rule and a chart.
+- [Sheet formats](./sheets-format.md) formats currency, merges, freezes, sorts, fills, copies, wraps and fits a column.
+- [Slides present](./slides-present.md) changes layout and theme, presents, and prints each distinct slide in order.
+- [Slides edit](./slides-edit.md) writes notes, duplicates a slide, edits a table, and adds, orders, moves and deletes parts and slides.
+- [Comments that ask the agent](./comments-agent.md) starts a run from a comment.
+- [Comment threads](./comments-thread.md) replies, resolves and reopens a note.
+- [Sheet and slides templates](./templates-formats.md) starts Monthly budget and Pitch deck.
+- [Rename and delete a tab](./tabs-edit.md) renames a tab and deletes it.
+- [Import and export](./import-export.md) opens CSV, Word and Excel, and downloads PowerPoint, HTML and plain text.
+- [Convert and fill](./convert-fill.md) converts a file and fills a template.
+- [Home prompt](./home-prompt.md) starts a run from Home.
+- [Restore](./restore.md) restores the version before a run after a restart.
+- [Stop](./stop.md) stops a run in progress.
+- [Browser password](./password.md) refuses a wrong password and admits the right one.
 
-The concurrent-edit, upgrade, monkey, property and touched-recipe checks are in `../checks/` and `scripts/touched_recipes.mjs`. `scripts/factory_check.sh` runs them.
+The concurrent-edit, upgrade, monkey, property and touched-recipe checks are in `../checks/` and `scripts/touched_recipes.mjs`. `scripts/factory_check.sh` runs them. CI shards the recipes.
