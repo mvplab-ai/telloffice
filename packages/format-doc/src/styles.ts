@@ -2,7 +2,7 @@
 // Definitions live in an optional Y.Map. Blocks keep their stored type and level.
 import * as Y from 'yjs';
 import { z } from 'zod';
-import { colour, fontCss, fontName } from '@telloffice/kernel/look';
+import { colour, FONTS, fontName } from '@telloffice/kernel/look';
 import { fail, type FormatTool, type ToolResult } from '@telloffice/kernel/kit';
 import { topLevel } from './model.ts';
 
@@ -28,6 +28,12 @@ const SELECTOR: Record<StyleName, string> = {
 export function styleName(input: string): StyleName | null {
   return ALIAS[input.trim().toLowerCase().replace(/[_-]+/g, ' ')] ?? null;
 }
+/** CSS for a style font. Match a known name, else keep a quoted fallback. Do not run the shared squash regex on this input. */
+function styleFont(name: string): string {
+  const want = name.trim().toLowerCase();
+  const hit = FONTS.find(f => f.name.toLowerCase() === want);
+  return hit ? hit.css : `"${name.trim().replace(/["\\;{}<>]/g, '')}", serif`;
+}
 
 const stylesMap = (doc: Y.Doc): Y.Map<unknown> | null => (doc.share.has(STYLES_ROOT) ? doc.getMap(STYLES_ROOT) : null);
 
@@ -35,7 +41,7 @@ const stylesMap = (doc: Y.Doc): Y.Map<unknown> | null => (doc.share.has(STYLES_R
 export function cleanDef(raw: unknown): StyleDef {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const src = raw as Record<string, unknown>, out: StyleDef = {};
-  if (typeof src.font === 'string' && src.font.trim() && src.font.trim().length <= 80) out.font = fontCss(src.font);
+  if (typeof src.font === 'string' && src.font.trim() && src.font.trim().length <= 80) out.font = styleFont(src.font);
   if (typeof src.size === 'number' && src.size >= 1 && src.size <= 200) out.size = src.size;
   if (typeof src.color === 'string') { const c = colour(src.color); if (c) out.color = c; }
   if (typeof src.bold === 'boolean') out.bold = src.bold;
@@ -126,7 +132,7 @@ export const setStyleTool: FormatTool<SetStyleInput> = {
     if (input.font !== undefined) {
       if (input.font?.trim()) {
         if (input.font.trim().length > 80) return fail('That font name is too long. Use a name of 80 characters or fewer.');
-        next.font = fontCss(input.font);
+        next.font = styleFont(input.font);
       } else delete next.font;
     }
     if (input.size !== undefined) { if (input.size) next.size = input.size; else delete next.size; }
