@@ -8,6 +8,7 @@ Each user-facing feature is covered by a recipe, covered by an existing test, a 
 | Docs: print or save as PDF | covered | recipe `docs` |
 | Docs: zoom | covered | recipe `docs` |
 | Docs: formatting, tables, pictures, fonts, italic, undo, table rows | covered | recipe `docs-format` |
+| Docs: font in new table cells | covered | recipe `docs-table-font` |
 | Docs: lists, links, outline, numbered list, quote, code, divider | covered | recipe `docs-blocks` |
 | Sheets: formula result | covered | recipe `sheets` |
 | Sheets: charts, filters, rules, extra sheets | covered | recipe `sheets-tools` |

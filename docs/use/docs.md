@@ -217,6 +217,8 @@ A click on a link in the editor does not open the page. This lets you edit the l
 
 The grid goes to a maximum of 8 rows by 8 columns. You can add more rows and columns later. **Insert** > **Table** and **Table** > **Insert table** add a table of 3 rows by 3 columns. A new table has a header row.
 
+A new table takes the font of the text around it. If that text has no font, the table uses the default font. This font is a starting point. You can change it later.
+
 ### Change a table
 
 Click in a cell, then use the **Table** menu.
@@ -254,7 +256,7 @@ Add a column "Owner" to the timeline table
 Make the header row of the budget table light blue
 ```
 
-A table that the agent makes can have a maximum of 200 rows and 26 columns.
+A table that the agent makes can have a maximum of 200 rows and 26 columns. The agent stores the same font on a new table as the editor.
 
 ## Pictures
 

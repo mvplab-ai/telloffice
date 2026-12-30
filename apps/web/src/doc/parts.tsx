@@ -7,6 +7,8 @@ import { Table, TableCell, TableHeader, TableRow, TableView } from '@tiptap/exte
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import type * as Y from 'yjs';
+import { findBlock, fontAround, takeDocFont, topLevel } from '@telloffice/format-doc';
 import { I, addIcons } from '../icons.tsx';
 import type { ViewNote } from '../views.tsx';
 
@@ -45,11 +47,67 @@ const cellFill = {
     renderHTML: (a: { backgroundColor?: string | null }) => (a.backgroundColor ? { 'data-fill': a.backgroundColor, style: `background-color:${a.backgroundColor}` } : {}),
   },
 };
+/** The font a new table took from the doc, stored on the table so empty cells can take it when someone types. */
+const tableFont = {
+  font: {
+    default: null,
+    parseHTML: (el: HTMLElement) => el.getAttribute('data-font'),
+    renderHTML: (a: { font?: string | null }) => (a.font ? { 'data-font': a.font } : {}),
+  },
+};
+const cellKey = (cell: PMNode) => {
+  const id = cell.firstChild?.attrs.id;
+  return id ? String(id) : '';
+};
+/** Ids of table cells that still have no words, so a later first keystroke can take the table font. */
+function emptyCells(doc: PMNode) {
+  const ids = new Set<string>();
+  doc.descendants(node => {
+    if ((node.type.name === 'tableCell' || node.type.name === 'tableHeader') && !node.textContent) {
+      const id = cellKey(node);
+      if (id) ids.add(id);
+    }
+  });
+  return ids;
+}
+/** The table font is a starting point: apply it only when an empty cell first gets words. */
+const TableDocFont = Extension.create({
+  name: 'tableDocFont',
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      appendTransaction(trs, old, state) {
+        if (!trs.some(tr => tr.docChanged)) return null;
+        const mark = state.schema.marks.textStyle;
+        if (!mark) return null;
+        const wasEmpty = emptyCells(old.doc);
+        let tr = state.tr, changed = false;
+        state.doc.descendants((node, pos) => {
+          if (node.type.name !== 'table' || !node.attrs.font) return;
+          const font = String(node.attrs.font);
+          node.descendants((cell, at) => {
+            if (cell.type.name !== 'tableCell' && cell.type.name !== 'tableHeader') return;
+            if (!cell.textContent || !wasEmpty.has(cellKey(cell))) return;
+            cell.descendants((child, inner) => {
+              if (!child.isText) return;
+              const style = child.marks.find(m => m.type === mark);
+              if (style?.attrs.fontFamily) return;
+              const from = pos + 1 + at + 1 + inner;
+              tr = tr.addMark(from, from + child.nodeSize, mark.create({ ...style?.attrs, fontFamily: font }));
+              changed = true;
+            });
+          });
+        });
+        return changed ? tr : null;
+      },
+    })];
+  },
+});
 export const TableParts = [
-  Table.configure({ resizable: true, cellMinWidth: 48, View: DocTableView }),
+  Table.extend({ addAttributes() { return { ...this.parent?.(), ...tableFont }; } }).configure({ resizable: true, cellMinWidth: 48, View: DocTableView }),
   TableRow,
   TableCell.extend({ addAttributes() { return { ...this.parent?.(), ...cellFill }; } }),
   TableHeader.extend({ addAttributes() { return { ...this.parent?.(), ...cellFill }; } }),
+  TableDocFont,
 ];
 
 /** After a table or picture is put at the very end, add an empty line under it so there is somewhere to keep writing. */
@@ -57,9 +115,17 @@ function keepLineBelow(editor: Editor) {
   const last = editor.state.doc.lastChild;
   if (last && (last.type.name === 'table' || last.type.name === 'image')) editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, editor.schema.nodes.paragraph!.create()));
 }
-export function insertTable(editor: Editor, rows: number, cols: number) {
+export function insertTable(editor: Editor, rows: number, cols: number, doc: Y.Doc) {
   editor.chain().focus().insertTable({ rows, cols, withHeaderRow: true }).run();
   keepLineBelow(editor);
+  const { $from } = editor.state.selection;
+  let id = '';
+  for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'table') { id = String($from.node(d).attrs.id ?? ''); break; }
+  const hit = id ? findBlock(doc, id) : null;
+  if (!hit) return;
+  const font = fontAround(topLevel(doc), hit.index);
+  takeDocFont(hit.node, font);
+  if (font) editor.commands.updateAttributes('table', { font });
 }
 
 /** A grid to drag across: pick how many rows and columns the new table has. */

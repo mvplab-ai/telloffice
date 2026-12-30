@@ -67,7 +67,7 @@ export function DocView(props: ViewProps) {
   return (
     <div className="work">
       {editor && menus && createPortal(<Menus editor={editor} doc={doc} view={view} tabId={tabId} onComment={onComment} />, menus)}
-      {editor && <div className="toolrow"><Toolbar editor={editor} view={view} onComment={onComment} /></div>}
+      {editor && <div className="toolrow"><Toolbar editor={editor} doc={doc} view={view} onComment={onComment} /></div>}
       <div className="cols">
         {rail && <nav className="rail" aria-label="Outline">
           <h3>Outline</h3>
@@ -160,7 +160,7 @@ function Menus({ editor, doc, view, tabId, onComment }: { editor: Editor; doc: Y
     { label: 'Actual size (100%)', on: view.zoom === 100, run: () => view.setZoom(100) },
   ];
   const insert: MenuItem[] = [
-    { label: 'Table', icon: 'table', run: () => insertTable(editor, 3, 3) },
+    { label: 'Table', icon: 'table', run: () => insertTable(editor, 3, 3, doc) },
     { label: 'Picture from this computer', icon: 'image', run: () => pickImage(f => { void insertImages(editor, [f]); }) },
     { label: 'Comment', icon: 'comment', disabled: !hasSelection, run: onComment },
     sep,
@@ -191,7 +191,7 @@ function Menus({ editor, doc, view, tabId, onComment }: { editor: Editor; doc: Y
   ];
   const cell = (label: string, run: () => void, disabled = !inTable, more: Partial<MenuItem> = {}): MenuItem => ({ label, disabled, run, ...more });
   const table: MenuItem[] = [
-    { label: 'Insert table', icon: 'table', run: () => insertTable(editor, 3, 3) },
+    { label: 'Insert table', icon: 'table', run: () => insertTable(editor, 3, 3, doc) },
     sep,
     cell('Insert row above', () => c().addRowBefore().run()),
     cell('Insert row below', () => c().addRowAfter().run()),
@@ -280,7 +280,7 @@ const LineSpacing = Extension.create({
 });
 
 /** Hand controls for text, in the order word processors use. Everything here can also be asked of the agent, which stores the same formatting. */
-export function Toolbar({ editor, view, onComment }: { editor: Editor; view: ViewState; onComment?(): void }) {
+export function Toolbar({ editor, doc, view, onComment }: { editor: Editor; doc: Y.Doc; view: ViewState; onComment?(): void }) {
   const style = editor.isActive('heading', { level: 1 }) ? '1' : editor.isActive('heading', { level: 2 }) ? '2' : editor.isActive('heading', { level: 3 }) ? '3' : 'p';
   const ts = editor.getAttributes('textStyle') as { fontFamily?: string | null; fontSize?: string | null; color?: string | null; backgroundColor?: string | null };
   const font = ts.fontFamily ?? '', size = /^([\d.]+)pt$/.exec(ts.fontSize ?? '')?.[1] ?? '';
@@ -340,7 +340,7 @@ export function Toolbar({ editor, view, onComment }: { editor: Editor; view: Vie
       <B n="ul" label="Bulleted list" on={editor.isActive('bulletList')} run={() => c().toggleBulletList().run()} />
       <B n="ol" label="Numbered list" on={editor.isActive('orderedList')} run={() => c().toggleOrderedList().run()} />
       <span className="sep" />
-      <Pop icon="table" label="Insert a table" width={196}>{close => <TablePicker onPick={(rows, cols) => { insertTable(editor, rows, cols); close(); }} />}</Pop>
+      <Pop icon="table" label="Insert a table" width={196}>{close => <TablePicker onPick={(rows, cols) => { insertTable(editor, rows, cols, doc); close(); }} />}</Pop>
       <B n="image" label="Insert a picture from this computer" run={() => pickImage(f => { void insertImages(editor, [f]); })} />
       <B n="comment" label="Comment on the selection" disabled={editor.state.selection.empty} run={() => onComment?.()} />
       {editor.isActive('table') && <ColourPick icon="fill" label="Cell background" value={(editor.getAttributes('tableCell').backgroundColor ?? editor.getAttributes('tableHeader').backgroundColor ?? null) as string | null} colours={SOFT_COLOURS} none="No fill" onPick={v => { c().setCellAttribute('backgroundColor', v).run(); }} />}

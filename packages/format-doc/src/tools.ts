@@ -6,7 +6,7 @@ import { BLOCK_TYPES, IMAGE_ALIGN, buildBlock, describe, findBlock, fragment, im
 import { MAX_COLS, MAX_ROWS, addColumn, addRow, grid, pipeRows, removeColumn, removeRow, setCell, setHeader, styleCells } from './table.ts';
 import { FONT_NAMES_NOTE } from '@telloffice/kernel/look';
 import { fontCss } from '@telloffice/kernel/look';
-import { ALIGNMENTS, type Look, applyLook, attrsAt, colour, formatBlock, formatRange, lookOf, type Alignment, type TextFormat } from './format.ts';
+import { ALIGNMENTS, type Look, applyLook, attrsAt, colour, fontAround, formatBlock, formatRange, lookOf, takeDocFont, type Alignment, type TextFormat } from './format.ts';
 
 import { applyTool as apply, fail, type FormatTool, type ToolResult } from '@telloffice/kernel/kit';
 export type { ToolResult };
@@ -89,7 +89,12 @@ export const insertBlocks: DocTool<{ after: string; blocks: BlockInput[] }> = {
     if (typeof bad === 'string') return fail(bad);
     const nodes = blocks.map(b => buildBlock(b));
     fragment(doc).insert(at, nodes);
-    nodes.forEach((n, i) => { if (n instanceof Y.XmlElement) applyLook(n, looks[i] as Look); });
+    nodes.forEach((n, i) => {
+      if (!(n instanceof Y.XmlElement)) return;
+      const look = looks[i] as Look;
+      applyLook(n, look);
+      if (n.nodeName === 'table') takeDocFont(n, look.font ?? fontAround(topLevel(doc), at + i));
+    });
     const made = nodes.map(n => String(n.getAttribute('id')));
     return { ok: true, message: `Inserted ${made.length} block(s) with ids: ${made.join(', ')}`, changed: made };
   },
