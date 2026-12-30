@@ -1,7 +1,7 @@
 // Shared launch, API and evidence helpers for the PR B factory checks.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -162,6 +162,18 @@ export function docker(args, opts = {}) {
 
 export function dockerAvailable() {
   return docker(['info']).status === 0;
+}
+
+/** Docker images often chown a bind mount to another uid. Give the folder back to this user. */
+export function reclaimDataDir(dataDir, image) {
+  if (!dataDir || !existsSync(dataDir)) return;
+  try { chmodSync(dataDir, 0o700); } catch { /* may already belong to another uid */ }
+  if (!dockerAvailable()) return;
+  const uid = process.getuid?.() ?? 1000;
+  const gid = process.getgid?.() ?? 1000;
+  const tag = image ?? 'ghcr.io/mvplab-ai/telloffice:0.2.0';
+  docker(['run', '--rm', '--user', '0', '--entrypoint', 'chown', '-v', `${dataDir}:/data`, tag, '-R', `${uid}:${gid}`, '/data']);
+  try { chmodSync(dataDir, 0o700); } catch { /* startCurrent will fail if this did not work */ }
 }
 
 export function mulberry32(seed) {

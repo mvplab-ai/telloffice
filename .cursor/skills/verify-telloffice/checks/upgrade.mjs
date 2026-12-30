@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import {
   VIEW, api, armSaveWatch, cellsValues, docker, dockerAvailable, evidenceDir, fail, freePort,
-  openFile, partsText, root, sleep, startCurrent, stopServer, uniqueId, waitHealth,
+  openFile, partsText, reclaimDataDir, root, sleep, startCurrent, stopServer, uniqueId, waitHealth,
   waitSavedAfterEdit, writeResult,
 } from './lib.mjs';
 
@@ -178,6 +178,7 @@ async function main() {
     old = await startOld(dataDir);
     const ids = await writeOnOld(old.url);
     await stopServer(old, { removeData: false });
+    reclaimDataDir(dataDir, IMAGE);
     if (old.tagDir) {
       spawnSync('git', ['-C', root, 'worktree', 'remove', '--force', old.tagDir]);
     }
@@ -193,13 +194,14 @@ async function main() {
       await stopServer(old, { removeData: false });
       if (old.tagDir) spawnSync('git', ['-C', root, 'worktree', 'remove', '--force', old.tagDir]);
     }
-    if (current) await stopServer(current, { removeData: true });
-    else rmSync(dataDir, { recursive: true, force: true });
+    if (current) await stopServer(current, { removeData: false });
+    reclaimDataDir(dataDir, IMAGE);
+    rmSync(dataDir, { recursive: true, force: true });
   }
 }
 
 main().catch(e => {
-  console.error(e instanceof Error ? e.message : e);
+  console.error(e instanceof Error ? e.stack || e.message : e);
   writeResult(NAME, { name: NAME, result: 'fail', error: e instanceof Error ? e.message : String(e) });
   process.exit(1);
 });
