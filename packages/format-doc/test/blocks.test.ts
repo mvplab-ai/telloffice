@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
-import { applyTool, docKit, docThumb, findBlock, listBlocks, lookOf, outline, plainText, toMarkdown } from '../src/index.ts';
+import { applyTool, docKit, docThumb, findBlock, fontCss, listBlocks, lookOf, outline, plainText, toMarkdown } from '../src/index.ts';
 import { grid } from '../src/table.ts';
 import { markdownBlocks } from '../src/text.ts';
 
@@ -53,6 +53,34 @@ describe('tables', () => {
     expect(lookOf(findBlock(doc, id)!.node).font).toContain('Inter');
     expect(run(doc, 'edit_text', { id, find: 'Two rounds', replace: 'Three rounds' }).ok).toBe(true);
     expect(rows(doc, id)[1]![2]).toBe('Three rounds');
+  });
+
+  it('gives a new table the font of the surrounding text', () => {
+    const doc = new Y.Doc();
+    expect(run(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Body in Lora', font: 'Lora' }] }).ok).toBe(true);
+    const r = run(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'table', rows: [['North', 'East'], ['South', 'West']] }] });
+    expect(r.ok, r.message).toBe(true);
+    const table = findBlock(doc, r.changed[0]!)!.node;
+    expect(lookOf(table).font).toBe(fontCss('Lora'));
+    expect(table.getAttribute('font')).toBe(fontCss('Lora'));
+    expect(edit(doc, r.changed[0]!, { action: 'set_cell', row: 2, column: 2, text: 'West wind' }).ok).toBe(true);
+    expect(lookOf(table).font).toBe(fontCss('Lora'));
+  });
+
+  it('leaves a new table in the default font when the doc has no font, and does not restyle an existing table', () => {
+    const doc = new Y.Doc();
+    expect(run(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Plain body' }] }).ok).toBe(true);
+    const first = run(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'table', rows: [['A', 'B'], ['C', 'D']] }] });
+    expect(first.ok, first.message).toBe(true);
+    const old = findBlock(doc, first.changed[0]!)!.node;
+    expect(lookOf(old).font).toBeUndefined();
+    expect(old.getAttribute('font')).toBeUndefined();
+    expect(run(doc, 'format', { ids: [first.changed[0]!], font: 'Inter' }).ok).toBe(true);
+    expect(run(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Now Lora', font: 'Lora' }] }).ok).toBe(true);
+    const second = run(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'table', rows: [['E', 'F'], ['G', 'H']] }] });
+    expect(second.ok, second.message).toBe(true);
+    expect(lookOf(old).font).toBe(fontCss('Inter'));
+    expect(lookOf(findBlock(doc, second.changed[0]!)!.node).font).toBe(fontCss('Lora'));
   });
 
   it('gives a new row or column the font of the table it joins', () => {

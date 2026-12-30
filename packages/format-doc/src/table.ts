@@ -82,6 +82,7 @@ export function setCell(table: Y.XmlElement, row: number, col: number, text: str
   const cell = g.at[row]![col];
   if (!cell) return `Row ${row + 1} has no cell in column ${col + 1}.`;
   const look = lookOf(cell.el); // new words keep the alignment, font and colour the cell had throughout
+  if (!look.font) { const font = table.getAttribute('font'); if (typeof font === 'string' && font) look.font = font; }
   cell.el.delete(0, cell.el.length);
   cell.el.insert(0, text.split('\n').map(para));
   applyLook(cell.el, look);
@@ -101,6 +102,12 @@ function borrowed(fresh: Y.XmlElement, from: (Cell | undefined)[], align: boolea
   const first = from.find(Boolean);
   return first && align && first.el.nodeName === fresh.nodeName ? { align: lookOf(first.el).align } : {};
 }
+/** A new cell with no neighbour font still takes the font stored on the table. */
+function withTableFont(table: Y.XmlElement, look: Look): Look {
+  if (look.font) return look;
+  const font = table.getAttribute('font');
+  return typeof font === 'string' && font ? { ...look, font } : look;
+}
 
 export function addRow(table: Y.XmlElement, at: number | undefined, cells: string[] = []): string | null {
   const g = grid(table);
@@ -114,7 +121,7 @@ export function addRow(table: Y.XmlElement, at: number | undefined, cells: strin
     const cell = buildCell(cells[c] ?? '', top || (c === 0 && headerColumn(g)));
     // The row above is the better guide, unless it is the header row and this is not.
     const guide = [above, below].find(x => x && x.el.nodeName === cell.nodeName) ?? above ?? below;
-    fresh.push(cell); looks.push(borrowed(cell, [guide, above, below], true));
+    fresh.push(cell); looks.push(withTableFont(table, borrowed(cell, [guide, above, below], true)));
   }
   if (top) {
     const keepFirst = headerColumn(g), old = g.rowEls[0]!;
@@ -162,7 +169,7 @@ export function addColumn(table: Y.XmlElement, at: number | undefined, cells: st
     }
     const mine = g.cells.filter(x => x.row === r);
     const header = mine.length > 0 && mine.every(x => x.el.nodeName === 'tableHeader');
-    const cell = buildCell(cells[r] ?? '', header || (where === 0 && firstIsHeader)), look = borrowed(cell, [left, right, ...mine], false);
+    const cell = buildCell(cells[r] ?? '', header || (where === 0 && firstIsHeader)), look = withTableFont(table, borrowed(cell, [left, right, ...mine], false));
     g.rowEls[r]!.insert(mine.filter(x => x.col < where).length, [cell]);
     applyLook(cell, look);
   }

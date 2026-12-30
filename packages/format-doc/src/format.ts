@@ -99,6 +99,34 @@ export function applyLook(node: Y.XmlElement, look: Look): void {
     for (const [i, n, s] of jobs) t.format(i, n, { textStyle: s });
   }
 }
+/** True when a block has words, so an empty line does not hide the font of the text around it. */
+function hasWords(node: Y.XmlElement): boolean {
+  return walk(node).texts.some(t => t.length > 0);
+}
+
+/** The font of the text around `at`. Empty blocks are skipped. A neighbour with words and no font means the default font. */
+export function fontAround(blocks: Y.XmlElement[], at: number): string | undefined {
+  const scan = (start: number, step: number): { hit: boolean; font?: string } => {
+    for (let i = start; i >= 0 && i < blocks.length; i += step) {
+      const node = blocks[i]!;
+      if (i === at && node.nodeName === 'table') continue;
+      const font = lookOf(node).font;
+      if (font) return { hit: true, font };
+      if (hasWords(node)) return { hit: true };
+    }
+    return { hit: false };
+  };
+  const before = scan(at - 1, -1);
+  return before.hit ? before.font : scan(at + 1, 1).font;
+}
+
+/** Remember the doc font on a new table and put that font on any words the cells already hold. */
+export function takeDocFont(table: Y.XmlElement, font: string | undefined): void {
+  if (!font) return;
+  table.setAttribute('font', font);
+  applyLook(table, { font });
+}
+
 /** A short note for the model, such as "centered, Georgia, 14pt, #1D4ED8". Empty when the block has no special formatting. */
 export function lookNote(node: Y.XmlElement): string {
   const l = lookOf(node);

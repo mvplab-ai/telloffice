@@ -128,6 +128,92 @@ export const moreRecipes = {
     await editor.locator('img').waitFor();
   },
 
+  async 'docs-table-font'({ page, state, caption }) {
+    const fontOf = text => page.evaluate(want => {
+      const root = document.querySelector('[aria-label="Document"]');
+      const nodes = [...(root?.querySelectorAll('span, p, td, th') ?? [])].filter(n => n.textContent === want);
+      const el = nodes.find(n => n.tagName === 'SPAN') ?? nodes[0];
+      return el ? getComputedStyle(el).fontFamily : '';
+    }, text);
+    const setLora = async editor => {
+      await editor.locator('p').filter({ hasText: 'Body in Lora' }).click({ clickCount: 3 });
+      await page.getByRole('button', { name: 'Font' }).click();
+      await page.getByLabel('Find a font').fill('Lora');
+      await armSaveWatch(page);
+      await page.getByRole('button', { name: 'Lora', exact: true }).click();
+      await waitSavedAfterEdit(page);
+    };
+    const insertTable = async () => {
+      await page.getByRole('button', { name: 'Insert a table' }).click();
+      await armSaveWatch(page);
+      await page.getByRole('button', { name: '2 rows by 2 columns' }).click();
+      await waitSavedAfterEdit(page);
+    };
+
+    await blankFile(page, state, caption, 'Doc');
+    await caption('Insert a table in a default-font doc and type in a cell');
+    const plain = await typeDoc(page, 'Plain body');
+    await plain.click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await insertTable();
+    await plain.locator('table td, table th').first().click();
+    await armSaveWatch(page);
+    await page.keyboard.type('Plain cell');
+    await waitSavedAfterEdit(page);
+    await plain.locator('table').getByText('Plain cell', { exact: true }).waitFor();
+    const plainFont = await fontOf('Plain cell');
+    if (!/Newsreader/i.test(plainFont) || /Lora/i.test(plainFont)) throw new Error(`Default table cell font was ${plainFont}`);
+
+    await blankFile(page, state, caption, 'Doc');
+    await caption('Set Lora, insert a table and type in two cells');
+    const editor = await typeDoc(page, 'Body in Lora');
+    await setLora(editor);
+    const bodyFont = await fontOf('Body in Lora');
+    if (!/Lora/i.test(bodyFont)) throw new Error(`Doc font was ${bodyFont}`);
+    await editor.locator('p').filter({ hasText: 'Body in Lora' }).click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await insertTable();
+    await editor.locator('table td, table th').first().click();
+    await armSaveWatch(page);
+    await page.keyboard.type('North');
+    await waitSavedAfterEdit(page);
+    await editor.locator('table td').first().click();
+    await armSaveWatch(page);
+    await page.keyboard.type('South');
+    await waitSavedAfterEdit(page);
+    await editor.locator('table').getByText('North', { exact: true }).waitFor();
+    await editor.locator('table').getByText('South', { exact: true }).waitFor();
+    const northFont = await fontOf('North');
+    const southFont = await fontOf('South');
+    if (!/Lora/i.test(northFont)) throw new Error(`Hand table header font was ${northFont}`);
+    if (!/Lora/i.test(southFont)) throw new Error(`Hand table body font was ${southFont}`);
+
+    await caption('Reload and confirm the hand-typed cells keep Lora');
+    await page.reload({ waitUntil: 'networkidle' });
+    await editor.locator('table').getByText('North', { exact: true }).waitFor();
+    const northReload = await fontOf('North');
+    const southReload = await fontOf('South');
+    if (!/Lora/i.test(northReload)) throw new Error(`Header font after reload was ${northReload}`);
+    if (!/Lora/i.test(southReload)) throw new Error(`Body font after reload was ${southReload}`);
+
+    await caption('Insert a table through the agent tools and confirm Lora');
+    const fileId = new URL(page.url()).pathname.split('/').filter(Boolean).pop();
+    const file = await api(state, `/files/${fileId}`);
+    const tab = file.body.tabs?.[0]?.id;
+    if (!tab) throw new Error(`No tab on file ${fileId}`);
+    const wrote = await api(state, `/tabs/${tab}/parts`, { json: { after: 'end', parts: [{ type: 'table', rows: [['Agent cell', 'B2'], ['A2', 'B2']] }] } });
+    if (wrote.status !== 200) throw new Error(`Agent table status ${wrote.status} ${JSON.stringify(wrote.body)}`);
+    await editor.locator('table').nth(1).getByText('Agent cell', { exact: true }).waitFor();
+    const agentFont = await fontOf('Agent cell');
+    if (!/Lora/i.test(agentFont)) throw new Error(`Agent table font was ${agentFont}`);
+    await page.reload({ waitUntil: 'networkidle' });
+    await editor.locator('table').getByText('Agent cell', { exact: true }).waitFor();
+    const agentReload = await fontOf('Agent cell');
+    if (!/Lora/i.test(agentReload)) throw new Error(`Agent table font after reload was ${agentReload}`);
+  },
+
   async 'docs-blocks'({ page, state, caption }) {
     await blankFile(page, state, caption, 'Doc');
     const editor = page.getByLabel('Document');
