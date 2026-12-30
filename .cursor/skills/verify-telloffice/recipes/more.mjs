@@ -258,6 +258,71 @@ export const moreRecipes = {
     if (!/Newsreader/i.test(agentClearedReload) || /Lora/i.test(agentClearedReload)) throw new Error(`Agent cell after clear and reload was ${agentClearedReload}`);
   },
 
+  async 'docs-styles'({ page, state, caption }) {
+    const look = text => page.evaluate(want => {
+      const root = document.querySelector('[aria-label="Document"]');
+      const nodes = [...(root?.querySelectorAll('h1, h2, h3, p, span') ?? [])].filter(n => n.textContent === want);
+      const el = nodes.find(n => n.tagName === 'SPAN') ?? nodes[0];
+      if (!el) return { color: '', size: '', font: '' };
+      const s = getComputedStyle(el);
+      return { color: s.color, size: s.fontSize, font: s.fontFamily };
+    }, text);
+    await caption('Create a doc with two headings and one paragraph');
+    await page.goto(state.url, { waitUntil: 'domcontentloaded' });
+    const made = await api(state, '/files', { json: { name: 'Named styles', format: 'doc' } });
+    if (made.status !== 201) throw new Error(`Create file status ${made.status}`);
+    const tab = made.body.tabs[0].id;
+    const wrote = await api(state, `/tabs/${tab}/parts`, { json: { parts: [
+      { type: 'heading', level: 2, text: 'Alpha' },
+      { type: 'heading', level: 2, text: 'Beta' },
+      { type: 'paragraph', text: 'Body line' },
+    ] } });
+    if (wrote.status !== 200) throw new Error(`Write parts status ${wrote.status} ${JSON.stringify(wrote.body)}`);
+    const parts = await api(state, `/tabs/${tab}/parts`);
+    const beta = (parts.body.parts ?? []).find(p => p.text === 'Beta');
+    if (!beta?.id) throw new Error('Beta heading id missing');
+    await caption('Give Beta a direct colour, then change the Heading style');
+    const direct = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'format', input: { ids: [beta.id], color: '#B42318' } }] } });
+    if (direct.status !== 200) throw new Error(`Direct colour status ${direct.status} ${JSON.stringify(direct.body)}`);
+    await page.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
+    const editor = page.getByLabel('Document');
+    await editor.getByRole('heading', { name: 'Alpha', exact: true }).waitFor();
+    await editor.getByText('Body line', { exact: true }).waitFor();
+    const bodyBefore = await look('Body line');
+    if (!bodyBefore.color || !bodyBefore.size) throw new Error('Body line look missing before the style change');
+    const styled = await api(state, `/tabs/${tab}/changes`, { json: { changes: [
+      { tool: 'set_style', input: { style: 'Heading', color: '#1D4ED8', size: 22, font: 'Lora' } },
+      { tool: 'set_style', input: { style: 'Normal text', color: '#0F766E' } },
+    ] } });
+    if (styled.status !== 200) throw new Error(`set_style status ${styled.status} ${JSON.stringify(styled.body)}`);
+    await page.waitForFunction(() => {
+      const el = [...document.querySelectorAll('[aria-label="Document"] h2')].find(n => n.textContent === 'Alpha');
+      return el ? getComputedStyle(el).color === 'rgb(29, 78, 216)' : false;
+    });
+    await caption('Confirm Alpha follows the style, Beta keeps direct colour, and Body line takes Normal colour');
+    const headingPx = String(22 * 96 / 72);
+    const lora = '"Lora Variable", Lora, Georgia, serif';
+    const alpha = await look('Alpha'), betaLook = await look('Beta'), body = await look('Body line');
+    if (alpha.color !== 'rgb(29, 78, 216)') throw new Error(`Alpha colour was ${alpha.color}`);
+    if (Math.abs(parseFloat(alpha.size) - Number(headingPx)) > 0.1) throw new Error(`Alpha size was ${alpha.size}`);
+    if (alpha.font !== lora) throw new Error(`Alpha font was ${alpha.font}`);
+    if (betaLook.color !== 'rgb(180, 35, 24)') throw new Error(`Beta colour was ${betaLook.color}`);
+    if (body.color !== 'rgb(15, 118, 110)') throw new Error(`Body line colour was ${body.color}`);
+    if (body.size !== bodyBefore.size) throw new Error(`Body line size changed from ${bodyBefore.size} to ${body.size}`);
+    await caption('Reload and confirm the same computed styles');
+    await page.reload({ waitUntil: 'networkidle' });
+    await editor.getByRole('heading', { name: 'Alpha', exact: true }).waitFor();
+    await editor.getByRole('heading', { name: 'Beta', exact: true }).waitFor();
+    await editor.getByText('Body line', { exact: true }).waitFor();
+    const alpha2 = await look('Alpha'), beta2 = await look('Beta'), body2 = await look('Body line');
+    if (alpha2.color !== 'rgb(29, 78, 216)') throw new Error(`Alpha colour after reload was ${alpha2.color}`);
+    if (Math.abs(parseFloat(alpha2.size) - Number(headingPx)) > 0.1) throw new Error(`Alpha size after reload was ${alpha2.size}`);
+    if (alpha2.font !== lora) throw new Error(`Alpha font after reload was ${alpha2.font}`);
+    if (beta2.color !== 'rgb(180, 35, 24)') throw new Error(`Beta colour after reload was ${beta2.color}`);
+    if (body2.color !== 'rgb(15, 118, 110)') throw new Error(`Body line colour after reload was ${body2.color}`);
+    if (body2.size !== bodyBefore.size) throw new Error(`Body line size after reload changed from ${bodyBefore.size} to ${body2.size}`);
+  },
+
   async 'docs-blocks'({ page, state, caption }) {
     await blankFile(page, state, caption, 'Doc');
     const editor = page.getByLabel('Document');

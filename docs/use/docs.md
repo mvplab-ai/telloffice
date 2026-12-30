@@ -145,6 +145,8 @@ To set a style:
 
 The title, headings and subheadings appear in the outline.
 
+Each doc can keep its own look for **Title**, **Heading**, **Subheading**, **Normal text** and **Quote**. Ask the agent to change a named style. Every block that uses that style follows, including blocks you add later. Direct formatting on the text still wins. A doc with no named-style definitions keeps the sizes in the table above.
+
 ### Fonts
 
 TellOffice includes 66 fonts. These fonts look the same for each person, on each computer.
