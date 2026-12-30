@@ -2,7 +2,7 @@
 // Definitions live in an optional Y.Map. Blocks keep their stored type and level.
 import * as Y from 'yjs';
 import { z } from 'zod';
-import { colour, FONTS, fontName } from '@telloffice/kernel/look';
+import { colour, FONTS } from '@telloffice/kernel/look';
 import { fail, type FormatTool, type ToolResult } from '@telloffice/kernel/kit';
 import { topLevel } from './model.ts';
 
@@ -43,7 +43,7 @@ const stylesMap = (doc: Y.Doc): Y.Map<unknown> | null => (doc.share.has(STYLES_R
 export function cleanDef(raw: unknown): StyleDef {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const src = raw as Record<string, unknown>, out: StyleDef = {};
-  if (typeof src.font === 'string') { const font = src.font.trim(); if (font && (font.length <= 80 || FONTS.some(f => f.css === font))) out.font = styleFont(font); }
+  if (typeof src.font === 'string') { const font = src.font.trim(); if (font && font.length <= 100) out.font = styleFont(font); }
   if (typeof src.size === 'number' && src.size >= 1 && src.size <= 200) out.size = src.size;
   if (typeof src.color === 'string') { const c = colour(src.color); if (c) out.color = c; }
   if (typeof src.bold === 'boolean') out.bold = src.bold;
@@ -93,7 +93,7 @@ const show = (sheet: StyleSheet): string => {
   const lines = STYLE_NAMES.map(name => {
     const d = sheet[name];
     if (!d) return `${name}: default`;
-    const bits = [d.font ? fontName(d.font) : '', d.size ? `${d.size}pt` : '', d.color ?? '', d.bold === undefined ? '' : d.bold ? 'bold' : 'not bold', d.italic === undefined ? '' : d.italic ? 'italic' : 'not italic'].filter(Boolean);
+    const bits = [d.font ? (FONTS.find(f => f.css === d.font)?.name ?? /^"([^"]+)", serif$/.exec(d.font)?.[1] ?? d.font) : '', d.size ? `${d.size}pt` : '', d.color ?? '', d.bold === undefined ? '' : d.bold ? 'bold' : 'not bold', d.italic === undefined ? '' : d.italic ? 'italic' : 'not italic'].filter(Boolean);
     return `${name}: ${bits.join(', ')}`;
   });
   return lines.join('\n');

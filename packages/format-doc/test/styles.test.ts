@@ -48,6 +48,37 @@ describe('named styles', () => {
     expect(stylesCss(readStyles(doc))).toBe('');
   });
 
+  it('keeps every accepted boundary value through read and write', () => {
+    const doc = fresh();
+    const keep = (input: Record<string, unknown>) => {
+      expect(applyTool(doc, 'set_style', input, RUN).ok).toBe(true);
+      const once = readStyles(doc);
+      expect(cleanDef(doc.getMap('styles').get('title'))).toEqual(once.title);
+      return once;
+    };
+    expect(keep({ style: 'Title', font: 'A'.repeat(72) }).title?.font).toBe(`"${'A'.repeat(72)}", serif`);
+    expect(keep({ style: 'Title', font: 'B'.repeat(80) }).title?.font).toBe(`"${'B'.repeat(80)}", serif`);
+    expect(applyTool(doc, 'set_style', { style: 'Title', font: 'C'.repeat(81) }, RUN).ok).toBe(false);
+    expect(keep({ style: 'Title', size: 1 }).title?.size).toBe(1);
+    expect(keep({ style: 'Title', size: 200 }).title?.size).toBe(200);
+    expect(applyTool(doc, 'set_style', { style: 'Title', size: 0 }, RUN).ok).toBe(false);
+    expect(applyTool(doc, 'set_style', { style: 'Title', size: 201 }, RUN).ok).toBe(false);
+    expect(keep({ style: 'Title', color: 'Navy' }).title?.color).toBe('#1E3A8A');
+    expect(keep({ style: 'Title', color: '#abc' }).title?.color).toBe('#AABBCC');
+    expect(keep({ style: 'Title', font: '  lora  ' }).title?.font).toBe(fontCss('Lora'));
+    expect(keep({ style: 'Title', font: 'Foo, Bar' }).title?.font).toBe('"Foo, Bar", serif');
+    expect(keep({ style: 'Title', font: 'My "Font"' }).title?.font).toBe('"My Font", serif');
+    expect(keep({ style: 'Title', font: 'Odd;Name' }).title?.font).toBe('"OddName", serif');
+    expect(keep({ style: 'Title', font: 'Foo, Bar' }).title?.font).toBe('"Foo, Bar", serif');
+    const shown = applyTool(doc, 'read_styles', {}, RUN).message;
+    expect(shown).toContain('title: Foo, Bar');
+    expect(applyTool(doc, 'set_style', { style: 'Title', font: 'Foo, Bar' }, RUN).ok).toBe(true);
+    expect(readStyles(doc).title?.font).toBe('"Foo, Bar", serif');
+    expect(applyTool(doc, 'set_style', { style: 'Title', font: 'B'.repeat(80) }, RUN).ok).toBe(true);
+    expect(applyTool(doc, 'set_style', { style: 'Title', font: 'B'.repeat(80) }, RUN).ok).toBe(true);
+    expect(readStyles(doc).title?.font).toBe(`"${'B'.repeat(80)}", serif`);
+  });
+
   it('undoes one agent change, restores a snapshot, and copies with the doc', () => {
     const doc = fresh();
     insert(doc, [{ type: 'heading', level: 1, text: 'Title' }]);
