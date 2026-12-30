@@ -35,7 +35,7 @@ const stylesMap = (doc: Y.Doc): Y.Map<unknown> | null => (doc.share.has(STYLES_R
 export function cleanDef(raw: unknown): StyleDef {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const src = raw as Record<string, unknown>, out: StyleDef = {};
-  if (typeof src.font === 'string' && src.font.trim()) out.font = fontCss(src.font);
+  if (typeof src.font === 'string' && src.font.trim() && src.font.trim().length <= 80) out.font = fontCss(src.font);
   if (typeof src.size === 'number' && src.size >= 1 && src.size <= 200) out.size = src.size;
   if (typeof src.color === 'string') { const c = colour(src.color); if (c) out.color = c; }
   if (typeof src.bold === 'boolean') out.bold = src.bold;
@@ -123,7 +123,12 @@ export const setStyleTool: FormatTool<SetStyleInput> = {
     }
     const map = doc.getMap(STYLES_ROOT);
     const next = { ...cleanDef(map.get(name)) };
-    if (input.font !== undefined) { if (input.font?.trim()) next.font = fontCss(input.font); else delete next.font; }
+    if (input.font !== undefined) {
+      if (input.font?.trim()) {
+        if (input.font.trim().length > 80) return fail('That font name is too long. Use a name of 80 characters or fewer.');
+        next.font = fontCss(input.font);
+      } else delete next.font;
+    }
     if (input.size !== undefined) { if (input.size) next.size = input.size; else delete next.size; }
     if (input.color !== undefined) { const c = input.color === null ? null : colour(input.color); if (c) next.color = c; else delete next.color; }
     if (input.bold !== undefined) { if (input.bold === null) delete next.bold; else next.bold = input.bold; }

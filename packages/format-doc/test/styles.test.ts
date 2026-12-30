@@ -32,6 +32,7 @@ describe('named styles', () => {
     expect(applyTool(doc, 'set_style', { style: 'Title', color: 'not-a-colour' }, RUN).ok).toBe(false);
     expect(applyTool(doc, 'set_style', { style: 'Title', size: 0 }, RUN).ok).toBe(false);
     expect(applyTool(doc, 'set_style', { style: 'Title' }, RUN).ok).toBe(false);
+    expect(applyTool(doc, 'set_style', { style: 'Title', font: 'A'.repeat(81) }, RUN).ok).toBe(false);
     expect(readStyles(doc)).toEqual({});
     doc.getMap('styles').set('title', { size: 'huge', color: 'nope', font: 3, bold: 'yes', extra: true });
     doc.getMap('styles').set('mystery', { size: 40 });
