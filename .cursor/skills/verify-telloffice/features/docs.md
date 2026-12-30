@@ -3,7 +3,7 @@
 A person writes in a doc, the server saves it, and the text is still there after a reload.
 
 Recipe: docs
-Covers: apps/web/src/DocEditor.tsx, apps/web/src/FilePage.tsx, apps/web/src/Home.tsx, apps/server/src/sync.ts, apps/server/src/store.ts
+Covers: apps/web/src/DocEditor.tsx, apps/web/src/FilePage.tsx, apps/web/src/Home.tsx, apps/web/src/live.ts, apps/server/src/sync.ts, apps/server/src/store.ts
 
 ## Sub-features
 
@@ -22,10 +22,11 @@ Preconditions: doctor reports a healthy demo server.
 
 - **Create.** Choose the Doc start button. The file page opens.
 - **Type.** Click the Document editor and type `The quarterly plan is ready.`
-- **Save.** Wait until the status reads Saved.
-- **Reload.** Reload the page. The editor still contains `The quarterly plan is ready.`
+- **Save.** Wait until the status changes to Saving and then back to Saved.
+- **See.** The editor shows `The quarterly plan is ready.`
+- **Reload.** Reload the page. The editor still shows `The quarterly plan is ready.`
 
 ## Gotchas
 
-- Wait for Saved before reload. The server saves a short time after the last change.
+- A Saved label from before the edit is not proof. Wait for Saving, then Saved.
 - The editor accessible name is `Document`.

@@ -18,9 +18,8 @@ Covers: apps/web/src/FilePage.tsx, apps/server/src/app.ts, apps/server/src/store
 
 Preconditions: a blank doc is open.
 
-- **Add.** Add a Sheet tab. The sheet grid appears.
-- **Count.** `GET /api/files/:id` lists 2 tabs.
-- **Reload.** Reload. The file still has 2 tabs.
+- **Add.** Add a Sheet tab. The sheet grid appears, and the tab list shows Sheet.
+- **Reload.** Reload. The sheet grid is still open, and the tab list still shows Doc and Sheet.
 
 ## Gotchas
 

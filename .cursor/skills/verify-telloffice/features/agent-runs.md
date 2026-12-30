@@ -21,8 +21,8 @@ Covers: apps/web/src/FilePage.tsx, apps/server/src/runs.ts, apps/server/src/demo
 Preconditions: the demo provider is connected.
 
 - **Run.** Open a blank doc. Send `Write a short demo draft`. The heading Demo draft appears.
-- **Undo.** Open Activity and choose Undo. Demo draft is gone and the run reads Undone.
-- **Keep.** Send the instruction again, choose Keep, reload. Demo draft is still in the doc.
+- **Undo.** Open Activity and choose Undo. The run reads Undone and the heading Demo draft is gone.
+- **Keep.** Send the instruction again, choose Keep, reload. The heading Demo draft is still in the doc.
 
 ## Gotchas
 

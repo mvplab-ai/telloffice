@@ -19,7 +19,8 @@ Covers: apps/web/src/Comments.tsx, apps/web/src/FilePage.tsx, packages/kernel/sr
 Preconditions: a blank doc is open.
 
 - **Write.** Choose Comment. Type `Check the opening line.` Choose Leave a note.
-- **See.** The comments panel shows that text.
+- **See.** The comments panel shows that exact text.
+- **Save.** Wait until the status changes to Saving and then back to Saved.
 - **Reload.** Reload, open Comments, and find the same text.
 
 ## Gotchas

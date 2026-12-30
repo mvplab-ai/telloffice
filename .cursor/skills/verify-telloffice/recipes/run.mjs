@@ -23,10 +23,30 @@ const api = async (state, path, init = {}) => {
   return { status: r.status, body, headers: r.headers };
 };
 
-const saved = page => page.getByRole('status').filter({ hasText: /^Saved$/ });
+const statusOf = page => page.locator('span.saved[role="status"]');
 
-async function waitSaved(page) {
-  await saved(page).waitFor({ timeout: 15000 });
+/** Arm a watcher before an edit. A later waitSavedAfterEdit fails if Saving never appeared. */
+async function armSaveWatch(page) {
+  await page.evaluate(() => {
+    const el = document.querySelector('span.saved[role="status"]');
+    window.__sawSaving = el?.textContent === 'Saving';
+    window.__saveObs?.disconnect();
+    const obs = new MutationObserver(() => {
+      if (el?.textContent === 'Saving') window.__sawSaving = true;
+    });
+    if (el) obs.observe(el, { childList: true, characterData: true, subtree: true });
+    window.__saveObs = obs;
+  });
+}
+
+/** Wait until the edit left the stale Saved state, then until the status is Saved again. */
+async function waitSavedAfterEdit(page) {
+  await page.waitForFunction(() => window.__sawSaving === true, null, { timeout: 8000 });
+  await statusOf(page).filter({ hasText: /^Saved$/ }).waitFor({ timeout: 15000 });
+}
+
+async function assertGridValue(page, value) {
+  await page.getByRole('grid', { name: 'Sheet cells' }).getByText(String(value), { exact: true }).waitFor();
 }
 
 async function openHome(page, state, caption, step) {
@@ -40,6 +60,7 @@ async function blankFile(page, state, caption, formatLabel) {
   const startName = { Doc: 'Doc Reports, plans, letters and notes', Sheet: 'Sheet Budgets, trackers and calculations', Slides: 'Slides Pitches, updates and lessons to present' }[formatLabel];
   await page.getByRole('button', { name: startName }).click();
   await page.getByLabel('File name').waitFor();
+  await statusOf(page).filter({ hasText: /^Saved$/ }).waitFor({ timeout: 15000 });
 }
 
 async function mcpCall(url, method, params, id = 1) {
@@ -59,14 +80,14 @@ export const recipes = {
     await caption('Type a sentence in the doc');
     const editor = page.getByLabel('Document');
     await editor.click();
+    await armSaveWatch(page);
     await page.keyboard.type('The quarterly plan is ready.');
-    await waitSaved(page);
+    await waitSavedAfterEdit(page);
+    await editor.getByText('The quarterly plan is ready.').waitFor();
     await caption('Reload and confirm the sentence is still there');
     await page.reload({ waitUntil: 'networkidle' });
-    await caption('Reload and confirm the sentence is still there');
     await editor.waitFor();
-    const text = await editor.innerText();
-    if (!text.includes('The quarterly plan is ready.')) throw new Error(`Doc text missing after reload: ${text}`);
+    await editor.getByText('The quarterly plan is ready.').waitFor();
   },
 
   async sheets({ page, state, caption }) {
@@ -78,56 +99,42 @@ export const recipes = {
       await jump.press('Enter');
       const bar = page.getByLabel(`Content of cell ${cell}`);
       await bar.click();
+      await armSaveWatch(page);
       await bar.fill(value);
       await bar.press('Enter');
+      await waitSavedAfterEdit(page);
     };
     await put('A1', '10');
     await put('A2', '20');
     await put('A3', '=SUM(A1:A2)');
-    await waitSaved(page);
-    await caption('Confirm the formula result is 30, then reload');
-    await jump.fill('A3');
-    await jump.press('Enter');
-    const shown = await page.getByLabel('Content of cell A3').inputValue();
-    if (shown !== '=SUM(A1:A2)' && shown !== '30') {
-      const grid = await page.getByRole('grid', { name: 'Sheet cells' }).innerText();
-      if (!grid.includes('30')) throw new Error(`Formula result 30 not visible. Bar=${shown} grid=${grid.slice(0, 200)}`);
-    }
-    const tab = page.url().split('/').pop();
-    const fileId = page.url().match(/\/f\/([\w-]+)/)?.[1];
-    const file = await api(state, `/files/${fileId}`);
-    const tabId = file.body.tabs[0].id;
-    const cells = await api(state, `/tabs/${tabId}/cells?range=A3`);
-    if (cells.body.rows?.[0]?.[0] !== 30) throw new Error(`A3 value is ${JSON.stringify(cells.body)}`);
+    await caption('Confirm the grid shows 30, then reload');
+    await assertGridValue(page, '30');
     await page.reload({ waitUntil: 'networkidle' });
-    await waitSaved(page);
-    const again = await api(state, `/tabs/${tabId}/cells?range=A3`);
-    if (again.body.rows?.[0]?.[0] !== 30) throw new Error('Formula result lost after reload');
-    void tab;
+    await statusOf(page).filter({ hasText: /^Saved$/ }).waitFor({ timeout: 15000 });
+    await caption('Confirm the grid still shows 30 after reload');
+    await assertGridValue(page, '30');
   },
 
   async slides({ page, state, caption }) {
     await blankFile(page, state, caption, 'Slides');
-    await caption('Add a title slide and set the title');
+    await caption('Add a title slide and type Verify deck');
     await page.getByRole('button', { name: 'Add a title slide' }).click();
-    await page.getByRole('option', { name: /Slide 1/ }).waitFor();
-    const stage = page.getByRole('application');
-    await stage.dblclick({ position: { x: 200, y: 160 } }).catch(() => {});
-    const title = page.locator('.sl-edit').first();
-    if (await title.count()) {
-      await title.fill('Verify deck');
-      await title.press('Escape');
-    } else {
-      await page.getByRole('button', { name: 'Text box' }).click();
-    }
-    await waitSaved(page);
-    await caption('Reload and confirm the deck still has a slide');
+    await page.getByRole('option', { name: 'Slide 1: Title' }).waitFor();
+    await armSaveWatch(page);
+    await page.locator('.sl-stage').getByText('Title', { exact: true }).dblclick();
+    const box = page.getByLabel('Text of this part');
+    await box.waitFor();
+    await box.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('Verify deck');
+    await page.keyboard.press('Escape');
+    await page.getByRole('option', { name: 'Slide 1: Verify deck' }).waitFor();
+    await page.locator('.sl-stage').getByText('Verify deck', { exact: true }).waitFor();
+    await waitSavedAfterEdit(page);
+    await caption('Reload and confirm Verify deck is still on the slide');
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByRole('option', { name: /Slide 1/ }).waitFor();
-    const fileId = page.url().match(/\/f\/([\w-]+)/)?.[1];
-    const file = await api(state, `/files/${fileId}`);
-    const deck = await api(state, `/tabs/${file.body.tabs[0].id}/slides`);
-    if (!deck.body.slides?.length) throw new Error('Deck has no slides after reload');
+    await page.getByRole('option', { name: 'Slide 1: Verify deck' }).waitFor();
+    await page.locator('.sl-stage').getByText('Verify deck', { exact: true }).waitFor();
   },
 
   async 'agent-runs'({ page, state, caption }) {
@@ -141,17 +148,16 @@ export const recipes = {
     if (!(await activity.isVisible())) await page.getByRole('button', { name: 'Activity' }).click();
     await activity.getByRole('button', { name: 'Undo', exact: true }).click();
     await activity.getByText('Undone').waitFor();
-    const gone = await page.getByLabel('Document').innerText();
-    if (gone.includes('Demo draft')) throw new Error('Undo left the demo draft in the doc');
+    await page.getByRole('heading', { name: 'Demo draft' }).waitFor({ state: 'detached' });
     await caption('A second run stays after Keep and reload');
     await page.getByLabel('Instruction for the agent').fill('Write the demo draft again');
     await page.getByRole('button', { name: 'Send' }).click();
     await page.getByRole('heading', { name: 'Demo draft' }).waitFor({ timeout: 20000 });
+    await armSaveWatch(page);
     await activity.getByRole('button', { name: 'Keep', exact: true }).click();
-    await waitSaved(page);
+    await activity.getByRole('button', { name: 'Keep', exact: true }).waitFor({ state: 'detached' });
     await page.reload({ waitUntil: 'networkidle' });
-    const kept = await page.getByLabel('Document').innerText();
-    if (!kept.includes('Demo draft')) throw new Error('Keep did not persist the demo draft');
+    await page.getByRole('heading', { name: 'Demo draft' }).waitFor();
   },
 
   async files({ page, state, caption }) {
@@ -185,29 +191,28 @@ export const recipes = {
     await caption('Leave a note on the doc');
     await page.getByRole('button', { name: 'Comment', exact: true }).click();
     await page.getByRole('textbox', { name: 'Comment', exact: true }).fill('Check the opening line.');
+    await armSaveWatch(page);
     await page.getByRole('button', { name: 'Leave a note' }).click();
-    await page.getByRole('complementary', { name: 'Comments' }).getByText('Check the opening line.').waitFor();
-    await waitSaved(page);
+    await page.getByRole('complementary', { name: 'Comments' }).getByText('Check the opening line.', { exact: true }).waitFor();
+    await waitSavedAfterEdit(page);
     await caption('Reload and confirm the note is still there');
     await page.reload({ waitUntil: 'networkidle' });
     const comments = page.getByRole('complementary', { name: 'Comments' });
     if (!(await comments.isVisible())) await page.getByRole('button', { name: 'Comments' }).click();
-    await comments.getByText('Check the opening line.').waitFor();
+    await comments.getByText('Check the opening line.', { exact: true }).waitFor();
   },
 
   async templates({ page, state, caption }) {
-    await openHome(page, state, caption, 'Start from a doc template');
-    const card = page.locator('button.file.tpl').first();
-    const label = await card.getAttribute('aria-label');
-    await card.click();
-    await page.waitForURL(/\/f\//);
-    await waitSaved(page);
-    const text = await page.getByLabel('Document').innerText();
-    if (!text.trim()) throw new Error(`Template ${label} opened an empty doc`);
-    await caption('Reload and confirm the template content remains');
+    await openHome(page, state, caption, 'Start from the Project proposal template');
+    await page.getByRole('button', { name: 'Start from the Project proposal template' }).click();
+    await page.getByLabel('File name').waitFor();
+    const editor = page.getByLabel('Document');
+    await editor.getByRole('heading', { name: 'A faster ordering system for wholesale customers' }).waitFor();
+    await editor.getByRole('heading', { name: 'The problem' }).waitFor();
+    await caption('Reload and confirm the same proposal headings remain');
     await page.reload({ waitUntil: 'networkidle' });
-    const again = await page.getByLabel('Document').innerText();
-    if (again.trim() !== text.trim() && !again.trim()) throw new Error('Template content lost after reload');
+    await editor.getByRole('heading', { name: 'A faster ordering system for wholesale customers' }).waitFor();
+    await editor.getByRole('heading', { name: 'The problem' }).waitFor();
   },
 
   async tabs({ page, state, caption }) {
@@ -216,13 +221,13 @@ export const recipes = {
     await page.getByRole('button', { name: 'Add a tab to this file' }).click();
     await page.getByRole('button', { name: 'Sheet' }).click();
     await page.getByRole('grid', { name: 'Sheet cells' }).waitFor();
-    const fileId = page.url().match(/\/f\/([\w-]+)/)?.[1];
-    const file = await api(state, `/files/${fileId}`);
-    if (file.body.tabs.length !== 2) throw new Error(`Expected 2 tabs, got ${file.body.tabs.length}`);
+    const tabs = page.getByRole('navigation', { name: 'Tabs in this file' });
+    await tabs.getByText('Sheet').waitFor();
     await caption('Reload and confirm both tabs remain');
     await page.reload({ waitUntil: 'networkidle' });
-    const again = await api(state, `/files/${fileId}`);
-    if (again.body.tabs.length !== 2) throw new Error('Tab missing after reload');
+    await page.getByRole('grid', { name: 'Sheet cells' }).waitFor();
+    await tabs.getByText('Doc').waitFor();
+    await tabs.getByText('Sheet').waitFor();
   },
 
   async 'sharing-access'({ page, state, caption }) {
@@ -263,8 +268,12 @@ export const recipes = {
   },
 
   async mcp({ state, caption, page }) {
-    await caption('Create a sheet through MCP and write a formula');
+    await caption('Open Agents and confirm the MCP address');
     await page.goto(`${state.url}/agents`, { waitUntil: 'networkidle' });
+    await page.getByLabel('The MCP address of this server').waitFor();
+    const address = await page.getByLabel('The MCP address of this server').innerText();
+    if (!address.endsWith('/mcp')) throw new Error(`MCP address was ${address}`);
+    await caption('Create a sheet through MCP and write a formula');
     await mcpCall(state.url, 'initialize', {
       protocolVersion: '2025-11-25',
       capabilities: {},
@@ -283,11 +292,9 @@ export const recipes = {
     if (JSON.stringify(data.rows) !== JSON.stringify([['Item', 'Cost'], ['Design', 1200], ['Build', 3400], ['Total', 4600]])) {
       throw new Error(`MCP read_cells mismatch: ${JSON.stringify(data.rows)}`);
     }
-    await caption('Open the sheet in the browser and confirm the total');
+    await caption('Open the sheet in the browser and confirm the grid shows 4600');
     await page.goto(`${state.url}/f/${file.id}`, { waitUntil: 'networkidle' });
-    await page.getByRole('grid', { name: 'Sheet cells' }).waitFor();
-    const cells = await api(state, `/tabs/${tab}/cells?range=B4`);
-    if (cells.body.rows?.[0]?.[0] !== 4600) throw new Error('MCP total is not 4600');
+    await assertGridValue(page, '4600');
   },
 };
 
