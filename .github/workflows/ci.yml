@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
 concurrency:
@@ -15,6 +16,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -23,6 +26,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       - run: bash scripts/factory_check.sh
+        env:
+          FACTORY_EVENT_NAME: ${{ github.event_name }}
+          FACTORY_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          FACTORY_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          FACTORY_PR_BODY: ${{ github.event.pull_request.body }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -35,7 +43,7 @@ jobs:
     needs: [factory]
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - name: Fail unless factory checks succeeded
         if: needs.factory.result != 'success'
@@ -43,18 +51,8 @@ jobs:
           echo "Factory checks result: ${{ needs.factory.result }}"
           echo "This required job fails when factory checks fail, are cancelled, or are skipped."
           exit 1
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm build
-      # The website build fails when a link or a section id in the documentation is wrong.
-      - run: pnpm --filter @telloffice/site build
+      - name: Typecheck, test and build already ran in Factory checks
+        run: echo "Factory checks ran typecheck, test, build, site build and the PR B checks."
 
   factory-gate:
     name: factory-gate

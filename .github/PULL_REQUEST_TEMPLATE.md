@@ -18,7 +18,11 @@ Check each criterion of the spec, one by one.
 
 ## Recipes run
 
-List each recipe, one by one, with pass or fail.
+List each recipe, one by one, with this exact line format:
+
+- recipe-id: pass
+
+Use `fail` instead of `pass` when a recipe failed. The CI check maps changed files to recipes through each feature file's `Covers:` paths. Every touched recipe needs a `- recipe-id: pass` line in this body.
 
 ## Recording
 

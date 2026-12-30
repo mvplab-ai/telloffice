@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Full factory suite: typecheck, test, build, site build, helper self-check, every recipe.
-# PR B will add concurrent-edit, data-loss, upgrade, monkey, property and touched-recipe checks below.
+# Full factory suite: typecheck, test, build, site build, helper self-check, every recipe,
+# concurrent-edit, upgrade, monkey, property and touched-recipe checks.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -44,11 +44,20 @@ fi
 RAN="$(node -e 'const r=require(process.argv[1]); if(!Array.isArray(r)||!r.length) process.exit(1); console.log(r.length)' "$EVIDENCE/recipes.json")"
 echo "Ran $RAN recipes"
 
-# PR B checks start here.
-# - concurrent-edit and data-loss
-# - upgrade from v0.2.0
-# - seeded monkey breaker
-# - property checks
-# - mechanical touched-recipe check
+echo "== concurrent-edit and data-loss"
+node "$ROOT/.cursor/skills/verify-telloffice/checks/concurrent.mjs"
+
+echo "== upgrade from v0.2.0"
+node "$ROOT/.cursor/skills/verify-telloffice/checks/upgrade.mjs"
+
+echo "== seeded monkey breaker"
+node "$ROOT/.cursor/skills/verify-telloffice/checks/monkey.mjs"
+
+echo "== property checks"
+node "$ROOT/.cursor/skills/verify-telloffice/checks/property.mjs"
+
+echo "== touched-recipe check"
+node "$ROOT/scripts/touched_recipes.mjs" --self-check
+node "$ROOT/scripts/touched_recipes.mjs"
 
 echo "factory_check.sh passed"

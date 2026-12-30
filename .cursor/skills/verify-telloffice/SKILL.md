@@ -71,3 +71,22 @@ Cleanup stops only the recorded PID, deletes the temp data folder, and leaves ev
 | `recipes/run.mjs` | Run every mapped recipe |
 
 The helper self-check is `scripts/verify_helpers_check.sh`. The full suite is `scripts/factory_check.sh`.
+
+## PR B checks
+
+These scripts live in `checks/` and run from `scripts/factory_check.sh`. Each writes `factory-evidence/<name>.json`.
+
+| Check | Command | What it asserts |
+| --- | --- | --- |
+| Concurrent edit | `node .cursor/skills/verify-telloffice/checks/concurrent.mjs` | Two contexts converge. Person typing overlaps a demo run and survives Undo. Content remains after a restart on the same data folder. Sheets and slides keep both edits after reload. |
+| Upgrade | `node .cursor/skills/verify-telloffice/checks/upgrade.mjs` | Files written by v0.2.0 stay intact and editable on this build. Evidence records whether the image or the tag build wrote those files. |
+| Monkey | `node .cursor/skills/verify-telloffice/checks/monkey.mjs` | Seeded clicks, typing, undo, tab switches and reloads. Fails on a page error, a crash, a stuck save after Undo, lost text after reload, or divergence. Default seed `20261230`. Override with `MONKEY_SEED`. The seed is printed on failure. |
+| Property | `node .cursor/skills/verify-telloffice/checks/property.mjs` | Concurrent sync edits converge. Undo of a run restores prior state. Malformed API input never returns 5xx, except the known invalid-JSON case in inventory.md. Default seed `20261230`. Override with `PROPERTY_SEED`. |
+| Touched recipes | `node scripts/touched_recipes.mjs` | On a pull request, every recipe whose `Covers:` path changed must have `- recipe-id: pass` in the PR body. |
+
+## Touched-recipe body format
+
+```
+- docs: pass
+- sheets: pass
+```
