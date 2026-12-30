@@ -216,6 +216,23 @@ export async function waitSavedAfterEdit(page) {
   await waitSaved(page);
 }
 
+/** After Undo, Saving may never appear when there is nothing to undo. A stuck save still fails. */
+export async function waitSettledAfterUndo(page) {
+  const status = page.locator('span.saved[role="status"]');
+  await status.waitFor({ timeout: 5000 });
+  const started = Date.now();
+  let sawSaving = false;
+  while (Date.now() - started < 8000) {
+    const text = (await status.innerText()).trim();
+    if (text === 'Saving') sawSaving = true;
+    if (text.startsWith('Offline')) throw new Error(`Save status after undo is ${text}`);
+    if (text === 'Saved' && (sawSaving || Date.now() - started >= 400)) return sawSaving ? 'saved-after-change' : 'saved-unchanged';
+    await sleep(50);
+  }
+  const text = (await status.innerText()).trim();
+  throw new Error(`Save did not settle after undo: ${text}`);
+}
+
 export async function docText(page) {
   return page.getByLabel('Document').innerText();
 }

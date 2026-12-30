@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 import {
   VIEW, armSaveWatch, createFile, evidenceDir, fail, mulberry32, openFile, readSeed,
-  startCurrent, stopServer, waitSaved, waitSavedAfterEdit, writeResult,
+  startCurrent, stopServer, waitSaved, waitSavedAfterEdit, waitSettledAfterUndo, writeResult,
 } from './lib.mjs';
 
 const NAME = 'monkey';
@@ -27,7 +27,7 @@ async function ensureFormatReady(page, format) {
   if (format === 'sheet') await page.getByRole('grid', { name: 'Sheet cells' }).waitFor();
   if (format === 'slides') {
     const add = page.getByRole('button', { name: 'Add a title slide' });
-    if (await add.isVisible().catch(() => false)) {
+    if (await add.count() && await add.isVisible()) {
       await add.click();
       await page.getByRole('option', { name: /Slide 1:/ }).waitFor();
     }
@@ -122,7 +122,7 @@ async function main() {
         if (afterB !== beforeB) fail(NAME, `Lost text after reload on context B at step ${step}`, { seed, beforeB, afterB });
       } else if (action === 'undo') {
         await page.keyboard.press('Control+Z');
-        await waitSaved(page).catch(() => {});
+        await waitSettledAfterUndo(page);
       } else if (action === 'click') {
         if (format === 'doc') await page.getByLabel('Document').click();
         else if (format === 'sheet') await page.getByRole('grid', { name: 'Sheet cells' }).click();

@@ -51,18 +51,54 @@ async function editSlideText(page, current, next) {
   await waitSavedAfterEdit(page);
 }
 
+async function runIsRunning(url, tabId) {
+  const runs = await api(url, `/tabs/${tabId}/runs`);
+  return Array.isArray(runs.body) && runs.body.some(r => r.status === 'running');
+}
+
+async function waitForRunning(url, tabId, timeout = 8000) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    if (await runIsRunning(url, tabId)) return;
+    await sleep(40);
+  }
+  fail(NAME, 'The demo run never reached status running');
+}
+
+async function typeDuringRun(page, url, tabId) {
+  let typed = '';
+  let overlapSamples = 0;
+  let typing = true;
+  const poll = (async () => {
+    while (typing) {
+      if (typed.length > 0 && await runIsRunning(url, tabId)) overlapSamples += 1;
+      await sleep(30);
+    }
+  })();
+  await page.getByLabel('Document').click();
+  await armSaveWatch(page);
+  for (const ch of PERSON) {
+    await page.keyboard.type(ch);
+    typed += ch;
+    await sleep(25);
+  }
+  typing = false;
+  await poll;
+  if (overlapSamples < 1) fail(NAME, `Person typing did not overlap the agent run. Typed ${typed.length} characters.`);
+  return overlapSamples;
+}
+
 async function checkDoc(server) {
   const file = await createFile(server.url, 'doc', 'Concurrent doc');
   const tab = file.tabs[0].id;
+  let overlapSamples = 0;
   await withTwoPages(async (pageA, pageB) => {
     await openFile(pageA, server.url, file.id);
     await openFile(pageB, server.url, file.id);
-    const editor = pageA.getByLabel('Document');
     await pageA.getByLabel('Instruction for the agent').fill('Write a short demo draft');
     await pageA.getByRole('button', { name: 'Send' }).click();
-    await editor.click();
-    await armSaveWatch(pageA);
-    await pageA.keyboard.type(PERSON, { delay: 25 });
+    await waitForRunning(server.url, tab);
+    overlapSamples = await typeDuringRun(pageA, server.url, tab);
     await waitSavedAfterEdit(pageA);
     await pageA.getByRole('heading', { name: 'Demo draft' }).waitFor({ timeout: 20000 });
     await pageB.getByRole('heading', { name: 'Demo draft' }).waitFor({ timeout: 20000 });
@@ -91,7 +127,7 @@ async function checkDoc(server) {
   const storedText = (stored.body.parts ?? []).map(p => p.text ?? '').join('\n');
   if (!storedText.includes(PERSON)) fail(NAME, `Stored doc lost the person's typing: ${storedText}`);
   if (storedText.includes('Demo draft')) fail(NAME, `Stored doc still has the undone run: ${storedText}`);
-  return { fileId: file.id, tabId: tab, text: storedText };
+  return { fileId: file.id, tabId: tab, text: storedText, overlapSamples };
 }
 
 async function checkSheet(server) {
@@ -178,7 +214,7 @@ async function main() {
     server = null;
     await sleep(400);
     await checkRestart(dataDir, doc.fileId);
-    writeResult(NAME, { name: NAME, result: 'pass', person: PERSON, fileId: doc.fileId });
+    writeResult(NAME, { name: NAME, result: 'pass', person: PERSON, fileId: doc.fileId, overlapSamples: doc.overlapSamples });
     console.log('concurrent check passed');
   } finally {
     if (server) await stopServer(server, { removeData: true });

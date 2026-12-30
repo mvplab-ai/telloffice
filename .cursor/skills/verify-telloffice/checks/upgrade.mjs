@@ -42,7 +42,7 @@ async function startDockerOld(dataDir) {
     docker(['rm', '-f', container]);
     throw e;
   }
-  return { kind: 'docker', container, port, url, dataDir };
+  return { kind: 'docker', source: IMAGE, container, port, url, dataDir };
 }
 
 async function startTagOld(dataDir) {
@@ -74,7 +74,7 @@ async function startTagOld(dataDir) {
   child.unref();
   const url = `http://127.0.0.1:${port}`;
   await waitHealth(url, 80);
-  return { kind: 'node', pid: child.pid, port, url, dataDir, tagDir };
+  return { kind: 'node', source: 'v0.2.0-tag', pid: child.pid, port, url, dataDir, tagDir };
 }
 
 async function startOld(dataDir) {
@@ -176,6 +176,8 @@ async function main() {
   let current = null;
   try {
     old = await startOld(dataDir);
+    const source = old.source;
+    if (!source) fail(NAME, 'The v0.2.0 starter did not record whether it used the image or the tag build');
     const ids = await writeOnOld(old.url);
     await stopServer(old, { removeData: false });
     reclaimDataDir(dataDir, IMAGE);
@@ -187,7 +189,7 @@ async function main() {
     current = await startCurrent({ dataDir, demo: false });
     await assertIntact(current.url, ids);
     await assertEditable(current.url, ids);
-    writeResult(NAME, { name: NAME, result: 'pass', image: IMAGE, ...ids });
+    writeResult(NAME, { name: NAME, result: 'pass', source, ...ids });
     console.log('upgrade check passed');
   } finally {
     if (old) {
