@@ -166,7 +166,7 @@ Each run shows these items:
 
 ## What the agent can do
 
-The agent changes a file only through tools. It has 9 tools for docs and 17 tools for sheets.
+The agent changes a file only through tools. It has 11 tools for docs and 17 tools for sheets.
 
 In a doc, the agent can do these things:
 
@@ -176,6 +176,7 @@ In a doc, the agent can do these things:
 - Set the font, size, colour, highlight, bold, italic, underline, strikethrough, superscript, subscript, alignment and line spacing
 - Change 1 cell, row or column of a table, and set its header row and cell colours
 - Change the size, position, caption and alt text of a picture
+- Read and change the named styles Title, Heading, Subheading, Normal text and Quote
 
 In a sheet, the agent can do these things:
 

@@ -8,6 +8,7 @@ import { FONT_NAMES_NOTE } from '@telloffice/kernel/look';
 import { fontCss } from '@telloffice/kernel/look';
 import { ALIGNMENTS, type Look, applyLook, colour, fontAround, formatBlock, formatRange, lookOf, takeDocFont, type Alignment, type TextFormat } from './format.ts';
 import { replaceInBlock } from './find.ts';
+import { readStylesTool, setStyleTool } from './styles.ts';
 
 import { applyTool as apply, fail, type FormatTool, type ToolResult } from '@telloffice/kernel/kit';
 export type { ToolResult };
@@ -302,7 +303,7 @@ export const editImage: DocTool<ImageEdit> = {
   },
 };
 
-export const DOC_TOOLS: DocTool[] = [readDocument, insertBlocks, replaceBlock, editText, editTable, editImage, format, deleteBlocks, moveBlock];
+export const DOC_TOOLS: DocTool[] = [readDocument, insertBlocks, replaceBlock, editText, editTable, editImage, format, deleteBlocks, moveBlock, readStylesTool, setStyleTool];
 
 /** Check the input, then run the tool as one transaction tagged with `origin`, so a whole run can be undone as one step. */
 export const applyTool = (doc: Y.Doc, name: string, input: unknown, origin: unknown): ToolResult => apply(DOC_TOOLS, doc, name, input, origin);
@@ -316,6 +317,7 @@ How to work:
 - When asked to write something new, write complete, specific content: headings, paragraphs and lists as a careful person would, not placeholders.
 - The person is watching the document as you work, so let it grow in front of them. When you write more than a few blocks, go section by section: one insert_blocks call for the title and opening, then one call per section (its heading and what belongs under it), each placed after the last block you added. Make one tool call at a time. Never put a long document into a single call.
 - For how text looks (font, size, colour, highlight, underline, strikethrough, alignment, line spacing) use the format tool. It never changes the words, so prefer it over rewriting when only the look should change. Use ["all"] for the whole document. In the document listing, braces after a block's type show the formatting it already has.
+- To change how every Title, Heading, Subheading, Normal text or Quote looks, use read_styles and set_style. Direct formatting on text still wins over the named style.
 - Figures that go together (a budget, a schedule, a comparison, a list of people with dates) belong in a table block, not a list of sentences. In the listing a table shows its rows and columns counted from 1. To change a table that exists, use edit_table for the one cell, row or column; do not rewrite the whole table.
 - A picture is an image block. You can place one only when you have its address (one that starts with /api/assets/, or an https address the person gave); never invent one. Give it alt text. Use edit_image to change its size, position, caption or alt text.
 - If you are told to change only certain blocks, do not touch the others.

@@ -15,6 +15,7 @@ import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import type { FileSummary } from '@telloffice/kernel';
 import { ID_NODES, blockId, toMarkdown } from '@telloffice/format-doc/model';
+import { readStyles, stylesCss } from '@telloffice/format-doc';
 import { api, download, go } from './lib.ts';
 import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, type MenuItem } from './ui.tsx';
 import type { ViewProps } from './views.tsx';
@@ -260,6 +261,12 @@ export function DocThumb({ data }: { data: { t: string; level?: number; text: st
 }
 
 function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEditor(e: Editor | null): void }) {
+  const [named, setNamed] = useState(() => stylesCss(readStyles(doc)));
+  useEffect(() => {
+    const sync = () => setNamed(stylesCss(readStyles(doc)));
+    doc.on('update', sync); sync();
+    return () => { doc.off('update', sync); };
+  }, [doc]);
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ undoRedo: false, trailingNode: false, link: { openOnClick: false, autolink: true } }),
@@ -277,6 +284,7 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
   useEffect(() => { onEditor(editor); return () => onEditor(null); }, [editor, onEditor]);
   return (
     <>
+      {named && <style>{named}</style>}
       {tinted.length > 0 && <style>{`${tinted.map(id => `.ProseMirror>[data-id="${CSS.escape(id)}"]`).join(',')}{background:var(--acc-tint);box-shadow:-10px 0 0 var(--acc-tint),10px 0 0 var(--acc-tint)}`}</style>}
       <EditorContent editor={editor} />
     </>

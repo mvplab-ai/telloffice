@@ -1,6 +1,6 @@
 ---
 title: Doc agent tools
-description: The 9 tools that the agent uses to read and change a doc, with the inputs of each tool.
+description: The 11 tools that the agent uses to read and change a doc, with the inputs of each tool.
 section: Reference
 order: 2
 ---
@@ -37,6 +37,8 @@ For the same operations done by hand, see [Docs](../use/docs.md).
 | [`format`](#format) | Formatting |
 | [`delete_blocks`](#delete_blocks) | Removing |
 | [`move_block`](#move_block) | Rearranging |
+| [`read_styles`](#read_styles) | Reading the styles |
+| [`set_style`](#set_style) | Changing a style |
 
 ## Tools
 
@@ -173,6 +175,25 @@ Move one block to a new place, keeping its id and content.
 | --- | --- | --- | --- |
 | `id` | text | Yes |  |
 | `after` | text | Yes | Where to put it: the id of the block it should follow, or "start", or "end" |
+
+### `read_styles`
+
+Return the named styles of this doc: Title, Heading, Subheading, Normal text and Quote. A style that still uses the built-in look is listed as default.
+
+This tool has no inputs.
+
+### `set_style`
+
+Change one named style of this doc. Every block that uses the style follows, including blocks added later. Direct formatting on text still wins. Styles: Title (heading level 1), Heading (level 2), Subheading (level 3), Normal text, Quote. Give only the fields to change. Use null to put a field back to the built-in look.
+
+| Input | Type | Required | Description |
+| --- | --- | --- | --- |
+| `style` | text | Yes | Title, Heading, Subheading, Normal text or Quote. Heading 1, Heading 2 and Heading 3 also work |
+| `font` | text or null | No | Font name, or null for the built-in font |
+| `size` | number or null | No | Font size in points, from 1 to 200, or null for the built-in size |
+| `color` | text or null | No | Text colour as #RRGGBB or a plain name, or null for the built-in colour |
+| `bold` | true or false or null | No |  |
+| `italic` | true or false or null | No |  |
 
 ## The tool that the server adds
 

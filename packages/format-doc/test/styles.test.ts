@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import * as Y from 'yjs';
+import { restoreRoots, rootTypes } from '@telloffice/kernel/kit';
+import { applyTool, cleanDef, listBlocks, readStyles, stylesCss } from '../src/index.ts';
+import { docKit } from '../src/kit.ts';
+
+const RUN = { run: 'test' };
+const fresh = () => new Y.Doc();
+const insert = (doc: Y.Doc, blocks: unknown[]) => applyTool(doc, 'insert_blocks', { after: 'end', blocks }, RUN);
+
+describe('named styles', () => {
+  it('reads defaults and writes one style without touching another doc', () => {
+    const a = fresh(), b = fresh();
+    insert(a, [{ type: 'heading', level: 2, text: 'One' }, { type: 'heading', level: 2, text: 'Two' }, { type: 'paragraph', text: 'Body' }]);
+    insert(b, [{ type: 'heading', level: 2, text: 'Other' }]);
+    expect(applyTool(a, 'read_styles', {}, RUN).message).toContain('heading: default');
+    const set = applyTool(a, 'set_style', { style: 'Heading', color: 'navy', size: 20, bold: true, italic: true, font: 'Lora' }, RUN);
+    expect(set.ok).toBe(true);
+    expect(set.changed).toEqual(listBlocks(a).filter(x => x.level === 2).map(x => x.id));
+    expect(readStyles(a).heading).toMatchObject({ size: 20, color: '#1E3A8A', bold: true, italic: true });
+    expect(readStyles(a).heading?.font).toContain('Lora');
+    expect(readStyles(a).normal).toBeUndefined();
+    expect(readStyles(b)).toEqual({});
+    expect(stylesCss(readStyles(a))).toContain('font-size:20pt');
+    insert(a, [{ type: 'heading', level: 2, text: 'Later' }]);
+    expect(listBlocks(a).filter(x => x.level === 2)).toHaveLength(3);
+  });
+
+  it('rejects unknown styles and invalid values, and ignores bad stored values', () => {
+    const doc = fresh();
+    expect(applyTool(doc, 'set_style', { style: 'Caption', color: 'navy' }, RUN).ok).toBe(false);
+    expect(applyTool(doc, 'set_style', { style: 'Title', color: 'not-a-colour' }, RUN).ok).toBe(false);
+    expect(applyTool(doc, 'set_style', { style: 'Title', size: 0 }, RUN).ok).toBe(false);
+    expect(applyTool(doc, 'set_style', { style: 'Title' }, RUN).ok).toBe(false);
+    expect(readStyles(doc)).toEqual({});
+    doc.getMap('styles').set('title', { size: 'huge', color: 'nope', font: 3, bold: 'yes', extra: true });
+    doc.getMap('styles').set('mystery', { size: 40 });
+    expect(cleanDef({ size: 'huge', color: 'nope' })).toEqual({});
+    expect(readStyles(doc)).toEqual({});
+    expect(stylesCss(readStyles(doc))).toBe('');
+  });
+
+  it('undoes one agent change, restores a snapshot, and copies with the doc', () => {
+    const doc = fresh();
+    insert(doc, [{ type: 'heading', level: 1, text: 'Title' }]);
+    const undo = new Y.UndoManager(rootTypes(doc, docKit.roots), { trackedOrigins: new Set([RUN]), captureTimeout: 1e9 });
+    expect(applyTool(doc, 'set_style', { style: 'Title', color: 'red' }, RUN).ok).toBe(true);
+    expect(readStyles(doc).title?.color).toBe('#B42318');
+    undo.undo();
+    expect(readStyles(doc).title).toBeUndefined();
+    applyTool(doc, 'set_style', { style: 'Quote', italic: true }, RUN);
+    const snap = new Y.Doc();
+    Y.applyUpdate(snap, Y.encodeStateAsUpdate(doc));
+    expect(readStyles(snap).quote?.italic).toBe(true);
+    applyTool(doc, 'set_style', { style: 'Quote', italic: false, color: 'blue' }, RUN);
+    doc.transact(() => restoreRoots(doc, snap, docKit.roots));
+    expect(readStyles(doc).quote).toEqual({ italic: true });
+  });
+});
