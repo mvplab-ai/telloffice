@@ -15,7 +15,8 @@ import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import type { FileSummary } from '@telloffice/kernel';
 import { ID_NODES, blockId, toMarkdown } from '@telloffice/format-doc/model';
-import { readStyles, stylesCss } from '@telloffice/format-doc';
+import { putStyle, readStyles, STYLE_DEFAULT, STYLE_TITLE, STYLES_ROOT, stylesCss, type StyleName } from '@telloffice/format-doc';
+import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { api, download, go } from './lib.ts';
 import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, type MenuItem } from './ui.tsx';
 import type { ViewProps } from './views.tsx';
@@ -49,7 +50,11 @@ export function DocView(props: ViewProps) {
   }, []);
   // The toolbar and the selection read the cursor, so redraw whenever it moves, not only when the text changes.
   const [, redraw] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => { if (!editor) return; editor.on('transaction', redraw); return () => { editor.off('transaction', redraw); }; }, [editor]);
+  useEffect(() => {
+    if (!editor) return;
+    editor.on('transaction', redraw); doc.on('update', redraw);
+    return () => { editor.off('transaction', redraw); doc.off('update', redraw); };
+  }, [editor, doc]);
   const [zoom, setZoomState] = useState(() => Number(localStorage.getItem('telloffice.zoom')) || 100);
   const [rail, setRail] = useState(() => localStorage.getItem('telloffice.outline') !== 'off');
   const [findOpen, setFindOpen] = useState(false);
@@ -101,6 +106,58 @@ interface ViewState { zoom: number; setZoom(z: number): void; rail: boolean; set
 const fileName = () => document.title.replace(/ · TellOffice$/, '').replace(/[\\/:*?"<>|]/g, ' ').trim() || 'Untitled';
 const MARKS = ['bold', 'italic', 'underline', 'strike', 'code', 'subscript', 'superscript', 'textStyle'];
 const clearLook = (editor: Editor) => { let ch = editor.chain().focus(); for (const m of MARKS) ch = ch.unsetMark(m); ch.run(); };
+const LookOff = Extension.create({
+  name: 'lookOff',
+  addGlobalAttributes() {
+    return [{ types: ['textStyle'], attributes: {
+      fontWeight: { default: null, parseHTML: (el: HTMLElement) => el.style.fontWeight || null, renderHTML: (a: { fontWeight?: string | null }) => (a.fontWeight ? { style: `font-weight:${a.fontWeight}` } : {}) },
+      fontStyle: { default: null, parseHTML: (el: HTMLElement) => el.style.fontStyle || null, renderHTML: (a: { fontStyle?: string | null }) => (a.fontStyle ? { style: `font-style:${a.fontStyle}` } : {}) },
+    } }];
+  },
+});
+type Ts = { fontFamily?: string | null; fontSize?: string | null; color?: string | null; backgroundColor?: string | null; fontWeight?: string | null; fontStyle?: string | null };
+const styleAt = (editor: Editor): StyleName | null => editor.isActive('blockquote') ? 'quote' : editor.isActive('heading', { level: 1 }) ? 'title' : editor.isActive('heading', { level: 2 }) ? 'heading' : editor.isActive('heading', { level: 3 }) ? 'subheading' : editor.isActive('codeBlock') ? null : editor.isActive('paragraph') ? 'normal' : null;
+function lookAt(editor: Editor, doc: Y.Doc) {
+  const name = styleAt(editor); if (!name) return null;
+  const ts = editor.getAttributes('textStyle') as Ts, def = readStyles(doc)[name] ?? {}, base = STYLE_DEFAULT[name];
+  const size = Number(/^([\d.]+)pt$/.exec(ts.fontSize ?? '')?.[1] ?? def.size ?? base.size);
+  const bold = ts.fontWeight === '400' || ts.fontWeight === 'normal' ? false : editor.isActive('bold') ? true : def.bold ?? base.bold;
+  const italic = ts.fontStyle === 'normal' ? false : editor.isActive('italic') ? true : def.italic ?? base.italic;
+  return { name, ts, def, base, font: ts.fontFamily || def.font || base.font, size, color: ts.color || def.color || base.color, bold, italic };
+}
+function trackStyles(editor: Editor, doc: Y.Doc) {
+  const um = yUndoPluginKey.getState(editor.state)?.undoManager;
+  um?.addTrackedOrigin(null); um?.addToScope(doc.getMap(STYLES_ROOT));
+  return um;
+}
+function updateStyleToMatch(editor: Editor, doc: Y.Doc) {
+  if (!editor.isEditable) return;
+  const look = lookAt(editor, doc); if (!look) return;
+  const { from, to } = editor.state.selection, block = editor.state.selection.$from;
+  editor.chain().focus().setTextSelection({ from: block.start(), to: block.end() }).unsetFontFamily().unsetFontSize().unsetColor().unsetBold().unsetItalic().setMark('textStyle', { fontWeight: null, fontStyle: null }).removeEmptyTextStyle().setTextSelection({ from, to }).run();
+  const um = trackStyles(editor, doc);
+  const next = { font: look.font, size: look.size, color: look.color, ...(look.bold !== look.base.bold || look.def.bold !== undefined ? { bold: look.bold } : {}), ...(look.italic !== look.base.italic || look.def.italic !== undefined ? { italic: look.italic } : {}) };
+  putStyle(doc, look.name, next);
+  um?.stopCapturing();
+}
+function resetCurrentStyle(editor: Editor, doc: Y.Doc) {
+  if (!editor.isEditable) return;
+  const name = styleAt(editor); if (!name || !readStyles(doc)[name]) return;
+  const um = trackStyles(editor, doc);
+  putStyle(doc, name, null); um?.stopCapturing();
+}
+function toggleBoldLook(editor: Editor, doc: Y.Doc) {
+  const look = lookAt(editor, doc);
+  if (!look) { editor.chain().focus().toggleBold().run(); return; }
+  if (look.bold) editor.chain().focus().unsetBold().setMark('textStyle', (look.def.bold ?? look.base.bold) ? { fontWeight: '400' } : { fontWeight: null }).run();
+  else editor.chain().focus().setMark('textStyle', { fontWeight: null }).unsetBold().setBold().run();
+}
+function toggleItalicLook(editor: Editor, doc: Y.Doc) {
+  const look = lookAt(editor, doc);
+  if (!look) { editor.chain().focus().toggleItalic().run(); return; }
+  if (look.italic) editor.chain().focus().unsetItalic().setMark('textStyle', (look.def.italic ?? look.base.italic) ? { fontStyle: 'normal' } : { fontStyle: null }).run();
+  else editor.chain().focus().setMark('textStyle', { fontStyle: null }).unsetItalic().setItalic().run();
+}
 const setSpacing = (editor: Editor, v: string) => editor.chain().focus().updateAttributes('paragraph', { lineHeight: v || null }).updateAttributes('heading', { lineHeight: v || null }).run();
 /** Removes the link under the cursor, or asks for an address and links the selected text (or inserts the address as a link). */
 async function setLink(editor: Editor) {
@@ -186,8 +243,8 @@ function Menus({ editor, doc, view, tabId, onComment, onFind }: { editor: Editor
     { label: 'Code block', icon: 'code', on: editor.isActive('codeBlock'), run: () => c().toggleCodeBlock().run() },
   ];
   const format: MenuItem[] = [
-    { label: 'Bold', on: editor.isActive('bold'), hint: key('B'), run: () => c().toggleBold().run() },
-    { label: 'Italic', on: editor.isActive('italic'), hint: key('I'), run: () => c().toggleItalic().run() },
+    { label: 'Bold', on: lookAt(editor, doc)?.bold ?? editor.isActive('bold'), hint: key('B'), run: () => toggleBoldLook(editor, doc) },
+    { label: 'Italic', on: lookAt(editor, doc)?.italic ?? editor.isActive('italic'), hint: key('I'), run: () => toggleItalicLook(editor, doc) },
     { label: 'Underline', on: editor.isActive('underline'), hint: key('U'), run: () => c().toggleUnderline().run() },
     { label: 'Strikethrough', on: editor.isActive('strike'), run: () => c().toggleStrike().run() },
     { label: 'Superscript', on: editor.isActive('superscript'), run: () => c().unsetSubscript().toggleSuperscript().run() },
@@ -201,6 +258,9 @@ function Menus({ editor, doc, view, tabId, onComment, onFind }: { editor: Editor
     ...['', ...SPACINGS].map(v => ({ label: v ? `Line spacing ${v}` : 'Line spacing normal', on: spacing === v, run: () => setSpacing(editor, v) })),
     sep,
     { label: 'Clear formatting', icon: 'clear', run: () => clearLook(editor) },
+    sep,
+    { label: `Update ${STYLE_TITLE[styleAt(editor) ?? 'normal']} to match`, disabled: !editor.isEditable || !styleAt(editor), run: () => updateStyleToMatch(editor, doc) },
+    { label: `Reset ${STYLE_TITLE[styleAt(editor) ?? 'normal']}`, disabled: !editor.isEditable || !styleAt(editor), run: () => resetCurrentStyle(editor, doc) },
   ];
   const cell = (label: string, run: () => void, disabled = !inTable, more: Partial<MenuItem> = {}): MenuItem => ({ label, disabled, run, ...more });
   const table: MenuItem[] = [
@@ -221,7 +281,7 @@ function Menus({ editor, doc, view, tabId, onComment, onFind }: { editor: Editor
     cell('Header row', () => c().toggleHeaderRow().run(), !inTable, { on: inTable && headerRow(editor) }),
     cell('Header column', () => c().toggleHeaderColumn().run(), !inTable, { on: inTable && headerColumn(editor) }),
   ];
-  return <><Menu label="File" items={file} width={268} /><Menu label="Edit" items={edit} /><Menu label="View" items={see} /><Menu label="Insert" items={insert} width={252} /><Menu label="Format" items={format} /><Menu label="Table" items={table} /></>;
+  return <><Menu label="File" items={file} width={268} /><Menu label="Edit" items={edit} /><Menu label="View" items={see} /><Menu label="Insert" items={insert} width={252} /><Menu label="Format" items={format} width={260} /><Menu label="Table" items={table} /></>;
 }
 
 /** The table the cursor is in, if any. */
@@ -274,7 +334,7 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
       UniqueID.configure({ types: ID_NODES, attributeName: 'id', generateID: () => blockId(), filterTransaction: tr => !isChangeOrigin(tr) }),
       TextStyleKit.configure({ lineHeight: false }), // line spacing belongs to the paragraph, as in Word; see LineSpacing
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
-      LineSpacing, LinkKey, Subscript, Superscript,
+      LineSpacing, LookOff, LinkKey, Subscript, Superscript,
       ...TableParts, DocImage, NoteMarks, FindMarks,
       Placeholder.configure({ placeholder: 'Write here, or tell the agent what to make in the box below' }),
     ],
@@ -302,9 +362,10 @@ const LineSpacing = Extension.create({
 /** Hand controls for text, in the order word processors use. Everything here can also be asked of the agent, which stores the same formatting. */
 export function Toolbar({ editor, doc, view, onComment, onFind }: { editor: Editor; doc: Y.Doc; view: ViewState; onComment?(): void; onFind?(): void }) {
   const style = editor.isActive('heading', { level: 1 }) ? '1' : editor.isActive('heading', { level: 2 }) ? '2' : editor.isActive('heading', { level: 3 }) ? '3' : 'p';
-  const ts = editor.getAttributes('textStyle') as { fontFamily?: string | null; fontSize?: string | null; color?: string | null; backgroundColor?: string | null };
-  const font = ts.fontFamily ?? '', size = /^([\d.]+)pt$/.exec(ts.fontSize ?? '')?.[1] ?? '';
-  const normal = style === '1' ? 26 : style === '2' ? 17 : style === '3' ? 13.5 : 12; // the size text has when none is set
+  const look = lookAt(editor, doc);
+  const ts = editor.getAttributes('textStyle') as Ts;
+  const font = ts.fontFamily || look?.def.font || '', size = /^([\d.]+)pt$/.exec(ts.fontSize ?? '')?.[1] || (look?.def.size ? String(look.def.size) : '');
+  const normal = look?.size ?? (style === '1' ? 26 : style === '2' ? 17 : style === '3' ? 13.5 : 12); // the size text has when none is set
   const align = (['center', 'right', 'justify'] as const).find(a => editor.isActive({ textAlign: a })) ?? 'left';
   const spacing = String(editor.getAttributes('paragraph').lineHeight ?? editor.getAttributes('heading').lineHeight ?? '');
   const c = () => editor.chain().focus();
@@ -343,8 +404,8 @@ export function Toolbar({ editor, doc, view, onComment, onFind }: { editor: Edit
       <SizePick value={size} onPick={setSize} auto={String(normal)} />
       <B text="+" label="Larger text" run={() => step(1)} />
       <span className="sep" />
-      <B n="bold" label={`Bold (${key('B')})`} on={editor.isActive('bold')} run={() => c().toggleBold().run()} />
-      <B n="italic" label={`Italic (${key('I')})`} on={editor.isActive('italic')} run={() => c().toggleItalic().run()} />
+      <B n="bold" label={`Bold (${key('B')})`} on={look?.bold ?? editor.isActive('bold')} run={() => toggleBoldLook(editor, doc)} />
+      <B n="italic" label={`Italic (${key('I')})`} on={look?.italic ?? editor.isActive('italic')} run={() => toggleItalicLook(editor, doc)} />
       <B n="underline" label={`Underline (${key('U')})`} on={editor.isActive('underline')} run={() => c().toggleUnderline().run()} />
       <B n="strike" label="Strikethrough" on={editor.isActive('strike')} run={() => c().toggleStrike().run()} />
       <ColourPick icon="color" label="Text colour" value={ts.color ?? null} onPick={v => { if (v) c().setColor(v).run(); else c().unsetColor().run(); }} />

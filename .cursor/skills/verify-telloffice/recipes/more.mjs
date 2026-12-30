@@ -321,6 +321,50 @@ export const moreRecipes = {
     if (beta2.color !== 'rgb(180, 35, 24)') throw new Error(`Beta colour after reload was ${beta2.color}`);
     if (body2.color !== 'rgb(15, 118, 110)') throw new Error(`Body line colour after reload was ${body2.color}`);
     if (body2.size !== bodyBefore.size) throw new Error(`Body line size after reload changed from ${bodyBefore.size} to ${body2.size}`);
+    await caption('Show the Heading size in the toolbar, then update Heading to match');
+    await editor.getByRole('heading', { name: 'Alpha', exact: true }).click();
+    const toolbarSize = await page.locator('#tsize').inputValue();
+    if (toolbarSize !== '22') throw new Error(`Toolbar size for styled Heading was ${toolbarSize}`);
+    await editor.getByRole('heading', { name: 'Alpha', exact: true }).selectText();
+    await page.waitForTimeout(600);
+    await armSaveWatch(page);
+    await page.locator('#tsize').selectOption('28');
+    await waitSavedAfterEdit(page);
+    const alphaSized = await look('Alpha');
+    if (Math.abs(parseFloat(alphaSized.size) - 28 * 96 / 72) > 0.1) throw new Error(`Alpha size after toolbar change was ${alphaSized.size}`);
+    await page.waitForTimeout(600);
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: 'Format', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Update Heading to match', exact: true }).click();
+    await waitSavedAfterEdit(page);
+    await page.waitForFunction(() => {
+      const el = [...document.querySelectorAll('[aria-label="Document"] h2')].find(n => n.textContent === 'Beta');
+      return el ? Math.abs(parseFloat(getComputedStyle(el).fontSize) - 28 * 96 / 72) < 0.1 : false;
+    });
+    const alphaHand = await look('Alpha'), betaHand = await look('Beta'), bodyHand = await look('Body line');
+    if (Math.abs(parseFloat(alphaHand.size) - 28 * 96 / 72) > 0.1) throw new Error(`Alpha size after update to match was ${alphaHand.size}`);
+    if (Math.abs(parseFloat(betaHand.size) - 28 * 96 / 72) > 0.1) throw new Error(`Beta size after update to match was ${betaHand.size}`);
+    if (betaHand.color !== 'rgb(180, 35, 24)') throw new Error(`Beta colour after update to match was ${betaHand.color}`);
+    if (bodyHand.color !== 'rgb(15, 118, 110)') throw new Error(`Body line colour after Heading update was ${bodyHand.color}`);
+    await caption('Undo the hand update and confirm Heading returns to 22pt');
+    await page.waitForTimeout(600);
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: /Undo your last edit/ }).click();
+    await waitSavedAfterEdit(page);
+    await page.waitForFunction(() => {
+      const el = [...document.querySelectorAll('[aria-label="Document"] h2')].find(n => n.textContent === 'Beta');
+      return el ? Math.abs(parseFloat(getComputedStyle(el).fontSize) - 22 * 96 / 72) < 0.1 : false;
+    });
+    const alphaUndo = await look('Alpha'), betaUndo = await look('Beta');
+    if (Math.abs(parseFloat(alphaUndo.size) - 28 * 96 / 72) > 0.1) throw new Error(`Alpha size after undo was ${alphaUndo.size}`);
+    if (Math.abs(parseFloat(betaUndo.size) - Number(headingPx)) > 0.1) throw new Error(`Beta size after undo was ${betaUndo.size}`);
+    if (alphaUndo.color !== 'rgb(29, 78, 216)') throw new Error(`Alpha colour after undo was ${alphaUndo.color}`);
+    if (betaUndo.color !== 'rgb(180, 35, 24)') throw new Error(`Beta colour after undo was ${betaUndo.color}`);
+    await page.reload({ waitUntil: 'networkidle' });
+    await editor.getByRole('heading', { name: 'Alpha', exact: true }).waitFor();
+    const alphaUndoReload = await look('Alpha'), betaUndoReload = await look('Beta');
+    if (Math.abs(parseFloat(alphaUndoReload.size) - 28 * 96 / 72) > 0.1) throw new Error(`Alpha size after undo and reload was ${alphaUndoReload.size}`);
+    if (Math.abs(parseFloat(betaUndoReload.size) - Number(headingPx)) > 0.1) throw new Error(`Beta size after undo and reload was ${betaUndoReload.size}`);
   },
 
   async 'docs-blocks'({ page, state, caption }) {

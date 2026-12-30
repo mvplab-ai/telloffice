@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { restoreRoots, rootTypes } from '@telloffice/kernel/kit';
-import { applyTool, cleanDef, listBlocks, readStyles, stylesCss } from '../src/index.ts';
+import { applyTool, cleanDef, listBlocks, putStyle, readStyles, stylesCss } from '../src/index.ts';
 import { fontCss } from '@telloffice/kernel/look';
 import { docKit } from '../src/kit.ts';
 
@@ -94,5 +94,20 @@ describe('named styles', () => {
     applyTool(doc, 'set_style', { style: 'Quote', italic: false, color: 'blue' }, RUN);
     doc.transact(() => restoreRoots(doc, snap, docKit.roots));
     expect(readStyles(doc).quote).toEqual({ italic: true });
+  });
+
+  it('writes an update and a reset in the same stored shape as set_style', () => {
+    const hand = fresh(), agent = fresh();
+    const look = { font: 'Lora', size: 22, color: '#1D4ED8', bold: false, italic: true };
+    putStyle(hand, 'heading', look);
+    expect(applyTool(agent, 'set_style', { style: 'Heading', ...look }, RUN).ok).toBe(true);
+    expect(readStyles(hand).heading).toEqual(readStyles(agent).heading);
+    expect(readStyles(hand).heading).toEqual({ font: fontCss('Lora'), size: 22, color: '#1D4ED8', bold: false, italic: true });
+    expect(applyTool(hand, 'read_styles', {}, RUN).message).toContain('heading: Lora, 22pt, #1D4ED8, not bold, italic');
+    putStyle(hand, 'heading', null);
+    expect(readStyles(hand).heading).toBeUndefined();
+    expect(applyTool(hand, 'read_styles', {}, RUN).message).toContain('heading: default');
+    expect(applyTool(agent, 'set_style', { style: 'Heading', font: null, size: null, color: null, bold: null, italic: null }, RUN).ok).toBe(true);
+    expect(readStyles(agent).heading).toBeUndefined();
   });
 });
