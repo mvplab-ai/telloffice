@@ -147,6 +147,16 @@ The title, headings and subheadings appear in the outline.
 
 Each doc can keep its own look for **Title**, **Heading**, **Subheading**, **Normal text** and **Quote**. Ask the agent to change a named style. Every block that uses that style follows, including blocks you add later. Direct formatting on the text still wins. A doc with no named-style definitions keeps the sizes in the table above.
 
+To change a named style by hand:
+
+1. Click in a block of that style.
+2. Change the font, size, colour, bold or italic of that block.
+3. Click **Format** > **Update Title to match**, or the same item for the current style. The source text keeps its look. Every other block of that style follows, unless it has direct formatting.
+
+To put the current style back to the built-in look, click **Format** > **Reset Title**, or the same item for the current style. One **Undo** reverts an update or a reset.
+
+The toolbar shows the size, font, bold and italic of the current style. A change from the toolbar starts from that look. Ctrl+B and Ctrl+I do the same as **Bold** and **Italic**. **Clear formatting** removes a bold-off or italic-off mark.
+
 ### Fonts
 
 TellOffice includes 66 fonts. These fonts look the same for each person, on each computer.

@@ -11,6 +11,16 @@ export const STYLE_NAMES = ['title', 'heading', 'subheading', 'normal', 'quote']
 export type StyleName = (typeof STYLE_NAMES)[number];
 export interface StyleDef { font?: string; size?: number; color?: string; bold?: boolean; italic?: boolean }
 export type StyleSheet = Partial<Record<StyleName, StyleDef>>;
+export const STYLE_TITLE: Record<StyleName, string> = { title: 'Title', heading: 'Heading', subheading: 'Subheading', normal: 'Normal text', quote: 'Quote' };
+const NEWSREADER = FONTS.find(f => f.name === 'Newsreader')!.css;
+/** Built-in look of each named style, used when the doc has no definition. */
+export const STYLE_DEFAULT: Record<StyleName, Required<StyleDef>> = {
+  title: { font: NEWSREADER, size: 26, color: '#141413', bold: true, italic: false },
+  heading: { font: NEWSREADER, size: 17, color: '#141413', bold: true, italic: false },
+  subheading: { font: NEWSREADER, size: 13.5, color: '#141413', bold: true, italic: false },
+  normal: { font: NEWSREADER, size: 12, color: '#3D3D3A', bold: false, italic: false },
+  quote: { font: NEWSREADER, size: 12, color: '#6B6A63', bold: false, italic: false },
+};
 
 const ALIAS: Record<string, StyleName> = {
   title: 'title', 'heading 1': 'title', heading1: 'title', h1: 'title',
@@ -59,6 +69,27 @@ export function readStyles(doc: Y.Doc): StyleSheet {
     if (Object.keys(def).length) out[name] = def;
   }
   return out;
+}
+
+/** Write one style in the same stored shape `set_style` uses. Null or an empty definition restores the built-in look. */
+export function putStyle(doc: Y.Doc, name: StyleName, def: StyleDef | null, origin?: unknown): void {
+  const write = () => {
+    const next = def ? cleanDef(def) : {};
+    const map = doc.getMap(STYLES_ROOT);
+    if (Object.keys(next).length) map.set(name, next); else map.delete(name);
+  };
+  if (origin !== undefined) doc.transact(write, origin); else write();
+}
+
+/** Keep a looked-up value only when it differs from the built-in default or the style already stored that field. */
+export function styleFromLook(look: StyleDef, prev: StyleDef, base: StyleDef): StyleDef {
+  const next: StyleDef = {};
+  if (look.font && (look.font !== base.font || prev.font)) next.font = look.font;
+  if (look.size && (look.size !== base.size || prev.size)) next.size = look.size;
+  if (look.color && (look.color !== base.color || prev.color)) next.color = look.color;
+  if (look.bold !== undefined && (look.bold !== base.bold || prev.bold !== undefined)) next.bold = look.bold;
+  if (look.italic !== undefined && (look.italic !== base.italic || prev.italic !== undefined)) next.italic = look.italic;
+  return next;
 }
 
 const rule = (sel: string, d: StyleDef): string => {
@@ -141,7 +172,7 @@ export const setStyleTool: FormatTool<SetStyleInput> = {
     if (input.color !== undefined) { const c = input.color === null ? null : colour(input.color); if (c) next.color = c; else delete next.color; }
     if (input.bold !== undefined) { if (input.bold === null) delete next.bold; else next.bold = input.bold; }
     if (input.italic !== undefined) { if (input.italic === null) delete next.italic; else next.italic = input.italic; }
-    if (Object.keys(next).length) map.set(name, next); else map.delete(name);
+    putStyle(doc, name, next);
     return { ok: true, message: `Changed the ${name} style. It is now: ${show(readStyles(doc)).split('\n').find(l => l.startsWith(`${name}:`))}`, changed: idsFor(doc, name) };
   },
 };

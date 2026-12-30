@@ -74,6 +74,16 @@ describe('formatting', () => {
     expect(outline(doc)).toContain('paragraph {centered, Inter, line spacing 1.5}: Body');
   });
 
+  it('keeps fontWeight and fontStyle off marks when the agent changes colour', () => {
+    const { doc, ids } = make([{ type: 'paragraph', text: 'Plain words' }]);
+    const text = textNodes(findBlock(doc, ids[0]!)!.node)[0]!;
+    text.format(0, text.length, { textStyle: { fontWeight: 'off', fontStyle: 'off' } });
+    expect(fmt(doc, { ids: [ids[0]], color: 'blue' }).ok).toBe(true);
+    expect(style(delta(doc, ids[0]!)[0]!)).toEqual({ fontWeight: 'off', fontStyle: 'off', color: '#1D4ED8' });
+    fmt(doc, { ids: [ids[0]], clear: true });
+    expect(delta(doc, ids[0]!)[0]!.attributes ?? {}).toEqual({});
+  });
+
   it('clears character formatting but keeps links', () => {
     const { doc, ids } = make([{ type: 'paragraph', text: '**Loud** and [linked](https://example.com) and ~~gone~~' }]);
     fmt(doc, { ids: [ids[0]], color: 'red', size: 20 });
