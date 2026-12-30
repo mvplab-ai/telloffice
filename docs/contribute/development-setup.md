@@ -96,6 +96,7 @@ Run each command in the top folder of the repository.
 | `pnpm start` | Builds, then starts the built server on port 4300. |
 | `pnpm check:model` | Does real doc instructions with a real model. |
 | `pnpm check:model:sheet` | Does real sheet instructions with a real model. |
+| `scripts/factory_check.sh` | Runs the type check, the tests, the builds, the helper self-check and every verification recipe. |
 
 For the tests and the model checks, see [Tests](tests.md).
 

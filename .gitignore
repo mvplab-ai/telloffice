@@ -2,6 +2,9 @@
 node_modules
 dist
 
+# Factory verification evidence. CI uploads this folder. Do not commit it.
+factory-evidence/
+
 # Your files, your model keys and the key that unlocks them. Never commit this folder.
 telloffice-data
 *.log

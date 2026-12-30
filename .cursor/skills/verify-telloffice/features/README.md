@@ -1,0 +1,43 @@
+# TellOffice verification map
+
+This directory is the maintained source for verifying TellOffice. Read this index, then run the matching recipe. Each recipe names the source paths it covers.
+
+## Baseline preconditions
+
+- Launch with `node .cursor/skills/verify-telloffice/helpers/control.mjs launch`.
+- The server uses a temp data folder, a free port, `TELLOFFICE_DEMO_MODEL=1`, and the demo provider.
+- Run `control.mjs doctor` before driving.
+- Never drive an instance that this run did not start.
+
+## Driving conventions
+
+- Start from a fresh file unless the recipe says otherwise.
+- Prefer ARIA roles and accessible names.
+- Browser recipes go through Playwright. API and MCP recipes use those interfaces, then confirm in the browser when a person would see the result.
+- Keep evidence after cleanup.
+
+## Proof and skip reporting
+
+- Assert the outcome: persisted content, a formula result, or a refused request.
+- Record at 1280x800 with a caption on each step.
+- Report a failed recipe with the assertion that failed.
+- Features that need paid keys or outside accounts are listed in [inventory.md](../inventory.md) as untested.
+
+## Feature entry contract
+
+Each feature file starts with an H1 and one paragraph. It then uses `Sub-features`, `How to get to it (user POV)`, `Driving it with Playwright`, and `Gotchas`. Each file also has a `Recipe:` id and a `Covers:` list of source paths.
+
+## Features
+
+- [Docs](./docs.md) types in a doc and checks the text after reload.
+- [Sheets](./sheets.md) enters a SUM formula and checks the result.
+- [Slides](./slides.md) adds a title slide and checks it after reload.
+- [Agent runs](./agent-runs.md) runs the demo model, then Undo and Keep.
+- [Files](./files.md) renames and deletes a file from Home.
+- [Models](./models.md) checks that the demo model is connected.
+- [Comments](./comments.md) leaves a note and checks it after reload.
+- [Templates](./templates.md) starts from a template and checks the content.
+- [Tabs](./tabs.md) adds a second tab and checks it after reload.
+- [Sharing and access](./sharing-access.md) makes a read-only key and refuses a write and a cross-site request.
+- [HTTP API](./api.md) writes a doc through the API and opens it in the browser.
+- [MCP](./mcp.md) writes a sheet through MCP and checks the total.

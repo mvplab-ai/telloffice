@@ -1,0 +1,39 @@
+name: Agent task
+description: A task for the TellOffice factory. Give the goal, the scope, the acceptance criteria, the proof and the risk class.
+labels: [agent-ready]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What should be true when this task is done?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What is in this change, and what is out?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: List each criterion that the verifier will check.
+    validations:
+      required: true
+  - type: textarea
+    id: proof
+    attributes:
+      label: Proof required
+      description: Name the recipes, tests or recordings that prove the change.
+    validations:
+      required: true
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Risk class
+      options: [low, high]
+    validations:
+      required: true

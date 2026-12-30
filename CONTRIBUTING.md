@@ -75,6 +75,7 @@ The [development setup](docs/contribute/development-setup.md) page gives the ful
    ```sh
    pnpm typecheck
    pnpm test
+   scripts/factory_check.sh
    ```
 
 5. If you changed how the agent works, run the real-model check with a model that you have:
