@@ -24,9 +24,8 @@ Preconditions: a blank doc is open.
 - **Count.** Find `cat`. The count is `1 of 3` and the editor shows 3 highlights. Next match shows `2 of 3`.
 - **Options.** Whole word shows `1 of 2`. Match case then shows `1 of 1`.
 - **Close.** Escape hides the find bar. Ctrl+F opens it again. Find `zzz`. The count is `No matches`.
-- **Replace.** Find `cat` with both options off. Replace changes the current match to `dog`, so the doc reads `dog and Cat and catalog`. Undo restores the original. Replace all then makes `dog and dog and dogalog`. Undo restores the original. Replace all again. After reload the doc still reads `dog and dog and dogalog`.
+- **Replace.** Find `cat` with both options off. Replace changes the current match to `cats`, so the doc reads `cats and Cat and catalog` and the count moves to `2 of 3`. Undo restores the original. Replace all with `dog` makes `dog and dog and dogalog`. Undo restores the original. Replace all again. After reload the doc still reads `dog and dog and dogalog`. Then type `Say ` plus bold `hello` plus ` there`. Replace `hello` with `hi`. The editor HTML still contains `<strong>hi</strong>`.
 
 ## Gotchas
 
-- Leave more than 500 ms between typing and Replace all so Undo treats them as two steps.
-- Assert the match-count text and the highlight count, not only that the find bar is open.
+- Leave more than 500 ms between typing and Replace all so Undo treats them as two steps. Assert the match-count text and the highlight count, not only that the find bar is open.

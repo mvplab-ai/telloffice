@@ -907,16 +907,19 @@ export const moreRecipes = {
     await page.getByLabel('Match case', { exact: true }).uncheck();
     await page.getByLabel('Whole word', { exact: true }).uncheck();
     await count.filter({ hasText: /^1 of 3$/ }).waitFor();
-    await page.getByLabel('Replace', { exact: true }).fill('dog');
+    await page.getByLabel('Replace', { exact: true }).fill('cats');
     await page.waitForTimeout(600);
-    await caption('Replace one match, then replace all, then undo');
+    await caption('Replace one match and move to the next match after the replacement');
     await armSaveWatch(page);
     await page.getByRole('button', { name: 'Replace', exact: true }).click();
     await waitSavedAfterEdit(page);
     const once = (await editor.innerText()).replace(/\s+/g, ' ').trim();
-    if (once !== 'dog and Cat and catalog') throw new Error(`After replace one the doc was ${JSON.stringify(once)}`);
+    if (once !== 'cats and Cat and catalog') throw new Error(`After replace one the doc was ${JSON.stringify(once)}`);
+    await count.filter({ hasText: /^2 of 3$/ }).waitFor();
     await page.getByRole('button', { name: /Undo your last edit/ }).click();
     await editor.getByText('cat and Cat and catalog').waitFor();
+    await page.getByLabel('Replace', { exact: true }).click();
+    await page.getByLabel('Replace', { exact: true }).fill('dog');
     await page.waitForTimeout(600);
     await armSaveWatch(page);
     await page.getByRole('button', { name: 'Replace all', exact: true }).click();
@@ -931,6 +934,19 @@ export const moreRecipes = {
     await waitSavedAfterEdit(page);
     await page.reload({ waitUntil: 'networkidle' });
     await editor.getByText('dog and dog and dogalog').waitFor();
+    await editor.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('Say ');
+    await page.keyboard.press('Control+B');
+    await page.keyboard.type('hello');
+    await page.keyboard.press('Control+B');
+    await page.keyboard.type(' there');
+    await page.waitForTimeout(600);
+    await page.keyboard.press('Control+f');
+    await page.getByLabel('Find', { exact: true }).fill('hello');
+    await page.getByLabel('Replace', { exact: true }).fill('hi');
+    await page.getByRole('button', { name: 'Replace', exact: true }).click();
+    if (!(await editor.innerHTML()).includes('<strong>hi</strong>')) throw new Error(`Bold was lost after replace: ${await editor.innerHTML()}`);
   },
 
   async password({ page, context, caption }) {

@@ -69,7 +69,7 @@ function swap(editor: Editor, hits: Hit[], replace: string) {
   if (!hits.length) return;
   const { tr, schema } = editor.state;
   for (const h of [...hits].sort((a, b) => b.from - a.from)) {
-    const marks = tr.doc.resolve(h.from).marks();
+    const $ = tr.doc.resolve(h.from), marks = $.nodeAfter?.marks ?? $.marks();
     tr.replaceWith(h.from, h.to, replace ? schema.text(replace, marks) : []);
   }
   editor.view.dispatch(tr);
@@ -89,7 +89,7 @@ export function FindBar({ editor, onClose }: { editor: Editor; onClose(): void }
   useEffect(() => () => show(editor, [], 0), [editor]);
   useEffect(() => { show(editor, findInDoc(editor.state.doc, query, { matchCase, wholeWord }), at); }, [editor, query, matchCase, wholeWord, at, editor.state.doc.textContent]);
   const step = (d: number) => { if (n) setCurrent((at + d + n) % n); };
-  const one = () => { if (!n) return; swap(editor, [hits[at]!], repl); setCurrent(at); };
+  const one = () => { if (!n) return; const hit = hits[at]!, next = hit.from + repl.length; swap(editor, [hit], repl); const left = findInDoc(editor.state.doc, query, opts), i = left.findIndex(h => h.from >= next); setCurrent(i < 0 ? 0 : i); };
   const all = () => { if (!n) return; swap(editor, hits, repl); setCurrent(0); };
   const label = !query ? '' : n ? `${at + 1} of ${n}` : 'No matches';
   return (
