@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { restoreRoots, rootTypes } from '@telloffice/kernel/kit';
-import { applyTool, cleanDef, listBlocks, putStyle, readStyles, stylesCss } from '../src/index.ts';
+import { applyTool, cleanDef, listBlocks, putStyle, readStyles, STYLE_DEFAULT, styleFromLook, stylesCss } from '../src/index.ts';
 import { fontCss } from '@telloffice/kernel/look';
 import { docKit } from '../src/kit.ts';
 
@@ -109,5 +109,12 @@ describe('named styles', () => {
     expect(applyTool(hand, 'read_styles', {}, RUN).message).toContain('heading: default');
     expect(applyTool(agent, 'set_style', { style: 'Heading', font: null, size: null, color: null, bold: null, italic: null }, RUN).ok).toBe(true);
     expect(readStyles(agent).heading).toBeUndefined();
+  });
+
+  it('stores only look that differs from the built-in default, and keeps quote not italic', () => {
+    expect(STYLE_DEFAULT.quote.italic).toBe(false);
+    expect(STYLE_DEFAULT.heading).toMatchObject({ size: 17, bold: true, italic: false, color: '#141413' });
+    expect(styleFromLook({ font: STYLE_DEFAULT.heading.font, size: 17, color: '#141413', bold: true, italic: false }, {}, STYLE_DEFAULT.heading)).toEqual({});
+    expect(styleFromLook({ font: fontCss('Lora'), size: 22, color: '#1D4ED8', bold: false, italic: false }, { font: fontCss('Lora') }, STYLE_DEFAULT.heading)).toEqual({ font: fontCss('Lora'), size: 22, color: '#1D4ED8', bold: false });
   });
 });

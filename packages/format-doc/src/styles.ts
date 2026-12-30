@@ -72,10 +72,24 @@ export function readStyles(doc: Y.Doc): StyleSheet {
 }
 
 /** Write one style in the same stored shape `set_style` uses. Null or an empty definition restores the built-in look. */
-export function putStyle(doc: Y.Doc, name: StyleName, def: StyleDef | null): void {
-  const next = def ? cleanDef(def) : {};
-  const map = doc.getMap(STYLES_ROOT);
-  if (Object.keys(next).length) map.set(name, next); else map.delete(name);
+export function putStyle(doc: Y.Doc, name: StyleName, def: StyleDef | null, origin?: unknown): void {
+  const write = () => {
+    const next = def ? cleanDef(def) : {};
+    const map = doc.getMap(STYLES_ROOT);
+    if (Object.keys(next).length) map.set(name, next); else map.delete(name);
+  };
+  if (origin !== undefined) doc.transact(write, origin); else write();
+}
+
+/** Keep a looked-up value only when it differs from the built-in default or the style already stored that field. */
+export function styleFromLook(look: StyleDef, prev: StyleDef, base: StyleDef): StyleDef {
+  const next: StyleDef = {};
+  if (look.font && (look.font !== base.font || prev.font)) next.font = look.font;
+  if (look.size && (look.size !== base.size || prev.size)) next.size = look.size;
+  if (look.color && (look.color !== base.color || prev.color)) next.color = look.color;
+  if (look.bold !== undefined && (look.bold !== base.bold || prev.bold !== undefined)) next.bold = look.bold;
+  if (look.italic !== undefined && (look.italic !== base.italic || prev.italic !== undefined)) next.italic = look.italic;
+  return next;
 }
 
 const rule = (sel: string, d: StyleDef): string => {

@@ -155,7 +155,7 @@ To change a named style by hand:
 
 To put the current style back to the built-in look, click **Format** > **Reset Title**, or the same item for the current style. One **Undo** reverts an update or a reset.
 
-The toolbar shows the size, font, bold and italic of the current style. A change from the toolbar starts from that look.
+The toolbar shows the size, font, bold and italic of the current style. A change from the toolbar starts from that look. Ctrl+B and Ctrl+I do the same as **Bold** and **Italic**. **Clear formatting** removes a bold-off or italic-off mark.
 
 ### Fonts
 

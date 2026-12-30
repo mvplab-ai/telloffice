@@ -15,7 +15,7 @@ import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import type { FileSummary } from '@telloffice/kernel';
 import { ID_NODES, blockId, toMarkdown } from '@telloffice/format-doc/model';
-import { putStyle, readStyles, STYLE_DEFAULT, STYLE_TITLE, STYLES_ROOT, stylesCss, type StyleName } from '@telloffice/format-doc';
+import { putStyle, readStyles, STYLE_DEFAULT, STYLE_TITLE, STYLES_ROOT, styleFromLook, stylesCss, type StyleName } from '@telloffice/format-doc';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { api, download, go } from './lib.ts';
 import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, type MenuItem } from './ui.tsx';
@@ -106,58 +106,97 @@ interface ViewState { zoom: number; setZoom(z: number): void; rail: boolean; set
 const fileName = () => document.title.replace(/ · TellOffice$/, '').replace(/[\\/:*?"<>|]/g, ' ').trim() || 'Untitled';
 const MARKS = ['bold', 'italic', 'underline', 'strike', 'code', 'subscript', 'superscript', 'textStyle'];
 const clearLook = (editor: Editor) => { let ch = editor.chain().focus(); for (const m of MARKS) ch = ch.unsetMark(m); ch.run(); };
+const STYLE_ORIGIN = 'telloffice-style';
 const LookOff = Extension.create({
   name: 'lookOff',
   addGlobalAttributes() {
     return [{ types: ['textStyle'], attributes: {
-      fontWeight: { default: null, parseHTML: (el: HTMLElement) => el.style.fontWeight || null, renderHTML: (a: { fontWeight?: string | null }) => (a.fontWeight ? { style: `font-weight:${a.fontWeight}` } : {}) },
-      fontStyle: { default: null, parseHTML: (el: HTMLElement) => el.style.fontStyle || null, renderHTML: (a: { fontStyle?: string | null }) => (a.fontStyle ? { style: `font-style:${a.fontStyle}` } : {}) },
+      fontWeight: { default: null, parseHTML: (el: HTMLElement) => (el.getAttribute('data-font-weight') === 'off' || el.style.fontWeight === 'off' ? 'off' : null), renderHTML: (a: { fontWeight?: string | null }) => (a.fontWeight === 'off' ? { 'data-font-weight': 'off', style: 'font-weight:400' } : {}) },
+      fontStyle: { default: null, parseHTML: (el: HTMLElement) => (el.getAttribute('data-font-style') === 'off' || el.style.fontStyle === 'off' ? 'off' : null), renderHTML: (a: { fontStyle?: string | null }) => (a.fontStyle === 'off' ? { 'data-font-style': 'off', style: 'font-style:normal' } : {}) },
     } }];
   },
 });
 type Ts = { fontFamily?: string | null; fontSize?: string | null; color?: string | null; backgroundColor?: string | null; fontWeight?: string | null; fontStyle?: string | null };
-const styleAt = (editor: Editor): StyleName | null => editor.isActive('blockquote') ? 'quote' : editor.isActive('heading', { level: 1 }) ? 'title' : editor.isActive('heading', { level: 2 }) ? 'heading' : editor.isActive('heading', { level: 3 }) ? 'subheading' : editor.isActive('codeBlock') ? null : editor.isActive('paragraph') ? 'normal' : null;
+const styleAtPos = ($pos: Editor['state']['selection']['$from']): StyleName | null => {
+  for (let d = $pos.depth; d > 0; d--) {
+    const n = $pos.node(d);
+    if (n.type.name === 'blockquote') return 'quote';
+    if (n.type.name === 'codeBlock') return null;
+    if (n.type.name === 'heading') return n.attrs.level === 1 ? 'title' : n.attrs.level === 3 ? 'subheading' : 'heading';
+  }
+  return $pos.parent.isTextblock ? 'normal' : null;
+};
+const styleAt = (editor: Editor): StyleName | null => styleAtPos(editor.state.selection.$from);
+const mixedStyles = (editor: Editor) => {
+  const { from, to, empty } = editor.state.selection; if (empty) return false;
+  const names = new Set<string>();
+  editor.state.doc.nodesBetween(from, to, (node, pos) => { if (node.isTextblock) names.add(styleAtPos(editor.state.doc.resolve(Math.min(pos + 1, editor.state.doc.content.size))) ?? ''); });
+  return names.size > 1;
+};
 function lookAt(editor: Editor, doc: Y.Doc) {
   const name = styleAt(editor); if (!name) return null;
   const ts = editor.getAttributes('textStyle') as Ts, def = readStyles(doc)[name] ?? {}, base = STYLE_DEFAULT[name];
   const size = Number(/^([\d.]+)pt$/.exec(ts.fontSize ?? '')?.[1] ?? def.size ?? base.size);
-  const bold = ts.fontWeight === '400' || ts.fontWeight === 'normal' ? false : editor.isActive('bold') ? true : def.bold ?? base.bold;
-  const italic = ts.fontStyle === 'normal' ? false : editor.isActive('italic') ? true : def.italic ?? base.italic;
+  const bold = ts.fontWeight === 'off' ? false : editor.isActive('bold') ? true : def.bold ?? base.bold;
+  const italic = ts.fontStyle === 'off' ? false : editor.isActive('italic') ? true : def.italic ?? base.italic;
   return { name, ts, def, base, font: ts.fontFamily || def.font || base.font, size, color: ts.color || def.color || base.color, bold, italic };
 }
 function trackStyles(editor: Editor, doc: Y.Doc) {
   const um = yUndoPluginKey.getState(editor.state)?.undoManager;
-  um?.addTrackedOrigin(null); um?.addToScope(doc.getMap(STYLES_ROOT));
+  um?.addTrackedOrigin(STYLE_ORIGIN); um?.addToScope(doc.getMap(STYLES_ROOT));
   return um;
+}
+function stripAbsorbed(editor: Editor, look: NonNullable<ReturnType<typeof lookAt>>) {
+  const { state } = editor, mark = state.schema.marks.textStyle, tr = state.tr;
+  const start = state.selection.$from.start(), end = state.selection.$from.end();
+  state.doc.nodesBetween(start, end, (node, pos) => {
+    if (!node.isText || !mark) return;
+    const from = Math.max(pos, start), to = Math.min(pos + node.nodeSize, end);
+    const attrs = { ...(node.marks.find(m => m.type === mark)?.attrs ?? {}) } as Ts;
+    let changed = false;
+    if (attrs.fontFamily && attrs.fontFamily === look.font) { attrs.fontFamily = null; changed = true; }
+    if (attrs.fontSize && Number(/^([\d.]+)pt$/.exec(attrs.fontSize)?.[1]) === look.size) { attrs.fontSize = null; changed = true; }
+    if (attrs.color && attrs.color.toUpperCase() === look.color.toUpperCase()) { attrs.color = null; changed = true; }
+    if (look.bold && node.marks.some(m => m.type.name === 'bold')) tr.removeMark(from, to, state.schema.marks.bold!);
+    if (!look.bold && attrs.fontWeight === 'off') { attrs.fontWeight = null; changed = true; }
+    if (look.italic && node.marks.some(m => m.type.name === 'italic')) tr.removeMark(from, to, state.schema.marks.italic!);
+    if (!look.italic && attrs.fontStyle === 'off') { attrs.fontStyle = null; changed = true; }
+    if (!changed) return;
+    tr.removeMark(from, to, mark);
+    if (attrs.fontFamily || attrs.fontSize || attrs.color || attrs.backgroundColor || attrs.fontWeight || attrs.fontStyle) tr.addMark(from, to, mark.create(attrs));
+  });
+  if (tr.docChanged) editor.view.dispatch(tr);
 }
 function updateStyleToMatch(editor: Editor, doc: Y.Doc) {
   if (!editor.isEditable) return;
   const look = lookAt(editor, doc); if (!look) return;
-  const { from, to } = editor.state.selection, block = editor.state.selection.$from;
-  editor.chain().focus().setTextSelection({ from: block.start(), to: block.end() }).unsetFontFamily().unsetFontSize().unsetColor().unsetBold().unsetItalic().setMark('textStyle', { fontWeight: null, fontStyle: null }).removeEmptyTextStyle().setTextSelection({ from, to }).run();
-  const um = trackStyles(editor, doc);
-  const next = { font: look.font, size: look.size, color: look.color, ...(look.bold !== look.base.bold || look.def.bold !== undefined ? { bold: look.bold } : {}), ...(look.italic !== look.base.italic || look.def.italic !== undefined ? { italic: look.italic } : {}) };
-  putStyle(doc, look.name, next);
+  const um = trackStyles(editor, doc); um?.stopCapturing();
+  stripAbsorbed(editor, look);
+  putStyle(doc, look.name, styleFromLook({ font: look.font, size: look.size, color: look.color, bold: look.bold, italic: look.italic }, look.def, look.base), STYLE_ORIGIN);
   um?.stopCapturing();
 }
 function resetCurrentStyle(editor: Editor, doc: Y.Doc) {
   if (!editor.isEditable) return;
   const name = styleAt(editor); if (!name || !readStyles(doc)[name]) return;
-  const um = trackStyles(editor, doc);
-  putStyle(doc, name, null); um?.stopCapturing();
+  const um = trackStyles(editor, doc); um?.stopCapturing();
+  putStyle(doc, name, null, STYLE_ORIGIN); um?.stopCapturing();
 }
 function toggleBoldLook(editor: Editor, doc: Y.Doc) {
-  const look = lookAt(editor, doc);
+  const look = mixedStyles(editor) ? null : lookAt(editor, doc);
   if (!look) { editor.chain().focus().toggleBold().run(); return; }
-  if (look.bold) editor.chain().focus().unsetBold().setMark('textStyle', (look.def.bold ?? look.base.bold) ? { fontWeight: '400' } : { fontWeight: null }).run();
+  if (look.bold) editor.chain().focus().unsetBold().setMark('textStyle', (look.def.bold ?? look.base.bold) ? { fontWeight: 'off' } : { fontWeight: null }).run();
   else editor.chain().focus().setMark('textStyle', { fontWeight: null }).unsetBold().setBold().run();
 }
 function toggleItalicLook(editor: Editor, doc: Y.Doc) {
-  const look = lookAt(editor, doc);
+  const look = mixedStyles(editor) ? null : lookAt(editor, doc);
   if (!look) { editor.chain().focus().toggleItalic().run(); return; }
-  if (look.italic) editor.chain().focus().unsetItalic().setMark('textStyle', (look.def.italic ?? look.base.italic) ? { fontStyle: 'normal' } : { fontStyle: null }).run();
+  if (look.italic) editor.chain().focus().unsetItalic().setMark('textStyle', (look.def.italic ?? look.base.italic) ? { fontStyle: 'off' } : { fontStyle: null }).run();
   else editor.chain().focus().setMark('textStyle', { fontStyle: null }).unsetItalic().setItalic().run();
 }
+const LookKeys = (doc: Y.Doc) => Extension.create({
+  name: 'lookKeys', priority: 1000,
+  addKeyboardShortcuts() { return { 'Mod-b': () => { toggleBoldLook(this.editor as Editor, doc); return true; }, 'Mod-i': () => { toggleItalicLook(this.editor as Editor, doc); return true; } }; },
+});
 const setSpacing = (editor: Editor, v: string) => editor.chain().focus().updateAttributes('paragraph', { lineHeight: v || null }).updateAttributes('heading', { lineHeight: v || null }).run();
 /** Removes the link under the cursor, or asks for an address and links the selected text (or inserts the address as a link). */
 async function setLink(editor: Editor) {
@@ -334,7 +373,7 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
       UniqueID.configure({ types: ID_NODES, attributeName: 'id', generateID: () => blockId(), filterTransaction: tr => !isChangeOrigin(tr) }),
       TextStyleKit.configure({ lineHeight: false }), // line spacing belongs to the paragraph, as in Word; see LineSpacing
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
-      LineSpacing, LookOff, LinkKey, Subscript, Superscript,
+      LineSpacing, LookOff, LookKeys(doc), LinkKey, Subscript, Superscript,
       ...TableParts, DocImage, NoteMarks, FindMarks,
       Placeholder.configure({ placeholder: 'Write here, or tell the agent what to make in the box below' }),
     ],
