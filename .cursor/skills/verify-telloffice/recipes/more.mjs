@@ -15,6 +15,24 @@ async function typeDoc(page, text) {
   return editor;
 }
 
+async function clickDocTool(page, name) {
+  const button = page.getByRole('button', { name, exact: true });
+  if (!(await button.isVisible())) await page.getByRole('button', { name: 'More formatting', exact: true }).click();
+  await button.click();
+}
+
+async function editSlideText(page, current, next) {
+  await page.locator('.sl-stage').getByText(current, { exact: true }).locator('visible=true').dblclick();
+  const box = page.getByLabel('Text of this part');
+  await box.waitFor();
+  await box.click();
+  await page.keyboard.press('Control+A');
+  await armSaveWatch(page);
+  await page.keyboard.type(next);
+  await page.keyboard.press('Escape');
+  await waitSavedAfterEdit(page);
+}
+
 async function openActivity(page) {
   const activity = page.getByRole('complementary', { name: 'Activity' });
   if (!(await activity.isVisible())) await page.getByRole('button', { name: 'Activity' }).click();
@@ -32,6 +50,11 @@ export const moreRecipes = {
     await page.getByRole('button', { name: /Bold/ }).click();
     await waitSavedAfterEdit(page);
     await editor.locator('strong').getByText('Format sample', { exact: true }).waitFor();
+    await caption('Undo the bold mark, then redo it');
+    await page.getByRole('button', { name: /Undo your last edit/ }).click();
+    await editor.locator('strong').getByText('Format sample', { exact: true }).waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: /Redo/ }).click();
+    await editor.locator('strong').getByText('Format sample', { exact: true }).waitFor();
     await page.locator('#tstyle').selectOption('2');
     await editor.getByRole('heading', { name: 'Format sample', exact: true }).waitFor();
     await editor.getByRole('heading', { name: 'Format sample', exact: true }).click();
@@ -48,9 +71,14 @@ export const moreRecipes = {
     await page.getByLabel('Find a font').fill('Lora');
     await page.getByRole('button', { name: 'Lora', exact: true }).click();
     await waitSaved(page);
+    await editor.locator('p').filter({ hasText: 'Font sample' }).click({ clickCount: 3 });
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: /Italic/ }).click();
+    await waitSavedAfterEdit(page);
+    await editor.locator('em').getByText('Font sample', { exact: true }).waitFor();
     const fontOf = () => page.evaluate(() => {
       const root = document.querySelector('[aria-label="Document"]');
-      const nodes = [...(root?.querySelectorAll('span, p') ?? [])].filter(n => n.textContent === 'Font sample');
+      const nodes = [...(root?.querySelectorAll('span, p, em') ?? [])].filter(n => n.textContent === 'Font sample');
       const el = nodes.find(n => n.tagName === 'SPAN') ?? nodes[0];
       return el ? getComputedStyle(el).fontFamily : '';
     });
@@ -72,6 +100,13 @@ export const moreRecipes = {
     await page.keyboard.type('North');
     await waitSavedAfterEdit(page);
     await editor.locator('table').getByText('North', { exact: true }).waitFor();
+    await editor.locator('table td, table th').first().click();
+    await page.getByRole('button', { name: 'Table', exact: true }).click();
+    await armSaveWatch(page);
+    await page.getByRole('menuitem', { name: 'Insert row below', exact: true }).click();
+    await waitSavedAfterEdit(page);
+    const rows = await editor.locator('table tr').count();
+    if (rows !== 3) throw new Error(`Table rows after insert were ${rows}`);
     if (!(await editor.innerText()).includes('Font sample')) throw new Error('Font sample lost after the table');
     await editor.locator('p').last().click();
     const chooser = page.waitForEvent('filechooser');
@@ -87,6 +122,9 @@ export const moreRecipes = {
     const fontAgain = await fontOf();
     if (!/Lora/i.test(fontAgain)) throw new Error(`Paragraph font after reload was ${fontAgain}`);
     await editor.locator('table').getByText('North', { exact: true }).waitFor();
+    const rowsAgain = await editor.locator('table tr').count();
+    if (rowsAgain !== 3) throw new Error(`Table rows after reload were ${rowsAgain}`);
+    await editor.locator('em').getByText('Font sample', { exact: true }).waitFor();
     await editor.locator('img').waitFor();
   },
 
@@ -108,6 +146,31 @@ export const moreRecipes = {
     await editor.getByRole('listitem').getByText('First task').waitFor();
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'Numbered list' }).click();
+    await armSaveWatch(page);
+    await page.keyboard.type('Second task');
+    await waitSavedAfterEdit(page);
+    await editor.locator('ol').getByText('Second task').waitFor();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await clickDocTool(page, 'Quote');
+    await armSaveWatch(page);
+    await page.keyboard.type('Quoted line');
+    await waitSavedAfterEdit(page);
+    await editor.locator('blockquote').getByText('Quoted line').waitFor();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'Insert', exact: true }).click();
+    await armSaveWatch(page);
+    await page.getByRole('menuitem', { name: 'Code block', exact: true }).click();
+    await page.keyboard.type('code line');
+    await waitSavedAfterEdit(page);
+    await editor.locator('pre').getByText('code line').waitFor();
+    await page.keyboard.press('Enter');
+    await clickDocTool(page, 'Divider');
+    await editor.locator('hr').waitFor();
+    await waitSaved(page);
+    await page.keyboard.press('Enter');
     await armSaveWatch(page);
     await page.keyboard.type('example.com');
     await waitSavedAfterEdit(page);
@@ -122,6 +185,10 @@ export const moreRecipes = {
     await page.reload({ waitUntil: 'networkidle' });
     await editor.getByRole('heading', { name: 'Plan outline' }).waitFor();
     await editor.getByRole('listitem').getByText('First task').waitFor();
+    await editor.locator('ol').getByText('Second task').waitFor();
+    await editor.locator('blockquote').getByText('Quoted line').waitFor();
+    await editor.locator('pre').getByText('code line').waitFor();
+    await editor.locator('hr').waitFor();
     await editor.locator('a[href="https://example.com"]').waitFor();
   },
 
@@ -229,6 +296,52 @@ export const moreRecipes = {
     await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
     const again = await page.getByLabel('Content of cell A2').inputValue();
     if (again !== 'Amy') throw new Error(`After reload A2 was ${again}`);
+    await caption('Fill down, copy, wrap and fit a column');
+    await putCell(page, 'C1', 'Seed');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('C1:C2');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByRole('menuitem', { name: /^Fill down/ }).click();
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('C2');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByLabel('Content of cell C2').waitFor();
+    const filled = await page.getByLabel('Content of cell C2').inputValue();
+    if (filled !== 'Seed') throw new Error(`C2 after fill down was ${filled}`);
+    await waitSaved(page);
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('C1');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByRole('grid', { name: 'Sheet cells' }).focus();
+    await page.keyboard.press('Control+C');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('D1');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByRole('grid', { name: 'Sheet cells' }).focus();
+    await page.keyboard.press('Control+V');
+    await waitSaved(page);
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('D1');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    const pasted = await page.getByLabel('Content of cell D1').inputValue();
+    if (pasted !== 'Seed') throw new Error(`D1 after paste was ${pasted}`);
+    await putCell(page, 'E1', 'A long wrapped sentence for the sheet');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('E1');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByRole('button', { name: 'Wrap text', exact: true }).click();
+    await page.locator('.sh-c.wrap').waitFor();
+    await waitSaved(page);
+    const beforeFit = await page.locator('.sh-ch').filter({ hasText: /^E$/ }).evaluate(el => el.getBoundingClientRect().width);
+    await page.getByRole('button', { name: 'Fit column width to content', exact: true }).click();
+    await waitSaved(page);
+    const afterFit = await page.locator('.sh-ch').filter({ hasText: /^E$/ }).evaluate(el => el.getBoundingClientRect().width);
+    if (!(afterFit > beforeFit)) throw new Error(`Column E width stayed ${afterFit} after fit`);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('C2');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    const filledAgain = await page.getByLabel('Content of cell C2').inputValue();
+    if (filledAgain !== 'Seed') throw new Error(`C2 after reload was ${filledAgain}`);
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('D1');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    const pastedAgain = await page.getByLabel('Content of cell D1').inputValue();
+    if (pastedAgain !== 'Seed') throw new Error(`D1 after reload was ${pastedAgain}`);
+    await page.locator('.sh-c.wrap').waitFor();
   },
 
   async 'slides-present'({ page, state, caption }) {
@@ -236,12 +349,17 @@ export const moreRecipes = {
     await caption('Add a title slide, change layout and theme, then present');
     await page.getByRole('button', { name: 'Add a title slide' }).click();
     await page.getByRole('option', { name: 'Slide 1: Title' }).waitFor();
+    await editSlideText(page, 'Title', 'Opening talk');
+    await page.getByRole('option', { name: 'Slide 1: Opening talk' }).waitFor();
     await page.getByRole('button', { name: 'New slide' }).first().click();
     await armSaveWatch(page);
     await page.getByRole('button', { name: 'Title and content: A title, and text or a list below it' }).click();
     await waitSavedAfterEdit(page);
     await page.getByRole('option', { name: 'Slide 2: Title' }).waitFor();
-    await page.locator('.sl-stage').getByText('Text', { exact: true }).waitFor();
+    await editSlideText(page, 'Title', 'Agenda items');
+    await editSlideText(page, 'Text', 'First point');
+    await page.getByRole('option', { name: 'Slide 2: Agenda items' }).waitFor();
+    await page.locator('.sl-stage').getByText('First point', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Layout of this slide' }).click();
     await page.getByRole('button', { name: 'Title and content: A title, and text or a list below it' }).waitFor();
     await page.keyboard.press('Escape');
@@ -266,8 +384,12 @@ export const moreRecipes = {
     const frames = page.locator('.sl-print .sl-frame');
     const count = await frames.count();
     if (count !== 2) throw new Error(`Print layout had ${count} slides`);
-    await frames.nth(0).getByText('Title', { exact: true }).waitFor();
-    await frames.nth(1).getByText('Title', { exact: true }).waitFor();
+    await frames.nth(0).getByText('Opening talk', { exact: true }).waitFor();
+    await frames.nth(0).getByText('Subtitle', { exact: true }).waitFor();
+    if (await frames.nth(0).getByText('Agenda items', { exact: true }).count()) throw new Error('Print frame 1 showed the second slide');
+    await frames.nth(1).getByText('Agenda items', { exact: true }).waitFor();
+    await frames.nth(1).getByText('First point', { exact: true }).waitFor();
+    if (await frames.nth(1).getByText('Opening talk', { exact: true }).count()) throw new Error('Print frame 2 showed the first slide');
     const shown = await page.locator('.sl-print').evaluate(el => getComputedStyle(el).display);
     if (shown !== 'block') throw new Error(`Print layout display was ${shown}`);
     const breakAfter = await frames.first().evaluate(el => getComputedStyle(el).breakAfter);
@@ -277,8 +399,8 @@ export const moreRecipes = {
     await page.locator('.sl-print').waitFor({ state: 'detached' });
     await caption('Reload and confirm the layout and Midnight theme remain');
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByRole('option', { name: 'Slide 2: Title' }).click();
-    await page.locator('.sl-stage').getByText('Text', { exact: true }).waitFor();
+    await page.getByRole('option', { name: 'Slide 2: Agenda items' }).click();
+    await page.locator('.sl-stage').getByText('First point', { exact: true }).waitFor();
     const bgAgain = await page.locator('.sl-page').first().evaluate(el => getComputedStyle(el).backgroundColor);
     if (bgAgain !== 'rgb(14, 22, 40)') throw new Error(`Midnight background after reload was ${bgAgain}`);
   },
@@ -295,6 +417,10 @@ export const moreRecipes = {
     await page.getByRole('menuitem', { name: 'Duplicate slide' }).click();
     await waitSavedAfterEdit(page);
     await page.getByRole('option', { name: 'Slide 2: Title' }).waitFor();
+    await page.getByRole('option', { name: 'Slide 1: Title' }).click();
+    await editSlideText(page, 'Title', 'Keep slide');
+    await page.getByRole('option', { name: 'Slide 2: Title' }).click();
+    await editSlideText(page, 'Title', 'Move slide');
     await page.getByRole('button', { name: 'Table' }).click();
     await page.locator('.sl-stage').getByRole('table').waitFor();
     await page.locator('.sl-stage').getByRole('cell').first().dblclick();
@@ -305,13 +431,80 @@ export const moreRecipes = {
     await page.locator('.sl-stage').getByRole('cell').getByText('Owner', { exact: true }).waitFor();
     await caption('Reload and confirm notes, the second slide and the table cell remain');
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByRole('option', { name: 'Slide 2: Title' }).waitFor();
+    await page.getByRole('option', { name: 'Slide 2: Move slide' }).waitFor();
     await page.getByLabel('Speaker notes').waitFor();
-    await page.getByRole('option', { name: 'Slide 1: Title' }).click();
+    await page.getByRole('option', { name: 'Slide 1: Keep slide' }).click();
     const firstNotes = await page.getByLabel('Speaker notes').inputValue();
     if (firstNotes !== 'Say the opening line.') throw new Error(`Speaker notes were ${firstNotes}`);
-    await page.getByRole('option', { name: 'Slide 2: Title' }).click();
+    await page.getByRole('option', { name: 'Slide 2: Move slide' }).click();
     await page.locator('.sl-stage').getByRole('cell').getByText('Owner', { exact: true }).waitFor();
+    await caption('Add a text box and a picture, change order, move and delete a slide');
+    await page.getByRole('option', { name: 'Slide 1: Keep slide' }).click();
+    await page.getByRole('button', { name: 'Text box', exact: true }).click();
+    const firstBox = page.getByLabel('Text of this part');
+    await firstBox.waitFor();
+    await firstBox.click();
+    await page.keyboard.press('Control+A');
+    await armSaveWatch(page);
+    await page.keyboard.type('Back box');
+    await page.keyboard.press('Escape');
+    await waitSavedAfterEdit(page);
+    await page.locator('.sl-stage').getByText('Back box', { exact: true }).waitFor();
+    await page.locator('.sl-stage').getByText('Back box', { exact: true }).click();
+    for (let i = 0; i < 8; i++) await page.keyboard.press('Shift+ArrowUp');
+    await waitSaved(page);
+    await page.getByRole('button', { name: 'Text box', exact: true }).click();
+    const secondBox = page.getByLabel('Text of this part');
+    await secondBox.waitFor();
+    await secondBox.click();
+    await page.keyboard.press('Control+A');
+    await armSaveWatch(page);
+    await page.keyboard.type('Front box');
+    await page.keyboard.press('Escape');
+    await waitSavedAfterEdit(page);
+    await page.locator('.sl-stage').getByText('Front box', { exact: true }).waitFor();
+    await page.locator('.sl-stage').getByText('Back box', { exact: true }).click();
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: 'Bring to front', exact: true }).click();
+    await waitSavedAfterEdit(page);
+    const order = await page.locator('.sl-stage .sl-part').evaluateAll(nodes => nodes.map(n => n.textContent ?? ''));
+    if (order.findIndex(t => t.includes('Back box')) <= order.findIndex(t => t.includes('Front box'))) {
+      throw new Error(`Bring to front left order ${JSON.stringify(order)}`);
+    }
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Picture', exact: true }).click();
+    await (await chooser).setFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
+    await page.locator('.sl-stage img').waitFor();
+    await page.getByRole('option', { name: 'Slide 2: Move slide' }).click();
+    await page.getByRole('button', { name: 'Slide', exact: true }).click();
+    await armSaveWatch(page);
+    await page.getByRole('menuitem', { name: 'Move slide up', exact: true }).click();
+    await waitSavedAfterEdit(page);
+    await page.getByRole('option', { name: 'Slide 1: Move slide' }).waitFor();
+    await page.getByRole('option', { name: 'Slide 2: Keep slide' }).waitFor();
+    await page.getByRole('button', { name: 'New slide' }).first().click();
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: 'Title: The first slide: a large title and a line below it' }).click();
+    await waitSavedAfterEdit(page);
+    await page.getByRole('option', { name: 'Slide 2: Title' }).waitFor();
+    await page.getByRole('button', { name: 'Slide', exact: true }).click();
+    await armSaveWatch(page);
+    await page.getByRole('menuitem', { name: 'Delete slide', exact: true }).click();
+    await waitSavedAfterEdit(page);
+    await page.getByRole('option', { name: 'Slide 2: Title' }).waitFor({ state: 'detached' });
+    await page.getByRole('option', { name: 'Slide 2: Keep slide' }).waitFor();
+    await caption('Reload and confirm the moved slides, text box, picture and order remain');
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('option', { name: 'Slide 1: Move slide' }).waitFor();
+    await page.getByRole('option', { name: 'Slide 2: Keep slide' }).waitFor();
+    await page.getByRole('option', { name: 'Slide 2: Keep slide' }).click();
+    await page.locator('.sl-stage').getByText('Back box', { exact: true }).waitFor();
+    await page.locator('.sl-stage').getByText('Front box', { exact: true }).waitFor();
+    await page.locator('.sl-stage img').waitFor();
+    const orderAgain = await page.locator('.sl-stage .sl-part').evaluateAll(nodes => nodes.map(n => n.textContent ?? ''));
+    if (orderAgain.findIndex(t => t.includes('Back box')) <= orderAgain.findIndex(t => t.includes('Front box'))) {
+      throw new Error(`Order after reload was ${JSON.stringify(orderAgain)}`);
+    }
   },
 
   async 'comments-agent'({ page, state, caption }) {

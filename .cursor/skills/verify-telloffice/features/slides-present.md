@@ -1,6 +1,6 @@
 # Slides present
 
-A person changes a slide layout, sets the Midnight theme, opens Present on the second slide, and prints one page per slide. The layout and theme remain after a reload.
+A person gives two slides distinct titles, changes a layout, sets the Midnight theme, opens Present on the second slide, and prints one page per slide. The layout and theme remain after a reload.
 
 Recipe: slides-present
 Covers: apps/web/src/slides/SlidesView.tsx, apps/web/src/slides/Present.tsx, apps/web/src/slides/Slide.tsx, packages/format-slides/src/themes.ts, packages/format-slides/src/layouts.ts
@@ -10,7 +10,7 @@ Covers: apps/web/src/slides/SlidesView.tsx, apps/web/src/slides/Present.tsx, app
 - `slides-layout` changes a title slide to Title and content.
 - `slides-theme` sets Midnight.
 - `slides-show` opens Present on slide 2 of 2 and ends with Escape.
-- `slides-print` prints two slides as two pages.
+- `slides-print` prints two distinct slides as two pages, in order.
 
 ## How to get to it (user POV)
 
@@ -20,11 +20,11 @@ Covers: apps/web/src/slides/SlidesView.tsx, apps/web/src/slides/Present.tsx, app
 
 Preconditions: a blank deck is open.
 
-- **Layout.** Add a title slide, add a second slide, then choose Title and content. The stage shows the starter body `Text`.
+- **Layout.** Add a title slide named `Opening talk`, add a second slide named `Agenda items` with body `First point`.
 - **Theme.** Choose Midnight. The slide background is `rgb(14, 22, 40)`.
 - **Present.** Choose Present. The dialog is `Slide 2 of 2`. Escape closes it.
-- **Print.** Choose Print, or save as PDF. The print layout shows two `.sl-frame` pages, each with `Title`, and each frame breaks after the page.
-- **Reload.** The body `Text` and the Midnight background remain.
+- **Print.** Choose Print, or save as PDF. Frame 1 shows `Opening talk` and `Subtitle`. Frame 2 shows `Agenda items` and `First point`. Each frame breaks after the page.
+- **Reload.** The body `First point` and the Midnight background remain.
 
 ## Gotchas
 
