@@ -263,9 +263,9 @@ export const moreRecipes = {
       const root = document.querySelector('[aria-label="Document"]');
       const nodes = [...(root?.querySelectorAll('h1, h2, h3, p, span') ?? [])].filter(n => n.textContent === want);
       const el = nodes.find(n => n.tagName === 'SPAN') ?? nodes[0];
-      if (!el) return { color: '', size: '' };
+      if (!el) return { color: '', size: '', font: '' };
       const s = getComputedStyle(el);
-      return { color: s.color, size: s.fontSize };
+      return { color: s.color, size: s.fontSize, font: s.fontFamily };
     }, text);
     await caption('Create a doc with two headings and one paragraph');
     await page.goto(state.url, { waitUntil: 'domcontentloaded' });
@@ -290,19 +290,25 @@ export const moreRecipes = {
     await editor.getByText('Body line', { exact: true }).waitFor();
     const bodyBefore = await look('Body line');
     if (!bodyBefore.color || !bodyBefore.size) throw new Error('Body line look missing before the style change');
-    const styled = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'set_style', input: { style: 'Heading', color: '#1D4ED8', size: 22 } }] } });
+    const styled = await api(state, `/tabs/${tab}/changes`, { json: { changes: [
+      { tool: 'set_style', input: { style: 'Heading', color: '#1D4ED8', size: 22, font: 'Lora' } },
+      { tool: 'set_style', input: { style: 'Normal text', color: '#0F766E' } },
+    ] } });
     if (styled.status !== 200) throw new Error(`set_style status ${styled.status} ${JSON.stringify(styled.body)}`);
     await page.waitForFunction(() => {
       const el = [...document.querySelectorAll('[aria-label="Document"] h2')].find(n => n.textContent === 'Alpha');
       return el ? getComputedStyle(el).color === 'rgb(29, 78, 216)' : false;
     });
-    await caption('Confirm Alpha follows the style, Beta keeps direct colour, and Body line is unchanged');
+    await caption('Confirm Alpha follows the style, Beta keeps direct colour, and Body line takes Normal colour');
     const headingPx = String(22 * 96 / 72);
+    const lora = '"Lora Variable", Lora, Georgia, serif';
     const alpha = await look('Alpha'), betaLook = await look('Beta'), body = await look('Body line');
     if (alpha.color !== 'rgb(29, 78, 216)') throw new Error(`Alpha colour was ${alpha.color}`);
     if (Math.abs(parseFloat(alpha.size) - Number(headingPx)) > 0.1) throw new Error(`Alpha size was ${alpha.size}`);
+    if (alpha.font !== lora) throw new Error(`Alpha font was ${alpha.font}`);
     if (betaLook.color !== 'rgb(180, 35, 24)') throw new Error(`Beta colour was ${betaLook.color}`);
-    if (body.color !== bodyBefore.color || body.size !== bodyBefore.size) throw new Error(`Body line changed from ${JSON.stringify(bodyBefore)} to ${JSON.stringify(body)}`);
+    if (body.color !== 'rgb(15, 118, 110)') throw new Error(`Body line colour was ${body.color}`);
+    if (body.size !== bodyBefore.size) throw new Error(`Body line size changed from ${bodyBefore.size} to ${body.size}`);
     await caption('Reload and confirm the same computed styles');
     await page.reload({ waitUntil: 'networkidle' });
     await editor.getByRole('heading', { name: 'Alpha', exact: true }).waitFor();
@@ -311,8 +317,10 @@ export const moreRecipes = {
     const alpha2 = await look('Alpha'), beta2 = await look('Beta'), body2 = await look('Body line');
     if (alpha2.color !== 'rgb(29, 78, 216)') throw new Error(`Alpha colour after reload was ${alpha2.color}`);
     if (Math.abs(parseFloat(alpha2.size) - Number(headingPx)) > 0.1) throw new Error(`Alpha size after reload was ${alpha2.size}`);
+    if (alpha2.font !== lora) throw new Error(`Alpha font after reload was ${alpha2.font}`);
     if (beta2.color !== 'rgb(180, 35, 24)') throw new Error(`Beta colour after reload was ${beta2.color}`);
-    if (body2.color !== bodyBefore.color || body2.size !== bodyBefore.size) throw new Error(`Body line after reload changed from ${JSON.stringify(bodyBefore)} to ${JSON.stringify(body2)}`);
+    if (body2.color !== 'rgb(15, 118, 110)') throw new Error(`Body line colour after reload was ${body2.color}`);
+    if (body2.size !== bodyBefore.size) throw new Error(`Body line size after reload changed from ${bodyBefore.size} to ${body2.size}`);
   },
 
   async 'docs-blocks'({ page, state, caption }) {

@@ -28,11 +28,13 @@ const SELECTOR: Record<StyleName, string> = {
 export function styleName(input: string): StyleName | null {
   return ALIAS[input.trim().toLowerCase().replace(/[_-]+/g, ' ')] ?? null;
 }
-/** CSS for a style font. Match a known name, else keep a quoted fallback. Do not run the shared squash regex on this input. */
+/** CSS for a style font. A known name or an already stored stack stays the toolbar stack. Reading twice keeps the same value. */
 function styleFont(name: string): string {
-  const want = name.trim().toLowerCase();
-  const hit = FONTS.find(f => f.name.toLowerCase() === want);
-  return hit ? hit.css : `"${name.trim().replace(/["\\;{}<>]/g, '')}", serif`;
+  const trimmed = name.trim();
+  const hit = FONTS.find(f => f.css === trimmed || f.name.toLowerCase() === trimmed.toLowerCase());
+  if (hit) return hit.css;
+  if (/^"[^"\\;{}<>]+", serif$/.test(trimmed)) return trimmed;
+  return `"${trimmed.replace(/["\\;{}<>]/g, '')}", serif`;
 }
 
 const stylesMap = (doc: Y.Doc): Y.Map<unknown> | null => (doc.share.has(STYLES_ROOT) ? doc.getMap(STYLES_ROOT) : null);
@@ -41,7 +43,7 @@ const stylesMap = (doc: Y.Doc): Y.Map<unknown> | null => (doc.share.has(STYLES_R
 export function cleanDef(raw: unknown): StyleDef {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const src = raw as Record<string, unknown>, out: StyleDef = {};
-  if (typeof src.font === 'string' && src.font.trim() && src.font.trim().length <= 80) out.font = styleFont(src.font);
+  if (typeof src.font === 'string') { const font = src.font.trim(); if (font && (font.length <= 80 || FONTS.some(f => f.css === font))) out.font = styleFont(font); }
   if (typeof src.size === 'number' && src.size >= 1 && src.size <= 200) out.size = src.size;
   if (typeof src.color === 'string') { const c = colour(src.color); if (c) out.color = c; }
   if (typeof src.bold === 'boolean') out.bold = src.bold;
@@ -68,7 +70,7 @@ const rule = (sel: string, d: StyleDef): string => {
     d.italic === undefined ? '' : `font-style:${d.italic ? 'italic' : 'normal'}`,
   ].filter(Boolean);
   if (!bits.length) return '';
-  const extra = d.color ? `${sel} strong,${sel} em{color:inherit}` : '';
+  const extra = d.color ? `${sel.split(',').flatMap(s => [`${s} strong`, `${s} em`]).join(',')}{color:inherit}` : '';
   return `${sel}{${bits.join(';')}}${extra}`;
 };
 

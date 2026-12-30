@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { restoreRoots, rootTypes } from '@telloffice/kernel/kit';
 import { applyTool, cleanDef, listBlocks, readStyles, stylesCss } from '../src/index.ts';
+import { fontCss } from '@telloffice/kernel/look';
 import { docKit } from '../src/kit.ts';
 
 const RUN = { run: 'test' };
@@ -18,10 +19,16 @@ describe('named styles', () => {
     expect(set.ok).toBe(true);
     expect(set.changed).toEqual(listBlocks(a).filter(x => x.level === 2).map(x => x.id));
     expect(readStyles(a).heading).toMatchObject({ size: 20, color: '#1E3A8A', bold: true, italic: true });
-    expect(readStyles(a).heading?.font).toContain('Lora');
-    expect(readStyles(a).normal).toBeUndefined();
+    expect(readStyles(a).heading?.font).toBe(fontCss('Lora'));
+    expect(cleanDef({ font: readStyles(a).heading!.font }).font).toBe(fontCss('Lora'));
+    expect(applyTool(a, 'read_styles', {}, RUN).message).toContain('heading: Lora');
+    expect(applyTool(a, 'set_style', { style: 'Normal text', font: 'Georgia' }, RUN).ok).toBe(true);
+    expect(readStyles(a).normal?.font).toBe(fontCss('Georgia'));
+    expect(cleanDef(readStyles(a).normal).font).toBe(fontCss('Georgia'));
     expect(readStyles(b)).toEqual({});
     expect(stylesCss(readStyles(a))).toContain('font-size:20pt');
+    expect(stylesCss({ normal: { color: '#0F766E' } })).toContain('.ProseMirror>p strong');
+    expect(stylesCss({ normal: { color: '#0F766E' } })).not.toContain('.ProseMirror th p,.ProseMirror>p');
     insert(a, [{ type: 'heading', level: 2, text: 'Later' }]);
     expect(listBlocks(a).filter(x => x.level === 2)).toHaveLength(3);
   });
