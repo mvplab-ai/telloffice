@@ -10,6 +10,7 @@ Each user-facing feature is covered by a recipe, covered by an existing test, a 
 | Docs: formatting, tables, pictures, fonts, italic, undo, table rows | covered | recipe `docs-format` |
 | Docs: font in new table cells | covered | recipe `docs-table-font` |
 | Docs: lists, links, outline, numbered list, quote, code, divider | covered | recipe `docs-blocks` |
+| Docs: find and replace | covered | recipe `docs-find` |
 | Sheets: formula result | covered | recipe `sheets` |
 | Sheets: charts, filters, rules, extra sheets | covered | recipe `sheets-tools` |
 | Sheets: currency, merge, freeze, sort, fill, copy, wrap, fit column | covered | recipe `sheets-format` |

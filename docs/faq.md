@@ -139,7 +139,7 @@ Not as a list of versions. Each run of the agent has **Undo**, and the **Edit** 
 
 ### Is there find and replace?
 
-Not in this release. In a doc, use the search of your browser to find text. To replace text, ask the agent: `Replace "Acme" with "Northwind" in the whole doc`.
+Yes, in a doc. Press Ctrl+F (⌘F on a Mac), or click **Find and replace**. You can replace one match or every match. The search is literal: `.` and `*` are ordinary characters. You can also ask the agent to replace text.
 
 ## The project
 
