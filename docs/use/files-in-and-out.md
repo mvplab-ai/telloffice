@@ -33,9 +33,9 @@ Open the doc, and click **File** in the menu bar.
 
 | Menu item | Result |
 | --- | --- |
-| **Download as Word (.docx)** | A Word file with a letter-size page and margins of 1 inch. |
+| **Download as Word (.docx)** | A Word file with the page size, the orientation and the margins of the doc. A doc with no setting uses Letter and margins of 1 inch. |
 | **Download as Markdown (.md)** | A Markdown text file. |
-| **Download as web page (.html)** | 1 HTML file. The pictures are inside the file, so you can send it to other people. |
+| **Download as web page (.html)** | 1 HTML file. The pictures are inside the file, so you can send it to other people. The page size, the orientation and the margins of the doc are in the file. |
 | **Download as plain text (.txt)** | The text only, with an empty line between blocks. |
 | **Print or save as PDF** | The print window of the browser. Select the option of your browser that saves a PDF. |
 

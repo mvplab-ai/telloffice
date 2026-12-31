@@ -15,7 +15,7 @@ import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import type { FileSummary } from '@telloffice/kernel';
 import { ID_NODES, blockId, toMarkdown } from '@telloffice/format-doc/model';
-import { htmlStylesCss, MARGIN_MAX, MARGIN_MIN, PAGE_ROOT, pageCss, pageProblem, putPage, putStyle, readPage, readStyles, STYLE_DEFAULT, STYLE_TITLE, STYLES_ROOT, styleFromLook, stylesCss, type PageSetup, type StyleName } from '@telloffice/format-doc';
+import { htmlStylesCss, MARGIN_MAX, MARGIN_MIN, PAGE_DEFAULT, PAGE_ROOT, pageCss, pageHtmlCss, pageIsDefault, pageProblem, paperInches, putPage, putStyle, readPage, readPageValue, readStyles, STYLE_DEFAULT, STYLE_TITLE, STYLES_ROOT, styleFromLook, stylesCss, type PageSetup, type StyleName } from '@telloffice/format-doc';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { api, download, go } from './lib.ts';
 import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, type MenuItem } from './ui.tsx';
@@ -246,7 +246,25 @@ function Menus({ editor, doc, view, tabId, onComment, onFind, onPage }: { editor
         img.setAttribute('src', await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(r.error); r.readAsDataURL(blob); }));
       } catch { img.setAttribute('src', location.origin + src); }
     }));
-    return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${fileName().replace(/[<&]/g, '')}</title><style>body{max-width:6.5in;margin:1in auto;padding:0 24px;font:12pt/1.5 Georgia,serif;color:#222}h1{font-size:26pt;line-height:1.2}h2{font-size:17pt}h3{font-size:13.5pt}blockquote{margin-left:0;padding-left:14px;border-left:2px solid #ccc;color:#555}table{border-collapse:collapse;width:100%;margin:1em 0}td,th{border:1px solid #aaa;padding:6px 9px;text-align:left;vertical-align:top}th{background:#f3f2ec}td p,th p{margin:0}figure{margin:1em 0}img{max-width:100%;height:auto}figcaption{font-size:.85em;color:#666;margin-top:.4em}${htmlStylesCss(readStyles(doc))}</style></head><body>\n${page.body.innerHTML}\n</body></html>\n`;
+    const setup = readPage(doc);
+    const sheet = pageHtmlCss(setup) || 'body{max-width:6.5in;margin:1in auto;padding:0 24px;font:12pt/1.5 Georgia,serif;color:#222}';
+    let face = '';
+    if (!pageIsDefault(setup)) {
+      for (const sheetRules of document.styleSheets) {
+        let rules: CSSRuleList | undefined;
+        try { rules = sheetRules.cssRules; } catch { continue; }
+        for (const rule of rules) {
+          if (!(rule instanceof CSSFontFaceRule) || !rule.cssText.includes('newsreader-latin-wght-normal')) continue;
+          const src = /url\(["']?([^"')]+)["']?\)/.exec(rule.cssText)?.[1];
+          if (!src) continue;
+          const bytes = new Uint8Array(await (await fetch(src)).arrayBuffer());
+          let bin = '';
+          for (const b of bytes) bin += String.fromCharCode(b);
+          face = `@font-face{font-family:'Newsreader Variable';font-style:normal;font-weight:200 800;src:url(data:font/woff2;base64,${btoa(bin)}) format('woff2')}`;
+        }
+      }
+    }
+    return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${fileName().replace(/[<&]/g, '')}</title><style>${face}${sheet}h1{font-size:26pt;line-height:1.2}h2{font-size:17pt}h3{font-size:13.5pt}blockquote{margin-left:0;padding-left:14px;border-left:2px solid #ccc;color:#555}table{border-collapse:collapse;width:100%;margin:1em 0}td,th{border:1px solid #aaa;padding:6px 9px;text-align:left;vertical-align:top}th{background:#f3f2ec}td p,th p{margin:0}figure{margin:1em 0}img{max-width:100%;height:auto}figcaption{font-size:.85em;color:#666;margin-top:.4em}${htmlStylesCss(readStyles(doc))}</style></head><body>\n${page.body.innerHTML}\n</body></html>\n`;
   };
   const word = async () => {
     try {
@@ -385,11 +403,20 @@ function headerColumn(editor: Editor): boolean {
   return all;
 }
 
+function thumbStyle(setup: PageSetup): { left: string; right: string; top: string; bottom: string; width: string; height: string; padding: string } | undefined {
+  if (pageIsDefault(setup)) return undefined;
+  const paper = paperInches(setup), box = 16 / 10;
+  const tall = paper.w / paper.h < box;
+  const height = tall ? 84 : 84 * box * paper.h / paper.w, width = tall ? 84 * paper.w / paper.h / box : 84;
+  return { left: `${(100 - width) / 2}%`, right: 'auto', top: `${(100 - height) / 2}%`, bottom: 'auto', width: `${width}%`, height: `${height}%`, padding: `${setup.top / paper.w * width}% ${setup.right / paper.w * width}% ${setup.bottom / paper.w * width}% ${setup.left / paper.w * width}%` };
+}
+
 /** A doc's miniature: the first lines of the page, in their own fonts and colours. */
-export function DocThumb({ data }: { data: { t: string; level?: number; text: string; align?: string; font?: string; color?: string; size?: number; bold?: boolean; italic?: boolean; rows?: string[][] }[] | null }) {
+export function DocThumb({ data, page }: { data: { t: string; level?: number; text: string; align?: string; font?: string; color?: string; size?: number; bold?: boolean; italic?: boolean; rows?: string[][] }[] | null; page?: unknown }) {
+  const setup = readPageValue(page);
   return (
-    <div className="pm" aria-hidden="true">
-      {(data ?? []).map((l, i) => {
+    <div className="pm" aria-hidden="true" style={thumbStyle(setup)}>
+      {(Array.isArray(data) ? data : []).map((l, i) => {
         const style = { textAlign: l.align as 'left' | undefined, fontFamily: l.font, color: l.color, ...(l.size ? { fontSize: `${(l.size / 12) * 4.1}cqw` } : {}), ...(l.bold === undefined ? {} : { fontWeight: l.bold ? 700 : 400 }), ...(l.italic === undefined ? {} : { fontStyle: l.italic ? 'italic' as const : 'normal' as const }) };
         if (l.t === 'divider') return <hr key={i} />;
         if (l.t === 'table') return <table key={i} style={{ fontFamily: l.font }}><tbody>{(l.rows ?? []).map((r, y) => <tr key={y}>{r.map((cellText, x) => <td key={x}>{cellText}</td>)}</tr>)}</tbody></table>;

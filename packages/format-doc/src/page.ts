@@ -14,7 +14,7 @@ const PAPER = { letter: { w: 8.5, h: 11 }, a4: { w: 210 / 25.4, h: 297 / 25.4 } 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 const inch = (n: number) => Math.round(n * 100) / 100;
 const pageMap = (doc: Y.Doc) => (doc.share.has(PAGE_ROOT) ? doc.getMap(PAGE_ROOT) : null);
-const isDefault = (s: PageSetup) => s.size === 'letter' && s.orientation === 'portrait' && s.top === 1 && s.right === 1 && s.bottom === 1 && s.left === 1;
+export const pageIsDefault = (s: PageSetup) => s.size === 'letter' && s.orientation === 'portrait' && s.top === 1 && s.right === 1 && s.bottom === 1 && s.left === 1;
 export const pageSizeName = (input: string): PageSize | null => ({ letter: 'letter', 'us letter': 'letter', a4: 'a4' }[input.trim().toLowerCase().replace(/[_-]+/g, ' ')] as PageSize | undefined) ?? null;
 export const pageOrientName = (input: string): PageOrient | null => ({ portrait: 'portrait', landscape: 'landscape' }[input.trim().toLowerCase()] as PageOrient | undefined) ?? null;
 export function paperInches(setup: PageSetup): { w: number; h: number } {
@@ -29,15 +29,22 @@ function marginError(n: number, side: string): string | null {
   return null;
 }
 
+/** Known size, orientation and margins only. Anything else falls back to Letter, portrait, 1 inch. */
+export function readPageValue(raw: unknown): PageSetup {
+  if (!raw || typeof raw !== 'object') return { ...PAGE_DEFAULT };
+  const o = raw as Record<string, unknown>;
+  const next: PageSetup = {
+    size: (typeof o.size === 'string' ? pageSizeName(o.size) : null) ?? 'letter',
+    orientation: (typeof o.orientation === 'string' ? pageOrientName(o.orientation) : null) ?? 'portrait',
+    top: marginOf(o.top, 1), right: marginOf(o.right, 1), bottom: marginOf(o.bottom, 1), left: marginOf(o.left, 1),
+  };
+  return fits(next) ? next : { ...PAGE_DEFAULT };
+}
+
 export function readPage(doc: Y.Doc): PageSetup {
   const map = pageMap(doc);
   if (!map) return { ...PAGE_DEFAULT };
-  const next: PageSetup = {
-    size: (typeof map.get('size') === 'string' ? pageSizeName(String(map.get('size'))) : null) ?? 'letter',
-    orientation: (typeof map.get('orientation') === 'string' ? pageOrientName(String(map.get('orientation'))) : null) ?? 'portrait',
-    top: marginOf(map.get('top'), 1), right: marginOf(map.get('right'), 1), bottom: marginOf(map.get('bottom'), 1), left: marginOf(map.get('left'), 1),
-  };
-  return fits(next) ? next : { ...PAGE_DEFAULT };
+  return readPageValue({ size: map.get('size'), orientation: map.get('orientation'), top: map.get('top'), right: map.get('right'), bottom: map.get('bottom'), left: map.get('left') });
 }
 
 export function pageProblem(setup: PageSetup): string | null {
@@ -50,7 +57,7 @@ export function pageProblem(setup: PageSetup): string | null {
 export function putPage(doc: Y.Doc, setup: PageSetup, origin?: unknown): void {
   const write = () => {
     const map = doc.getMap(PAGE_ROOT);
-    if (isDefault(setup)) { for (const k of [...map.keys()]) map.delete(k); return; }
+    if (pageIsDefault(setup)) { for (const k of [...map.keys()]) map.delete(k); return; }
     map.set('size', setup.size); map.set('orientation', setup.orientation);
     for (const side of SIDES) map.set(side, setup[side]);
   };
@@ -59,10 +66,26 @@ export function putPage(doc: Y.Doc, setup: PageSetup, origin?: unknown): void {
 
 /** Chromium prints A4 as 594.96pt by 841.92pt. Screen uses the same lengths so wrap matches print. */
 export function pageCss(setup: PageSetup): string {
-  if (isDefault(setup)) return '';
+  if (pageIsDefault(setup)) return '';
   const box = setup.size === 'a4' ? ['594.96pt', '841.92pt'] : ['8.5in', '11in'];
   const [w, h] = setup.orientation === 'landscape' ? [box[1], box[0]] : box;
   return `article.doc{width:${w};min-height:${h};padding:${setup.top}in ${setup.right}in ${setup.bottom}in ${setup.left}in}@media print{article.doc{width:auto!important;min-height:0!important;padding:0!important}@page{size:${w} ${h};margin:${setup.top}in ${setup.right}in ${setup.bottom}in ${setup.left}in}}`;
+}
+
+/** Word section size in twips. Pass portrait paper; the docx library swaps when orientation is landscape. */
+export function pageTwips(setup: PageSetup): { width: number; height: number; top: number; right: number; bottom: number; left: number } {
+  const width = setup.size === 'a4' ? 11906 : 12240, height = setup.size === 'a4' ? 16838 : 15840;
+  const twip = (n: number) => Math.round(n * 1440);
+  return { width, height, top: twip(setup.top), right: twip(setup.right), bottom: twip(setup.bottom), left: twip(setup.left) };
+}
+
+/** CSS for a downloaded web page. Empty when the doc has no setting, so that download stays as today. */
+export function pageHtmlCss(setup: PageSetup): string {
+  if (pageIsDefault(setup)) return '';
+  const box = setup.size === 'a4' ? ['594.96pt', '841.92pt'] : ['8.5in', '11in'];
+  const [w, h] = setup.orientation === 'landscape' ? [box[1], box[0]] : box;
+  const pad = `${setup.top}in ${setup.right}in ${setup.bottom}in ${setup.left}in`;
+  return `body{width:${w};min-height:${h};margin:0 auto;padding:${pad};box-sizing:border-box;font:12pt/1.5 "Newsreader Variable",Newsreader,Georgia,serif;color:#222;overflow-wrap:anywhere}p{white-space:pre-wrap}@media print{body{width:auto;min-height:0;margin:0;padding:0}@page{size:${w} ${h};margin:${pad}}}`;
 }
 
 const show = (s: PageSetup) => `${s.size === 'a4' ? 'A4' : 'Letter'}, ${s.orientation}, margins ${s.top} in top, ${s.right} in right, ${s.bottom} in bottom, ${s.left} in left`;

@@ -6,13 +6,14 @@
 // editor has no block for comes in as plain paragraphs, so a file never fails for being unusual.
 import * as Y from 'yjs';
 import { strFromU8, unzipSync } from 'fflate';
-import { AlignmentType, BorderStyle, Document, ExternalHyperlink, HeadingLevel, ImageRun, LevelFormat, LineRuleType, Packer, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType, type IParagraphOptions, type IRunOptions, type ParagraphChild } from 'docx';
+import { AlignmentType, BorderStyle, Document, ExternalHyperlink, HeadingLevel, ImageRun, LevelFormat, LineRuleType, Packer, PageOrientation, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType, type IParagraphOptions, type IRunOptions, type ParagraphChild } from 'docx';
 import type { FileContext } from '@telloffice/kernel/kit';
 import { fontCss, fontName } from '@telloffice/kernel/look';
 import type { DeltaOp } from './inline.ts';
 import { blockId, el, kids, plain, texts } from './nodes.ts';
 import { ensureIds, fragment, topLevel } from './model.ts';
 import { readStyles, type StyleDef } from './styles.ts';
+import { pageIsDefault, pageTwips, readPage } from './page.ts';
 import { grid } from './table.ts';
 
 /** The text width of a letter page with 1 inch margins, in CSS pixels (96 to the inch). Pictures and columns are measured against it. */
@@ -161,7 +162,14 @@ async function picture(node: Y.XmlElement, env: Env, extra: Extra): Promise<Para
 
 const levels = (format: (l: number) => (typeof LevelFormat)[keyof typeof LevelFormat], text: (l: number) => string) => Array.from({ length: 9 }, (_, l) => ({ level: l, format: format(l), text: text(l), alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 720 * (l + 1), hanging: 360 } } } }));
 
-/** The document as a Word file: a letter page with 1 inch margins. */
+function wordPage(doc: Y.Doc) {
+  const setup = readPage(doc);
+  if (pageIsDefault(setup)) return { size: { width: 12240, height: 15840 }, margin: { top: 1440, right: 1440, bottom: 1440, left: 1440 } };
+  const box = pageTwips(setup);
+  return { size: { width: box.width, height: box.height, orientation: setup.orientation === 'landscape' ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT }, margin: { top: box.top, right: box.right, bottom: box.bottom, left: box.left } };
+}
+
+/** The document as a Word file. A doc with no setting keeps a letter page with 1 inch margins. */
 export async function toDocx(doc: Y.Doc, ctx: FileContext): Promise<Uint8Array> {
   const env: Env = { ctx, lists: 0 }, children: Block[] = [], sheet = readStyles(doc);
   for (const node of topLevel(doc)) children.push(...await blocks(node, env));
@@ -214,7 +222,7 @@ export async function toDocx(doc: Y.Doc, ctx: FileContext): Promise<Uint8Array> 
       { reference: 'bullets', levels: levels(() => LevelFormat.BULLET, l => ['•', '◦', '▪'][l % 3]!) },
       { reference: 'numbers', levels: levels(l => [LevelFormat.DECIMAL, LevelFormat.LOWER_LETTER, LevelFormat.LOWER_ROMAN][l % 3]!, l => `%${l + 1}.`) },
     ] },
-    sections: [{ properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: 1440, right: 1440, bottom: 1440, left: 1440 } } }, children: children.length ? children : [new Paragraph({})] }],
+    sections: [{ properties: { page: wordPage(doc) }, children: children.length ? children : [new Paragraph({})] }],
   });
   return new Uint8Array(await Packer.toBuffer(file));
 }

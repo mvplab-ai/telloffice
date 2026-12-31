@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as Y from 'yjs';
@@ -367,6 +368,46 @@ describe('server', () => {
     const bad = await send('notes.xlsx', 'just some text');
     expect(bad.status).toBe(400);
     expect((await bad.json() as { error: string }).error).toMatch(/could not be opened.*not an Excel workbook/);
+  });
+
+  it('lists a custom page setup beside an array thumbnail, including a thumb written without page info', async () => {
+    const file = (await api<FileSummary>('/files', { method: 'POST', json: { name: 'Paged thumb', format: 'doc' } })).body;
+    const tab = file.tabs[0]!.id;
+    expect((await api(`/tabs/${tab}/changes`, { method: 'POST', json: { changes: [{ tool: 'insert_blocks', input: { after: 'end', blocks: [{ type: 'paragraph', text: 'Paged' }] } }, { tool: 'set_page', input: { size: 'A4', orientation: 'portrait', margin: 0.75 } }] } })).status).toBe(200);
+    await settle(1200);
+    const listed = (await api<FileSummary[]>('/files')).body.find(f => f.id === file.id)!;
+    expect(Array.isArray(listed.thumb)).toBe(true);
+    expect(listed.page).toEqual({ size: 'a4', orientation: 'portrait', top: 0.75, right: 0.75, bottom: 0.75, left: 0.75 });
+    const db = new DatabaseSync(join(dir, 'telloffice.db'));
+    db.prepare('UPDATE documents SET thumb = ? WHERE tab_id = ?').run(JSON.stringify([{ t: 'paragraph', text: 'Old thumb' }]), tab);
+    db.close();
+    const again = (await api<FileSummary[]>('/files')).body.find(f => f.id === file.id)!;
+    expect(Array.isArray(again.thumb)).toBe(true);
+    expect(again.thumb).toEqual([{ t: 'paragraph', text: 'Old thumb' }]);
+    expect(again.page).toEqual({ size: 'a4', orientation: 'portrait', top: 0.75, right: 0.75, bottom: 0.75, left: 0.75 });
+    const rewrite = new DatabaseSync(join(dir, 'telloffice.db'));
+    rewrite.prepare('UPDATE documents SET thumb = ? WHERE tab_id = ?').run(JSON.stringify({ lines: [{ t: 'paragraph', text: 'Old thumb' }], page: { size: 'a4' } }), tab);
+    rewrite.close();
+    const repaired = (await api<FileSummary[]>('/files')).body.find(f => f.id === file.id)!;
+    expect(Array.isArray(repaired.thumb)).toBe(true);
+    expect(repaired.page).toMatchObject({ size: 'a4', orientation: 'portrait' });
+  });
+
+  it('lists every file when one doc has unreadable state', async () => {
+    const letter = (await api<FileSummary>('/files', { method: 'POST', json: { name: 'Letter listing', format: 'doc' } })).body;
+    const a4 = (await api<FileSummary>('/files', { method: 'POST', json: { name: 'A4 listing', format: 'doc' } })).body;
+    const bad = (await api<FileSummary>('/files', { method: 'POST', json: { name: 'Corrupt listing', format: 'doc' } })).body;
+    expect((await api(`/tabs/${a4.tabs[0]!.id}/changes`, { method: 'POST', json: { changes: [{ tool: 'set_page', input: { size: 'A4' } }] } })).status).toBe(200);
+    await settle(1200);
+    const db = new DatabaseSync(join(dir, 'telloffice.db'));
+    db.prepare('UPDATE documents SET state = ?, thumb = ? WHERE tab_id = ?').run(new Uint8Array([1, 2, 3, 4]), JSON.stringify({ lines: [] }), bad.tabs[0]!.id);
+    db.close();
+    const res = await fetch(`${server.url}/api/files`);
+    expect(res.status).toBe(200);
+    const listed = await res.json() as FileSummary[];
+    expect(listed.map(f => f.id)).toEqual(expect.arrayContaining([letter.id, a4.id, bad.id]));
+    expect(listed.find(f => f.id === bad.id)?.page).toBeUndefined();
+    expect(listed.find(f => f.id === a4.id)?.page).toMatchObject({ size: 'a4', orientation: 'portrait' });
   });
 
   it('says plainly when a file or a download is of a kind it does not know', async () => {

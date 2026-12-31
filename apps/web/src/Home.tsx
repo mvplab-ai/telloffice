@@ -10,8 +10,9 @@ import { DocThumb } from './DocEditor.tsx';
 const ready = FORMATS.filter(f => READY.includes(f.id));
 
 /** The miniature for a tab of any format. */
-export function Thumb({ format, data, name, preview }: { format: Format; data: unknown; name?: string; preview?: string }) {
+export function Thumb({ format, data, name, preview, page }: { format: Format; data: unknown; name?: string; preview?: string; page?: unknown }) {
   const T = UI[format]?.Thumb;
+  if (format === 'doc') return <DocThumb data={Array.isArray(data) ? data : [{ t: 'heading', level: 1, text: name ?? '' }, { t: 'paragraph', text: (preview ?? '').slice(0, 260) }]} page={page} />;
   if (data && T) return <T data={data} />;
   return <DocThumb data={[{ t: 'heading', level: 1, text: name ?? '' }, { t: 'paragraph', text: (preview ?? '').slice(0, 260) }]} />;
 }
@@ -126,7 +127,7 @@ export function Home() {
         {files?.map(f => { const first = f.tabs[0]?.format ?? 'doc'; return (
           <div className="file" key={f.id}>
             <a {...link(`/f/${f.id}`)} aria-label={`Open ${f.name}`}>
-              <div className="thumb"><Thumb format={first} data={f.thumb} name={f.name} preview={f.preview} /></div>
+              <div className="thumb"><Thumb format={first} data={f.thumb} name={f.name} preview={f.preview} page={f.page} /></div>
             </a>
             <div>
               <a className="n" {...link(`/f/${f.id}`)} style={{ display: 'block' }}>{f.name}</a>

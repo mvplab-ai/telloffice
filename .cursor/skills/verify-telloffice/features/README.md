@@ -46,7 +46,7 @@ Each feature file starts with an H1 and one paragraph. It then uses `Sub-feature
 - [Doc blocks](./docs-blocks.md) adds lists, a quote, a code block, a divider, a link and an outline heading.
 - [Doc find and replace](./docs-find.md) finds text, counts matches, replaces every match and undoes that replace.
 - [Doc named styles](./docs-styles.md) changes the Heading style, updates it by hand, and checks two headings, one paragraph, direct colour, undo, reload, the HTML download and the Home thumbnail.
-- [Doc page setup](./docs-page.md) changes page size, orientation and margins by hand and through the agent, then checks print, undo and reload.
+- [Doc page setup](./docs-page.md) changes page size, orientation and margins by hand and through the agent, then checks print, Word, HTML, the Home thumbnail, undo and reload.
 - [Sheet tools](./sheets-tools.md) adds a sheet, a filter, a rule and a chart.
 - [Sheet formats](./sheets-format.md) formats currency, merges, freezes, sorts, fills, copies, wraps and fits a column.
 - [Slides present](./slides-present.md) changes layout and theme, presents, and prints each distinct slide in order.
