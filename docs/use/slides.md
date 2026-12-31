@@ -210,7 +210,7 @@ The file has each slide with its text boxes, shapes, pictures and tables at the 
 Know these limits:
 
 - The file names the fonts of the theme, but it does not contain them. On a computer that does not have a font, the program shows a different font. The fonts of TellOffice are free fonts that you can install.
-- A WebP or SVG picture is not in the file. The file has an empty box with the description of the picture in its place.
+- A WebP picture is in the file as WebP. An SVG picture and a chart are in the file as SVG, with a PNG fallback.
 - The project checked the file with the viewer of macOS. The project did not check the file in each version of PowerPoint.
 
 To open a PowerPoint file, go to the Home screen and select **Open a file**. See [File formats](../reference/file-formats.md).
