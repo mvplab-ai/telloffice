@@ -17,10 +17,11 @@ For the steps to open and download a file, see [Files in and out](../use/files-i
 | Markdown (`.md`) | Yes | Yes | Open: the server. Download: the browser. |
 | Plain text (`.txt`) | Yes | Yes | Open: the server. Download: the browser. |
 | Web page (`.html`) | No | Yes | The browser |
-| PDF | No | Yes, through the print function of the browser | The browser |
+| PDF | No | Yes. A doc uses the print function of the browser. A deck of slides downloads a PDF file. | The browser |
 | Excel (`.xlsx`) | Yes | Yes | The server |
 | CSV (`.csv`) | Yes | Yes, one sheet at a time | Open: the server. Download: the browser. |
 | PowerPoint (`.pptx`) | No | Yes | The server |
+| Slide pictures (`.zip`) | No | Yes | The browser |
 
 TellOffice does not open these file types:
 
@@ -228,3 +229,7 @@ The text has the size that TellOffice calculated for its box. The file does not 
 - Comments and the **Activity** list.
 
 The project checked the file with the viewer of macOS. The project did not check the file in each version of PowerPoint.
+
+## PDF and pictures of a deck
+
+A deck downloads as a PDF with one 960 by 540 page for each slide. The browser draws each slide with the same component as the editor, so pictures, theme fonts, shapes, other writing and emoji match the screen. Latin words are also in the file as text that you can select. A deck also downloads as a zip of PNG pictures, numbered in slide order, each 1920 by 1080 pixels. A deck with 100 slides or more uses three digits in the file names.
