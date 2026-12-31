@@ -1,7 +1,8 @@
 // A deck as a PowerPoint file. Each slide is drawn from the same resolved parts as on screen, at the same places
 // and sizes, as real text boxes, shapes, pictures and tables that a person can edit in PowerPoint.
 import type * as Y from 'yjs';
-import { strToU8, zipSync } from 'fflate';
+import { deflateSync, inflateSync } from 'node:zlib';
+import { strFromU8, strToU8, zipSync } from 'fflate';
 import type { FileContext } from '@telloffice/kernel/kit';
 import { H, W } from './types.ts';
 import { getSlides, themeId } from './deck.ts';
@@ -22,7 +23,7 @@ const GROUP = '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p
 const xfrm = (p: { x: number; y: number; w: number; h: number }, tag = 'a:xfrm', flip = '') => `<${tag}${flip}><a:off x="${e(p.x)}" y="${e(p.y)}"/><a:ext cx="${e(Math.max(0, p.w))}" cy="${e(Math.max(0, p.h))}"/></${tag}>`;
 
 /** The size of a picture, read from the start of its bytes. Null for a kind that PowerPoint cannot show. */
-export function pictureSize(b: Uint8Array): { ext: 'png' | 'jpeg' | 'gif'; w: number; h: number } | null {
+export function pictureSize(b: Uint8Array): { ext: 'png' | 'jpeg' | 'gif' | 'webp' | 'svg'; w: number; h: number } | null {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   if (b.length > 24 && v.getUint32(0) === 0x89504e47) return { ext: 'png', w: v.getUint32(16), h: v.getUint32(20) };
   if (b.length > 10 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return { ext: 'gif', w: v.getUint16(6, true), h: v.getUint16(8, true) };
@@ -34,8 +35,58 @@ export function pictureSize(b: Uint8Array): { ext: 'png' | 'jpeg' | 'gif'; w: nu
       i += 2 + size;
     }
   }
+  if (b.length > 30 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) {
+    const tag = String.fromCharCode(b[12]!, b[13]!, b[14]!, b[15]!);
+    if (tag === 'VP8X' && b.length > 29) return { ext: 'webp', w: 1 + b[24]! + (b[25]! << 8) + (b[26]! << 16), h: 1 + b[27]! + (b[28]! << 8) + (b[29]! << 16) };
+    if (tag === 'VP8L' && b.length > 24 && b[20] === 0x2f) { const n = b[21]! | (b[22]! << 8) | (b[23]! << 16) | (b[24]! << 24); return { ext: 'webp', w: (n & 0x3fff) + 1, h: ((n >> 14) & 0x3fff) + 1 }; }
+    if (tag === 'VP8 ' && b.length > 29) return { ext: 'webp', w: v.getUint16(26, true) & 0x3fff, h: v.getUint16(28, true) & 0x3fff };
+  }
+  const head = strFromU8(b.subarray(0, Math.min(b.length, 400))).trim();
+  if (head.startsWith('<svg') || (head.startsWith('<?xml') && head.includes('<svg'))) {
+    const svg = strFromU8(b), num = (n: string) => { const m = new RegExp(`\\b${n}="([\\d.]+)`).exec(svg); return m ? Number(m[1]) : 0; };
+    const box = /viewBox="[\d.\s-]*?([\d.]+)\s+([\d.]+)"/.exec(svg);
+    return { ext: 'svg', w: num('width') || Number(box?.[1]) || 1, h: num('height') || Number(box?.[2]) || 1 };
+  }
   return null;
 }
+
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc32 = (b: Uint8Array) => { let c = 0xffffffff; for (const x of b) c = CRC[(c ^ x) & 255]! ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+function pngChunk(type: string, data: Uint8Array) {
+  const out = new Uint8Array(12 + data.length), v = new DataView(out.buffer);
+  v.setUint32(0, data.length); out[4] = type.charCodeAt(0); out[5] = type.charCodeAt(1); out[6] = type.charCodeAt(2); out[7] = type.charCodeAt(3); out.set(data, 8);
+  v.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length))); return out;
+}
+function pngJoin(parts: Uint8Array[]) { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; } return out; }
+/** A PNG of one colour, used as the fallback picture beside an SVG. */
+export function pngSolid(w: number, h: number, rgb: [number, number, number] = [255, 255, 255]): Uint8Array {
+  w = Math.max(1, Math.min(2048, Math.round(w) || 1)); h = Math.max(1, Math.min(2048, Math.round(h) || 1));
+  const raw = new Uint8Array((w * 3 + 1) * h); for (let y = 0; y < h; y++) { const o = y * (w * 3 + 1); for (let x = 0; x < w; x++) raw.set(rgb, o + 1 + x * 3); }
+  const ihdr = new Uint8Array(13), v = new DataView(ihdr.buffer); v.setUint32(0, w); v.setUint32(4, h); ihdr[8] = 8; ihdr[9] = 2;
+  return pngJoin([Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10), pngChunk('IHDR', ihdr), pngChunk('IDAT', deflateSync(raw)), pngChunk('IEND', new Uint8Array())]);
+}
+const paeth = (a: number, b: number, c: number) => { const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c); return pa <= pb && pa <= pc ? a : pb <= pc ? b : c; };
+/** Cut a PNG to the region that remains after `a:srcRect` (values in thousandths of a percent). Null when the PNG cannot be read. */
+export function cropPng(b: Uint8Array, l: number, t: number, r: number, btm: number): Uint8Array | null {
+  if (b.length < 24 || b[0] !== 0x89) return null;
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), w = v.getUint32(16), h = v.getUint32(20), depth = b[24], ctype = b[25];
+  if (depth !== 8 || (ctype !== 2 && ctype !== 6) || !w || !h) return null;
+  const bpp = ctype === 6 ? 4 : 3, parts: Uint8Array[] = [];
+  for (let i = 8; i + 12 <= b.length;) { const n = v.getUint32(i), typ = String.fromCharCode(b[i + 4]!, b[i + 5]!, b[i + 6]!, b[i + 7]!); if (typ === 'IDAT') parts.push(b.subarray(i + 8, i + 8 + n)); if (typ === 'IEND') break; i += 12 + n; }
+  let raw: Uint8Array; try { raw = inflateSync(pngJoin(parts)); } catch { return null; }
+  const stride = w * bpp, px = new Uint8Array(h * stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)]!, src = raw.subarray(y * (stride + 1) + 1, y * (stride + 1) + 1 + stride), dst = px.subarray(y * stride, y * stride + stride), prev = y ? px.subarray((y - 1) * stride, y * stride) : null;
+    for (let x = 0; x < stride; x++) { const a = x >= bpp ? dst[x - bpp]! : 0, up = prev ? prev[x]! : 0, ul = prev && x >= bpp ? prev[x - bpp]! : 0, s = src[x]!; dst[x] = f === 0 ? s : f === 1 ? (s + a) & 255 : f === 2 ? (s + up) & 255 : f === 3 ? (s + ((a + up) >> 1)) & 255 : f === 4 ? (s + paeth(a, up, ul)) & 255 : s; }
+  }
+  const x0 = Math.min(w - 1, Math.round(w * l / 100000)), y0 = Math.min(h - 1, Math.round(h * t / 100000)), x1 = Math.max(x0 + 1, w - Math.round(w * r / 100000)), y1 = Math.max(y0 + 1, h - Math.round(h * btm / 100000));
+  const cw = x1 - x0, ch = y1 - y0, out = new Uint8Array((cw * bpp + 1) * ch);
+  for (let y = 0; y < ch; y++) { out[y * (cw * bpp + 1)] = 0; out.set(px.subarray((y0 + y) * stride + x0 * bpp, (y0 + y) * stride + x1 * bpp), y * (cw * bpp + 1) + 1); }
+  const ihdr = new Uint8Array(13), hv = new DataView(ihdr.buffer); hv.setUint32(0, cw); hv.setUint32(4, ch); ihdr[8] = 8; ihdr[9] = ctype;
+  return pngJoin([Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10), pngChunk('IHDR', ihdr), pngChunk('IDAT', deflateSync(out)), pngChunk('IEND', new Uint8Array())]);
+}
+const SVG_BLIP = 'http://schemas.microsoft.com/office/drawing/2016/SVG/main';
+const svgBlip = (pngId: string, svgId: string) => `<a:blip r:embed="${pngId}"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="${SVG_BLIP}" r:embed="${svgId}"/></a:ext></a:extLst></a:blip>`;
 
 interface Made { xml: string; rels: { id: string; type: string; target: string; external?: boolean }[] }
 interface Media { name: string; bytes: Uint8Array }
@@ -71,10 +122,10 @@ async function slideXml(s: DrawnSlide, theme: Theme, ctx: FileContext, media: Me
         shapes.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(d)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fill(theme.surface)}${outline(d)}</p:spPr>${body(hint, paragraphs(hint, [{ level: 0, runs: [{ t: d.alt || 'Chart' }] }], link))}</p:sp>`);
         continue;
       }
-      const file = `chart${media.length + 1}.svg`;
-      media.push({ name: file, bytes });
-      const rid = rel('image', `../media/${file}`);
-      shapes.push(`<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${name}" descr="${x(d.alt)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(d)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`);
+      const png = `chart${media.length + 1}.png`, file = `chart${media.length + 1}.svg`;
+      media.push({ name: png, bytes: pngSolid(d.w, d.h) }, { name: file, bytes });
+      const rid = svgBlip(rel('image', `../media/${png}`), rel('image', `../media/${file}`));
+      shapes.push(`<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${name}" descr="${x(d.alt)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill>${rid}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(d)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`);
     } else if (d.kind === 'image') {
       const got = d.url ? await ctx.asset(d.url) : null, size = got ? pictureSize(got.bytes) : null;
       if (!got || !size) { // a place for a picture, or a kind of picture that PowerPoint cannot show
@@ -84,11 +135,13 @@ async function slideXml(s: DrawnSlide, theme: Theme, ctx: FileContext, media: Me
       }
       const file = `image${media.length + 1}.${size.ext}`;
       media.push({ name: file, bytes: got.bytes });
-      const rid = rel('image', `../media/${file}`), boxR = d.w / d.h, picR = size.w / size.h;
+      let rid = `<a:blip r:embed="${rel('image', `../media/${file}`)}"/>`;
+      if (size.ext === 'svg') { const png = `image${media.length + 1}.png`; media.push({ name: png, bytes: pngSolid(size.w, size.h) }); rid = svgBlip(rel('image', `../media/${png}`), rel('image', `../media/${file}`)); }
+      const boxR = d.w / d.h, picR = size.w / size.h;
       let crop = '', box = { x: d.x, y: d.y, w: d.w, h: d.h };
       if (d.fit === 'cover') { const cut = Math.round((1 - (picR > boxR ? boxR / picR : picR / boxR)) / 2 * 100000); if (cut > 0) crop = picR > boxR ? `<a:srcRect l="${cut}" r="${cut}"/>` : `<a:srcRect t="${cut}" b="${cut}"/>`; }
       else if (picR > boxR) { const h = d.w / picR; box = { x: d.x, y: d.y + (d.h - h) / 2, w: d.w, h }; } else { const w = d.h * picR; box = { x: d.x + (d.w - w) / 2, y: d.y, w, h: d.h }; }
-      shapes.push(`<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${name}" descr="${x(d.alt)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/>${crop}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(box)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`);
+      shapes.push(`<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${name}" descr="${x(d.alt)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill>${rid}${crop}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(box)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`);
     } else if (d.kind === 'table') {
       const cols = Math.max(1, ...d.rows.map(r => r.length)), rowH = d.h / Math.max(1, d.rows.length), edge = (side: string, on: boolean) => `<a:${side} w="${e(on ? 1 : 0)}">${on ? fill(theme.line) : '<a:noFill/>'}</a:${side}>`;
       const rows = d.rows.map((r, ri) => `<a:tr h="${e(rowH)}">${Array.from({ length: cols }, (_, ci) => { const head = d.header && ri === 0; return `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${paragraphs(d, [{ level: 0, runs: [{ t: r[ci] ?? '' }] }], link, { bold: head, align: 'left' })}</a:txBody><a:tcPr marL="${e(10)}" marR="${e(10)}" marT="${e(4)}" marB="${e(4)}" anchor="ctr">${edge('lnL', false)}${edge('lnR', false)}${edge('lnT', false)}${edge('lnB', true)}${head ? fill(theme.surface) : '<a:noFill/>'}</a:tcPr></a:tc>`; }).join('')}</a:tr>`).join('');
@@ -153,6 +206,6 @@ export async function toPptx(doc: Y.Doc, ctx: FileContext): Promise<Uint8Array> 
   put('docProps/core.xml', `${HEAD}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:creator>TellOffice</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`);
   put('docProps/app.xml', `${HEAD}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>TellOffice</Application><Slides>${n}</Slides></Properties>`);
   put('_rels/.rels', rels([{ id: 'rId1', type: 'officeDocument', target: 'ppt/presentation.xml' }, { id: 'rId2', type: 'http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties', target: 'docProps/core.xml' }, { id: 'rId3', type: 'extended-properties', target: 'docProps/app.xml' }]));
-  put('[Content_Types].xml', `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/><Default Extension="svg" ContentType="image/svg+xml"/>${types.join('')}</Types>`);
+  put('[Content_Types].xml', `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/>${media.some(m => m.name.endsWith('.webp')) ? '<Default Extension="webp" ContentType="image/webp"/>' : ''}<Default Extension="svg" ContentType="image/svg+xml"/>${types.join('')}</Types>`);
   return zipSync(files, { level: 6 });
 }

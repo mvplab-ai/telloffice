@@ -4,7 +4,7 @@ import { strToU8, zipSync } from 'fflate';
 import * as Y from 'yjs';
 import { getSlides, slidesKit } from '../src/index.ts';
 import { fromPptx } from '../src/from-pptx.ts';
-import { toPptx } from '../src/pptx.ts';
+import { pictureSize, toPptx } from '../src/pptx.ts';
 
 const PNG = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
 const e = (n: number) => Math.round(n * 12700), HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
@@ -63,6 +63,55 @@ describe('a PowerPoint file as a deck', () => {
   it('counts AlternateContent as skipped', async () => {
     const bytes = zipSync({ 'ppt/presentation.xml': strToU8(`${HEAD}<p:presentation ${NS}><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>`), 'ppt/_rels/presentation.xml.rels': strToU8(rels(rel('rId1', 'slide', 'slides/slide1.xml'))), 'ppt/slides/slide1.xml': strToU8(`${HEAD}<p:sld ${NS} xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="T"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm></p:spPr><p:txBody><a:p><a:r><a:t>Kept</a:t></a:r></a:p></p:txBody></p:sp><mc:AlternateContent><mc:Fallback/></mc:AlternateContent></p:spTree></p:cSld></p:sld>`) });
     const doc = new Y.Doc(); expect(await fromPptx(bytes, doc, store().ctx)).toEqual({ skipped: 1, kinds: { other: 1 } }); expect(getSlides(doc)[0]!.parts.map(p => p.text)).toEqual(['Kept']);
+  });
+
+  it('inherits placeholder size, bold and colour, layout bullets, cropped pictures and tables', async () => {
+    const crop = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAACXBIWXMAAAABAAAAAQBPJcTWAAAAEElEQVR4nGP4y8AARwzIHABuygfpbgaHdgAAAABJRU5ErkJggg==', 'base64'));
+    const bytes = zipSync({
+      'ppt/presentation.xml': strToU8(`${HEAD}<p:presentation ${NS}><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/></p:presentation>`),
+      'ppt/_rels/presentation.xml.rels': strToU8(rels(rel('rId1', 'slide', 'slides/slide1.xml') + rel('rId2', 'slideMaster', 'slideMasters/slideMaster1.xml'))),
+      'ppt/slides/slide1.xml': strToU8(`${HEAD}<p:sld ${NS}><p:cSld><p:spTree>
+        <p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Inherit me</a:t></a:r></a:p></p:txBody></p:sp>
+        <p:sp><p:nvSpPr><p:cNvPr id="3" name="Body"/><p:cNvSpPr/><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>First point</a:t></a:r></a:p></p:txBody></p:sp>
+        <p:pic><p:nvPicPr><p:cNvPr id="4" name="Crop" descr="Cut"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:srcRect l="50000"/></p:blipFill><p:spPr><a:xfrm><a:off x="${e(40)}" y="${e(300)}"/><a:ext cx="${e(80)}" cy="${e(40)}"/></a:xfrm></p:spPr></p:pic>
+        <p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="5" name="Table"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${e(200)}" y="${e(300)}"/><a:ext cx="${e(240)}" cy="${e(80)}"/></a:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1"/><a:tblGrid><a:gridCol w="100"/><a:gridCol w="100"/></a:tblGrid><a:tr h="20"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Item</a:t></a:r></a:p></a:txBody></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Price</a:t></a:r></a:p></a:txBody></a:tc></a:tr><a:tr h="20"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Tea</a:t></a:r></a:p></a:txBody></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>4</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>
+      </p:spTree></p:cSld></p:sld>`),
+      'ppt/slides/_rels/slide1.xml.rels': strToU8(rels(rel('rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml') + rel('rId2', 'image', '../media/crop.png'))),
+      'ppt/slideLayouts/slideLayout1.xml': strToU8(`${HEAD}<p:sldLayout ${NS}><p:cSld><p:spTree>
+        <p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="${e(56)}" y="${e(44)}"/><a:ext cx="${e(400)}" cy="${e(80)}"/></a:xfrm></p:spPr><p:txBody><a:lstStyle><a:lvl1pPr><a:defRPr sz="4400" b="1"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:defRPr></a:lvl1pPr></a:lstStyle></p:txBody></p:sp>
+        <p:sp><p:nvSpPr><p:cNvPr id="3" name="Body"/><p:cNvSpPr/><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="${e(56)}" y="${e(140)}"/><a:ext cx="${e(400)}" cy="${e(120)}"/></a:xfrm></p:spPr><p:txBody><a:lstStyle><a:lvl1pPr><a:buChar char="•"/><a:defRPr sz="2000"/></a:lvl1pPr></a:lstStyle></p:txBody></p:sp>
+      </p:spTree></p:cSld></p:sldLayout>`),
+      'ppt/slideLayouts/_rels/slideLayout1.xml.rels': strToU8(rels(rel('rId1', 'slideMaster', '../slideMasters/slideMaster1.xml'))),
+      'ppt/slideMasters/slideMaster1.xml': strToU8(`${HEAD}<p:sldMaster ${NS}><p:cSld><p:spTree></p:spTree></p:cSld><p:txStyles><p:titleStyle><a:lvl1pPr><a:defRPr sz="3200"/></a:lvl1pPr></p:titleStyle><p:bodyStyle><a:lvl1pPr><a:buChar char="•"/><a:defRPr sz="1800"/></a:lvl1pPr></p:bodyStyle></p:txStyles></p:sldMaster>`),
+      'ppt/media/crop.png': crop,
+    });
+    const mem = store(), doc = new Y.Doc();
+    expect(await fromPptx(bytes, doc, mem.ctx)).toEqual({ skipped: 0, kinds: {} });
+    const slide = getSlides(doc)[0]!, title = slide.parts.find(p => p.text === 'Inherit me')!, body = slide.parts.find(p => p.kind === 'text' && p.text !== 'Inherit me')!, pic = slide.parts.find(p => p.kind === 'image')!, table = slide.parts.find(p => p.kind === 'table')!;
+    expect(title).toMatchObject({ size: 44, bold: true, color: '#C00000' });
+    expect(near(title.x, 56) && near(title.y, 44)).toBe(true);
+    expect(body.text).toBe('- First point'); expect(body.size).toBe(20);
+    expect(pic.alt).toBe('Cut'); expect(pic.fit).toBe('contain');
+    const stored = await mem.ctx.asset(pic.url!); expect(pictureSize(stored!.bytes)).toEqual({ ext: 'png', w: 2, h: 2 });
+    expect(table.rows).toEqual([['Item', 'Price'], ['Tea', '4']]); expect(table.header).toBe(true);
+    expect(near(table.x, 200) && near(table.y, 300) && near(table.w, 240) && near(table.h, 80)).toBe(true);
+    const again = new Y.Doc(); await fromPptx(await toPptx(doc, mem.ctx), again, mem.ctx);
+    const back = getSlides(again)[0]!, t2 = back.parts.find(p => p.kind === 'table')!;
+    expect(t2.rows).toEqual([['Item', 'Price'], ['Tea', '4']]); expect(back.parts.filter(p => p.kind === 'image')).toHaveLength(1);
+    expect(near(t2.x, table.x) && near(t2.y, table.y) && near(t2.w, table.w) && near(t2.h, table.h)).toBe(true);
+  });
+
+  it('keeps 12 rows and 8 columns of a big table and counts the cut', async () => {
+    const cells = (n: number, m: number) => Array.from({ length: n }, (_, r) => `<a:tr h="20">${Array.from({ length: m }, (_, c) => `<a:tc><a:txBody><a:p><a:r><a:t>R${r}C${c}</a:t></a:r></a:p></a:txBody></a:tc>`).join('')}</a:tr>`).join('');
+    const bytes = zipSync({
+      'ppt/presentation.xml': strToU8(`${HEAD}<p:presentation ${NS}><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>`),
+      'ppt/_rels/presentation.xml.rels': strToU8(rels(rel('rId1', 'slide', 'slides/slide1.xml'))),
+      'ppt/slides/slide1.xml': strToU8(`${HEAD}<p:sld ${NS}><p:cSld><p:spTree><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="2" name="T"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="${e(400)}" cy="${e(200)}"/></a:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr/>${cells(13, 9)}</a:tbl></a:graphicData></a:graphic></p:graphicFrame></p:spTree></p:cSld></p:sld>`),
+    });
+    const doc = new Y.Doc();
+    expect(await fromPptx(bytes, doc, store().ctx)).toEqual({ skipped: 1, kinds: { table: 1 } });
+    const table = getSlides(doc)[0]!.parts.find(p => p.kind === 'table')!;
+    expect(table.rows).toHaveLength(12); expect(table.rows![0]).toHaveLength(8); expect(table.rows![0]![0]).toBe('R0C0'); expect(table.rows![11]![7]).toBe('R11C7');
   });
 
   it('refuses empty, damaged, old, empty-deck and over-cap files, and leaves the document empty', async () => {
