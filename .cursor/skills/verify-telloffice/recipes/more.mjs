@@ -1999,6 +1999,14 @@ export const moreRecipes = {
     if (longDeck.status !== 201 || longSlides.length < 3 || !longSlides.slice(1).every(s => s.parts.find(p => p.role === 'title')?.text === 'Long')) throw new Error(`Long deck was ${longDeck.status} ${longSlides.length}`);
     const over = JSON.parse(execFileSync('apps/server/node_modules/.bin/tsx', ['-e', `import { drawSlide, themeOf } from './packages/format-slides/src/index.ts'; const slides=${JSON.stringify(longSlides)}; const theme=themeOf('plain'); console.log(JSON.stringify(slides.flatMap(s=>drawSlide(theme,s).parts.filter(p=>p.over&&p.role!=='deco').map(p=>s.number+':'+p.role))));`], { encoding: 'utf8' }));
     if (over.length) throw new Error(`Overflowing parts: ${over}`);
+    await caption('Convert spaceless CJK and a checklist with no overflow');
+    const cjk = '漢字'.repeat(800), cjkFile = await api(state, '/files', { json: { name: 'CJK doc', format: 'doc' } }), cjkTab = cjkFile.body.tabs[0].id;
+    await api(state, `/tabs/${cjkTab}/parts`, { json: { parts: [{ type: 'heading', level: 1, text: '漢字' }, { type: 'paragraph', text: cjk }, { type: 'checklist', items: ['Buy milk', '[x] Call Sam'] }] } });
+    const cjkDeck = await api(state, `/tabs/${cjkTab}/deck-from-doc`, { json: {} }), cjkSlides = (await api(state, `/tabs/${cjkDeck.body.tab.id}/slides`)).body.slides;
+    const cjkBodies = cjkSlides.filter(s => s.layout === 'content').map(s => s.parts.find(p => p.role === 'body')?.text ?? ''), cjkJoined = cjkBodies.flatMap(b => b.split('\n')).map(l => l.replace(/^- /, '')).join('');
+    if (cjkDeck.status !== 201 || cjkSlides.length < 3 || cjkJoined !== `${cjk}[ ] Buy milk[x] Call Sam` || !cjkSlides.slice(1).every(s => s.parts.find(p => p.role === 'title')?.text === '漢字')) throw new Error(`CJK deck mismatch: ${cjkDeck.status} ${cjkSlides.length} ${cjkJoined.slice(-40)} ${cjkBodies.at(-1)}`);
+    const cjkOver = JSON.parse(execFileSync('apps/server/node_modules/.bin/tsx', ['-e', `import { drawSlide, themeOf } from './packages/format-slides/src/index.ts'; const slides=${JSON.stringify(cjkSlides)}; const theme=themeOf('plain'); console.log(JSON.stringify(slides.flatMap(s=>drawSlide(theme,s).parts.filter(p=>p.over&&p.role!=='deco').map(p=>s.number+':'+p.role))));`], { encoding: 'utf8' }));
+    if (cjkOver.length) throw new Error(`CJK overflow: ${cjkOver}`);
   },
 
   async 'sheets-chart-grid'({ page, state, caption }) {

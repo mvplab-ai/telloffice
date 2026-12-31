@@ -51,11 +51,12 @@ function linesAt(paras: Para[], width: number, size: number, wide: number): numb
   return paras.map(p => {
     const room = width - (p.list ? (p.level + 1) * INDENT * size : 0), perLine = Math.max(4, Math.floor(room / (size * wide)));
     let lines = 1, used = 0;
+    const span = (word: string) => { let n = 0; for (const ch of word) n += ch.charCodeAt(0) > 255 ? 2 : 1; return n; };
     for (const word of p.runs.map(r => r.t).join('').split(/\s+/).filter(Boolean)) {
-      const need = word.length + (used ? 1 : 0);
+      const need = span(word) + (used ? 1 : 0);
       if (used + need <= perLine) { used += need; continue; }
-      lines += Math.max(1, Math.ceil(word.length / perLine)) - (used ? 0 : 1);
-      used = word.length % perLine || perLine;
+      lines += Math.max(1, Math.ceil(span(word) / perLine)) - (used ? 0 : 1);
+      used = span(word) % perLine || perLine;
     }
     return lines;
   });

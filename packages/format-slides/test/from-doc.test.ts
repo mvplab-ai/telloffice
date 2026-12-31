@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
-import { addSlide, ensureDeck, getSlides } from '../src/deck.ts';
+import { addSlide, ensureDeck, getSlide, getSlides } from '../src/deck.ts';
 import { drawSlide } from '../src/render.ts';
 import { themeOf } from '../src/themes.ts';
 import { EMPTY_DOC, slidesFromDoc, type DocBlock } from '../src/from-doc.ts';
@@ -44,5 +44,17 @@ describe('a deck from a doc', () => {
       expect(slides.slice(1).every(s => s.parts.find(p => p.role === 'title')?.text === 'Long')).toBe(true);
       for (const s of slides) for (const p of drawSlide(themeOf('plain'), s).parts) expect(p.over, `${s.layout} ${p.role}`).toBe(false);
     }
+  });
+  it('splits spaceless CJK, keeps checklist items, and ends a long table cell with an ellipsis', () => {
+    const text = '漢字'.repeat(800), raw = new Y.Doc(); ensureDeck(raw);
+    expect(drawSlide(themeOf('plain'), getSlide(raw, addSlide(raw, 'content', { title: '漢字', body: `- ${text}` }).id)!).parts.some(p => p.role === 'body' && p.over)).toBe(true);
+    const slides = deckOf([{ type: 'heading', level: 1, text: '漢字' }, { type: 'paragraph', text }, { type: 'checklist', text: '', items: ['[ ] Buy milk', '[x] Call Sam'] }, { type: 'note', text: 'Keep me' }, { type: 'table', text: '', rows: [['Item', Array.from({ length: 800 }, (_, i) => `word${i}`).join(' ')], ['Tea', '4']], header: true }]);
+    if ('error' in slides) throw new Error(slides.error);
+    const bodies = slides.filter(s => s.layout === 'content').map(s => s.parts.find(p => p.role === 'body')?.text ?? '');
+    expect(slides.length).toBeGreaterThan(3);
+    expect(bodies.flatMap(b => b.split('\n')).map(l => l.replace(/^- /, '')).join('')).toBe(`${text}[ ] Buy milk[x] Call SamKeep me`);
+    expect(slides.find(s => s.layout === 'table')!.parts.find(p => p.role === 'table')!.rows![0]![1]).toMatch(/…$/);
+    expect(slides.find(s => s.layout === 'table')!.parts.find(p => p.role === 'table')!.rows![1]).toEqual(['Tea', '4']);
+    for (const s of slides) for (const p of drawSlide(themeOf('plain'), s).parts) expect(p.over, `${s.layout} ${p.role}`).toBe(false);
   });
 });

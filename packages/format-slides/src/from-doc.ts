@@ -40,7 +40,8 @@ function splitBody(title: string, lines: string[]): MadeSlide[] {
 }
 function tableSlides(title: string, rows: string[][], header: boolean): MadeSlide[] {
   const cut = rows.map(r => r.slice(0, 8)); if (!cut.length) return [];
-  const head = header ? cut[0] : undefined, body = header ? cut.slice(1) : cut, size = header ? 11 : 12;
+  const cols = Math.max(1, ...cut.map(r => r.length)), room = Math.max(4, Math.floor(90 / cols)), cell = (c: string) => { let n = 0, out = ''; for (const ch of c.trim()) { n += ch.charCodeAt(0) > 255 ? 2 : 1; if (n > room) return `${out.trimEnd()}…`; out += ch; } return c.trim(); };
+  const fit = cut.map(r => r.map(cell)), head = header ? fit[0] : undefined, body = header ? fit.slice(1) : fit, size = header ? 11 : 12;
   const chunks = body.length ? Array.from({ length: Math.ceil(body.length / size) }, (_, i) => body.slice(i * size, i * size + size)) : [[]];
   return chunks.map(part => ({ layout: 'table', content: { title, rows: head ? [head, ...part] : part, header } }));
 }
@@ -58,9 +59,10 @@ export function slidesFromDoc(blocks: DocBlock[], fallbackTitle: string): { slid
     if (heading(b, section) && textOf(b)) { if (skipTitle && b === firstTitle) { skipTitle = false; continue; } flush(); last = textOf(b); cur = { title: last, lines: [] }; continue; }
     if (b.type === 'heading' && textOf(b)) { hold(cur?.title ?? last); cur!.lines.push(`- ${textOf(b)}`); continue; }
     if ((b.type === 'paragraph' || b.type === 'quote' || b.type === 'code') && textOf(b)) { hold(cur?.title ?? last); cur!.lines.push(`- ${textOf(b)}`); continue; }
-    if ((b.type === 'bullet_list' || b.type === 'numbered_list') && b.items?.length) { hold(cur?.title ?? last); cur!.lines.push(...bullets(b.items)); continue; }
+    if ((b.type === 'bullet_list' || b.type === 'numbered_list' || b.type === 'checklist') && b.items?.length) { hold(cur?.title ?? last); cur!.lines.push(...bullets(b.items)); continue; }
     if (b.type === 'image' && (b.url || b.alt)) { const name = cur?.title ?? last; flush(); slides.push({ layout: 'picture', content: { title: name, ...(b.url ? { picture: b.url } : {}), picture_alt: b.alt ?? '', ...(b.caption ? { caption: b.caption } : {}) } }); continue; }
-    if (b.type === 'table' && b.rows?.length) { const name = cur?.title ?? last; flush(); slides.push(...tableSlides(name, b.rows, b.header !== false)); }
+    if (b.type === 'table' && b.rows?.length) { const name = cur?.title ?? last; flush(); slides.push(...tableSlides(name, b.rows, b.header !== false)); continue; }
+    if (useful(b)) { hold(cur?.title ?? last); cur!.lines.push(...(b.items?.length ? bullets(b.items) : [`- ${textOf(b)}`])); }
   }
   flush();
   return { slides };
