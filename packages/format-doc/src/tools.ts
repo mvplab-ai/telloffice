@@ -21,7 +21,7 @@ const block = z.object({
   type: z.enum(BLOCK_TYPES).describe('Kind of block'),
   text: z.string().optional().describe('Text for paragraph, heading, quote or code. Light Markdown is allowed inline: **bold**, *italic*, ~~struck through~~, <u>underlined</u>, `code`, [label](url). Do not put a leading # on headings'),
   level: z.number().int().min(1).max(3).optional().describe('Heading level 1 to 3. Only for headings'),
-  items: z.array(z.string()).optional().describe('List items, one string per item. Only for bullet_list and numbered_list. Start an item with two spaces to put it one level under the item before it'),
+  items: z.array(z.string()).optional().describe('List items, one string per item. Only for bullet_list, numbered_list and checklist. Start an item with two spaces to put it one level under the item before it. For a checklist, start an item with [ ] or [x] to set the box; leave the mark out for an unticked item'),
   rows: z.array(z.array(z.string())).max(MAX_ROWS).optional().describe('Only for table: the rows, each an array of cell text, every row the same length. Cells take the same light Markdown as text. Give numbers and money as they should read, for example "£1,200"'),
   header: z.boolean().optional().describe('Only for table: false when the first row is not a header row. Left out, the first row is the header row'),
   url: z.string().optional().describe(`Only for image. ${IMAGE_URL}`),
@@ -321,6 +321,7 @@ How to work:
 - To change how every Title, Heading, Subheading, Normal text or Quote looks, use read_styles and set_style. Direct formatting on text still wins over the named style.
 - To change page size, orientation or margins, use read_page and set_page. Margins are in inches.
 - Figures that go together (a budget, a schedule, a comparison, a list of people with dates) belong in a table block, not a list of sentences. In the listing a table shows its rows and columns counted from 1. To change a table that exists, use edit_table for the one cell, row or column; do not rewrite the whole table.
+- A checklist is a list with boxes. Use type checklist. In the listing each item starts with [ ] or [x]. To tick or untick, replace_block the checklist with the same items and the new marks.
 - A picture is an image block. You can place one only when you have its address (one that starts with /api/assets/, or an https address the person gave); never invent one. Give it alt text. Use edit_image to change its size, position, caption or alt text.
 - If you are told to change only certain blocks, do not touch the others.
 - Write in the language of the instruction unless told otherwise.

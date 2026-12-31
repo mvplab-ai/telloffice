@@ -11,7 +11,7 @@ import type { FileContext } from '@telloffice/kernel/kit';
 import { fontCss, fontName } from '@telloffice/kernel/look';
 import type { DeltaOp } from './inline.ts';
 import { blockId, el, kids, plain, texts } from './nodes.ts';
-import { ensureIds, fragment, topLevel } from './model.ts';
+import { ensureIds, fragment, isChecklist, itemChecked, topLevel } from './model.ts';
 import { readStyles, type StyleDef } from './styles.ts';
 import { pageIsDefault, pageTwips, readPage } from './page.ts';
 import { grid } from './table.ts';
@@ -72,12 +72,12 @@ async function blocks(node: Y.XmlElement, env: Env, extra: Extra = {}, level = 0
     case 'heading': return [new Paragraph({ ...mix(setting(node), extra), heading: HEADING[Math.min(3, Math.max(1, Number(node.getAttribute('level') ?? 1))) - 1]!, children: runs(node, env) })];
     case 'bulletList':
     case 'orderedList': {
-      const out: Block[] = [], reference = node.nodeName === 'orderedList' ? 'numbers' : 'bullets', instance = ++env.lists; // each list counts from 1 on its own
+      const out: Block[] = [], check = isChecklist(node), reference = node.nodeName === 'orderedList' ? 'numbers' : 'bullets', instance = ++env.lists; // each list counts from 1 on its own
       for (const li of kids(node)) {
         let first = true;
         for (const c of kids(li)) {
           if (c.nodeName === 'bulletList' || c.nodeName === 'orderedList') out.push(...await blocks(c, env, {}, level + 1));
-          else if (c.nodeName === 'paragraph' && first) out.push(new Paragraph({ ...setting(c), numbering: { reference, level: Math.min(level, 8), instance }, children: runs(c, env) }));
+          else if (c.nodeName === 'paragraph' && first) out.push(new Paragraph({ ...setting(c), ...(check ? { indent: { left: 720 * (Math.min(level, 8) + 1) } } : { numbering: { reference, level: Math.min(level, 8), instance } }), children: check ? [new TextRun({ text: itemChecked(li) ? '[x] ' : '[ ] ' }), ...runs(c, env)] : runs(c, env) }));
           else out.push(...await blocks(c, env, { indent: { left: 720 * (Math.min(level, 8) + 1) } }, level));
           first = false;
         }

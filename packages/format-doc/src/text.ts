@@ -34,8 +34,14 @@ export function markdownBlocks(src: string): BlockInput[] {
       out.push({ type: 'quote', text: body.join('\n').trim() }); continue;
     }
     if ((m = LIST.exec(line))) {
+      const task = (s: string) => { const mm = LIST.exec(s); if (!mm || /\d/.test(mm[2]!)) return null; const body = mm[3]!; if (body[0] !== '[' || body[2] !== ']' || (body[1] !== ' ' && body[1] !== 'x' && body[1] !== 'X') || (body[3] !== ' ' && body[3] !== '\t')) return null; let i = 3; while (body[i] === ' ' || body[i] === '\t') i++; return { lead: mm[1]!, checked: body[1]!.toLowerCase() === 'x', text: body.slice(i) }; };
+      if (task(line)) {
+        const items: string[] = [];
+        for (; i < lines.length && task(lines[i]!); i++) { const t = task(lines[i]!)!; items.push(`${'  '.repeat(Math.floor(t.lead.replace(/\t/g, '  ').length / 2))}${t.checked ? '[x] ' : '[ ] '}${t.text}`); }
+        out.push({ type: 'checklist', items }); continue;
+      }
       const numbered = /\d/.test(m[2]!), items: string[] = [];
-      for (; i < lines.length && (m = LIST.exec(lines[i]!)); i++) items.push(`${'  '.repeat(Math.floor(m[1]!.replace(/\t/g, '  ').length / 2))}${m[3]}`);
+      for (; i < lines.length && (m = LIST.exec(lines[i]!)) && !task(lines[i]!); i++) items.push(`${'  '.repeat(Math.floor(m[1]!.replace(/\t/g, '  ').length / 2))}${m[3]}`);
       out.push({ type: numbered ? 'numbered_list' : 'bullet_list', items }); continue;
     }
     if (line.includes('|') && TABLE_RULE.test(lines[i + 1] ?? '') && (lines[i + 1] ?? '').includes('-')) {

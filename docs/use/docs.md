@@ -89,6 +89,7 @@ The zoom control in the toolbar has these steps: 50%, 75%, 90%, 100%, 125%, 150%
 | **Page break** | Starts a new page. Ctrl+Enter (⌘Enter on a Mac) does the same. |
 | **Bulleted list** | Changes the block to a list with bullets, or back. |
 | **Numbered list** | Changes the block to a list with numbers, or back. |
+| **Checklist** | Changes the block to a list with boxes, or back. Ctrl+Shift+9 (⇧⌘9 on a Mac) does the same. |
 | **Quote** | Changes the block to a quote, or back. |
 | **Code block** | Changes the block to a code block, or back. |
 
@@ -98,6 +99,7 @@ The zoom control in the toolbar has these steps: 50%, 75%, 90%, 100%, 125%, 150%
 - **Strikethrough**, **Superscript**, **Subscript**
 - **Align left**, **Centre**, **Align right**, **Justify**
 - **Line spacing normal**, **Line spacing 1**, **Line spacing 1.15**, **Line spacing 1.5**, **Line spacing 2**
+- **Checklist** (Ctrl+Shift+9, ⇧⌘9), **Tick item** (Ctrl+Shift+Enter, ⇧⌘Enter)
 - **Clear formatting**
 
 A check mark shows which items are active at the cursor.
@@ -121,7 +123,7 @@ The toolbar has these controls, from left to right:
 9. **Text colour** and **Highlight**
 10. **Link**
 11. **Align left**, **Centre**, **Align right**, **Justify** and **Line spacing**
-12. **Bulleted list** and **Numbered list**
+12. **Bulleted list**, **Numbered list** and **Checklist**
 13. **Insert a table**, **Insert a picture from this computer** and **Comment on the selection**
 14. **Quote**, **Divider**, **Code**, **Superscript**, **Subscript** and **Clear formatting**
 
@@ -212,6 +214,7 @@ With a selection: `Highlight this in yellow`.
 ## Lists, quotes, code and dividers
 
 - For a list, click **Bulleted list** or **Numbered list**. Press Enter for a new item. Press Enter 2 times to end the list.
+- For a checklist, click **Checklist**, or type `[ ] ` at the start of a paragraph. Click a box to tick or untick the item. Ctrl+Shift+Enter (⇧⌘Enter on a Mac) does the same for the item of the cursor. A ticked item is struck through. Click **Bulleted list** to keep the items as bullets, or click **Checklist** again to make a normal paragraph.
 - For a quote, click **Quote**.
 - For code inside a line, select the text and click **Code**. For a block of code, click **Insert** > **Code block**.
 - For a horizontal line, click **Divider**.
