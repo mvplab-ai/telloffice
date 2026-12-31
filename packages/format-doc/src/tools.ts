@@ -6,7 +6,7 @@ import { BLOCK_TYPES, IMAGE_ALIGN, buildBlock, describe, findBlock, fragment, im
 import { MAX_COLS, MAX_ROWS, addColumn, addRow, grid, pipeRows, removeColumn, removeRow, setCell, setHeader, styleCells } from './table.ts';
 import { FONT_NAMES_NOTE } from '@telloffice/kernel/look';
 import { fontCss } from '@telloffice/kernel/look';
-import { ALIGNMENTS, type Look, applyLook, colour, fontAround, formatBlock, formatRange, lookOf, takeDocFont, type Alignment, type TextFormat } from './format.ts';
+import { ALIGNMENTS, type Look, applyLook, colour, contentWidth, fontAround, formatBlock, formatRange, lookOf, paraBoxProblem, readParaBox, takeDocFont, type Alignment, type TextFormat } from './format.ts';
 import { replaceInBlock } from './find.ts';
 import { readStylesTool, setStyleTool } from './styles.ts';
 import { readPageTool, setPageTool } from './page.ts';
@@ -170,10 +170,10 @@ export const moveBlock: DocTool<{ id: string; after: string }> = {
   },
 };
 
-interface FormatInput { ids: string[]; find?: string; occurrence?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; superscript?: boolean; subscript?: boolean; font?: string; size?: number; color?: string; highlight?: string; align?: Alignment; line_spacing?: number; clear?: boolean }
+interface FormatInput { ids: string[]; find?: string; occurrence?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; superscript?: boolean; subscript?: boolean; font?: string; size?: number; color?: string; highlight?: string; align?: Alignment; line_spacing?: number; left_indent?: number | null; right_indent?: number | null; first_line?: number | null; hanging?: number | null; space_before?: number | null; space_after?: number | null; clear?: boolean }
 export const format: DocTool<FormatInput> = {
   name: 'format', label: 'Formatting',
-  description: `Change how text looks without changing the words: font, size, colour, highlight, bold, italic, underline, strikethrough, superscript, subscript, alignment and line spacing. Applies to whole blocks, or with "find" only to that phrase inside them. Give only the fields you want to change. ${FONT_NAMES_NOTE}`,
+  description: `Change how text looks without changing the words: font, size, colour, highlight, bold, italic, underline, strikethrough, superscript, subscript, alignment, line spacing, indents and paragraph spacing. Applies to whole blocks, or with "find" only to that phrase inside them. Give only the fields you want to change. ${FONT_NAMES_NOTE}`,
   schema: z.object({
     ids: z.array(z.string()).min(1).describe('Ids of the blocks to format, or ["all"] for the whole document'),
     find: z.string().min(1).optional().describe('Format only this exact phrase (every place it appears in those blocks), written without Markdown marks. Leave out to format the whole blocks'),
@@ -186,6 +186,12 @@ export const format: DocTool<FormatInput> = {
     highlight: z.string().optional().describe('Highlight colour behind the text, as #RRGGBB or yellow, green, blue, pink, orange. "none" removes it'),
     align: z.enum(ALIGNMENTS).optional().describe('Paragraph alignment'),
     line_spacing: z.number().min(0).max(4).optional().describe('Line spacing, for example 1, 1.15, 1.5 or 2. 0 goes back to normal'),
+    left_indent: z.number().nullable().optional().describe('Left indent in inches. 0 or null clears it'),
+    right_indent: z.number().nullable().optional().describe('Right indent in inches. 0 or null clears it'),
+    first_line: z.number().nullable().optional().describe('First-line indent in inches. 0 or null clears it. Cannot be set with hanging'),
+    hanging: z.number().nullable().optional().describe('Hanging indent in inches. 0 or null clears it. Cannot be set with first_line. Needs a left indent at least this large'),
+    space_before: z.number().nullable().optional().describe('Space before the paragraph in inches, from 0 to 2. null goes back to the default gap'),
+    space_after: z.number().nullable().optional().describe('Space after the paragraph in inches, from 0 to 2. null goes back to the default gap'),
     clear: z.boolean().optional().describe('First remove all character formatting (links are kept), then apply the other fields'),
   }),
   run(doc, input) {
@@ -199,17 +205,27 @@ export const format: DocTool<FormatInput> = {
       if (c === undefined) return fail(`"${input[k]}" is not a colour I can use. Give #RRGGBB or a plain name such as red, blue, green, yellow, grey.`);
       style[k] = c;
     }
-    const hasText = Object.keys(style).length > 0, hasBlock = input.align !== undefined || input.line_spacing !== undefined;
-    if (!hasText && !hasBlock) return fail('Nothing to change: give at least one of bold, italic, underline, strike, superscript, subscript, font, size, color, highlight, align, line_spacing or clear.');
+    const hasText = Object.keys(style).length > 0, hasBox = input.left_indent !== undefined || input.right_indent !== undefined || input.first_line !== undefined || input.hanging !== undefined || input.space_before !== undefined || input.space_after !== undefined, hasBlock = input.align !== undefined || input.line_spacing !== undefined || hasBox;
+    if (!hasText && !hasBlock) return fail('Nothing to change: give at least one of bold, italic, underline, strike, superscript, subscript, font, size, color, highlight, align, line_spacing, left_indent, right_indent, first_line, hanging, space_before, space_after or clear.');
+    if (hasBox && input.find) return fail('Indents and paragraph spacing apply to whole paragraphs or headings. Leave out "find".');
     const everything = input.ids.length === 1 && input.ids[0]!.toLowerCase() === 'all';
     const nodes = everything ? topLevel(doc) : input.ids.map(id => findBlock(doc, id)?.node).filter((n): n is Y.XmlElement => !!n);
     const missing = everything ? [] : input.ids.filter(id => !findBlock(doc, id));
     if (!nodes.length) return fail(`None of those ids exist. Existing ids: ${ids(doc)}`);
+    const width = contentWidth(doc);
+    if (hasBox) for (const node of nodes) {
+      if (node.nodeName !== 'paragraph' && node.nodeName !== 'heading') continue;
+      const cur = readParaBox(node, width), next = { ...cur };
+      const put = (k: 'left' | 'right' | 'first' | 'hang' | 'before' | 'after', v: number | null | undefined, zeroClears: boolean) => { if (v === undefined) return; if (v === null || (zeroClears && !v)) delete next[k]; else next[k] = v; };
+      put('left', input.left_indent, true); put('right', input.right_indent, true); put('first', input.first_line, true); put('hang', input.hanging, true); put('before', input.space_before, false); put('after', input.space_after, false);
+      if (input.first_line) delete next.hang; if (input.hanging) delete next.first;
+      const problem = paraBoxProblem(next, width); if (problem) return fail(problem);
+    }
     const changed: string[] = [];
     let places = 0, seen = 0;
     for (const node of nodes) {
       let touched = false;
-      if (hasBlock && !input.find) { formatBlock(node, { align: input.align, lineSpacing: input.line_spacing === undefined ? undefined : input.line_spacing || null }); touched = true; }
+      if (hasBlock && !input.find) { formatBlock(node, { align: input.align, lineSpacing: input.line_spacing === undefined ? undefined : input.line_spacing || null, left: input.left_indent, right: input.right_indent, first: input.first_line, hang: input.hanging, before: input.space_before, after: input.space_after }); if (input.align !== undefined || input.line_spacing !== undefined || ((node.nodeName === 'paragraph' || node.nodeName === 'heading') && hasBox)) touched = true; }
       if (hasText) for (const t of textNodes(node)) {
         if (!input.find) { if (t.length) { formatRange(t, 0, t.length, style); touched = true; } continue; }
         const text = plain(t);
@@ -317,7 +333,7 @@ How to work:
 - Make the smallest set of edits that does the job. Use edit_text for small changes, replace_block to rewrite one block, insert_blocks for new content, and leave everything else alone.
 - When asked to write something new, write complete, specific content: headings, paragraphs and lists as a careful person would, not placeholders.
 - The person is watching the document as you work, so let it grow in front of them. When you write more than a few blocks, go section by section: one insert_blocks call for the title and opening, then one call per section (its heading and what belongs under it), each placed after the last block you added. Make one tool call at a time. Never put a long document into a single call.
-- For how text looks (font, size, colour, highlight, underline, strikethrough, alignment, line spacing) use the format tool. It never changes the words, so prefer it over rewriting when only the look should change. Use ["all"] for the whole document. In the document listing, braces after a block's type show the formatting it already has.
+- For how text looks (font, size, colour, highlight, underline, strikethrough, alignment, line spacing, indents and paragraph spacing) use the format tool. It never changes the words, so prefer it over rewriting when only the look should change. Use ["all"] for the whole document. In the document listing, braces after a block's type show the formatting it already has. Indents and spacing are in inches and apply to a paragraph or heading, not to a list or a table.
 - To change how every Title, Heading, Subheading, Normal text or Quote looks, use read_styles and set_style. Direct formatting on text still wins over the named style.
 - To change page size, orientation or margins, use read_page and set_page. Margins are in inches.
 - Figures that go together (a budget, a schedule, a comparison, a list of people with dates) belong in a table block, not a list of sentences. In the listing a table shows its rows and columns counted from 1. To change a table that exists, use edit_table for the one cell, row or column; do not rewrite the whole table.

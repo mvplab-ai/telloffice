@@ -173,7 +173,7 @@ In a doc, the agent can do these things:
 - Read the doc
 - Add, rewrite, move and remove blocks: headings, paragraphs, lists, quotes, code blocks, dividers, tables and pictures
 - Change words inside a block and leave the other words as they are
-- Set the font, size, colour, highlight, bold, italic, underline, strikethrough, superscript, subscript, alignment and line spacing
+- Set the font, size, colour, highlight, bold, italic, underline, strikethrough, superscript, subscript, alignment, line spacing, indents and paragraph spacing
 - Change 1 cell, row or column of a table, and set its header row and cell colours
 - Change the size, position, caption and alt text of a picture
 - Read and change the named styles Title, Heading, Subheading, Normal text and Quote

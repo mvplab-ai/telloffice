@@ -12,6 +12,7 @@ Each user-facing feature is covered by a recipe, covered by an existing test, a 
 | Docs: lists, links, outline, numbered list, quote, code, divider | covered | recipe `docs-blocks` |
 | Docs: checklists | covered | recipe `docs-check` |
 | Docs: find and replace | covered | recipe `docs-find` |
+| Docs: indents and paragraph spacing | covered | recipe `docs-indent` |
 | Sheets: formula result | covered | recipe `sheets` |
 | Sheets: charts, filters, rules, extra sheets | covered | recipe `sheets-tools` |
 | Sheets: filter button clear of header text | covered | recipe `sheets-filter-header` |

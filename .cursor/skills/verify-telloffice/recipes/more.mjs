@@ -1985,4 +1985,98 @@ export const moreRecipes = {
     await page.keyboard.type('First'); await page.keyboard.press('Enter'); await page.keyboard.type('[ ] Second');
     if (await ed.locator('ol li').count() !== 2 || await ed.locator('ol').getByText('[ ] Second', { exact: true }).count() !== 1 || await boxes().count()) throw new Error('Numbered list changed');
   },
+
+  async 'docs-indent'({ page, state, caption }) {
+    const wrap = 'The quarterly plan is ready for the board and this longer sentence must wrap so a hanging indent can be measured on the first line and on the lines that follow it.';
+    const boxOf = text => page.evaluate(want => {
+      const el = [...document.querySelectorAll('[aria-label="Document"] p, [aria-label="Document"] h2')].find(n => n.textContent === want);
+      if (!el) return null;
+      const s = getComputedStyle(el), r = el.getBoundingClientRect();
+      return { ml: parseFloat(s.marginLeft), mr: parseFloat(s.marginRight), ti: parseFloat(s.textIndent), mt: parseFloat(s.marginTop), mb: parseFloat(s.marginBottom), left: r.left, width: r.width };
+    }, text);
+    const near = (got, want, label) => { if (got == null || Math.abs(got - want) > 0.6) throw new Error(`${label} was ${got}, expected ${want}`); };
+    const assertBox = async (text, want) => {
+      const got = await boxOf(text); if (!got) throw new Error(`Missing block ${text}`);
+      for (const k of Object.keys(want)) near(got[k], want[k], `${text} ${k}`);
+    };
+    const fillPara = async fields => {
+      await page.getByRole('button', { name: 'Format', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Paragraph', exact: true }).click();
+      await page.getByRole('heading', { name: 'Paragraph', exact: true }).waitFor();
+      for (const [id, v] of Object.entries(fields)) await page.locator(id).fill(v);
+      await armSaveWatch(page); await page.getByRole('button', { name: 'Apply', exact: true }).click(); await waitSavedAfterEdit(page);
+    };
+    await caption('Create a doc with a wrapping paragraph and a heading');
+    await page.goto(state.url, { waitUntil: 'domcontentloaded' });
+    const made = await api(state, '/files', { json: { name: 'Indents', format: 'doc' } });
+    if (made.status !== 201) throw new Error(`Create file status ${made.status}`);
+    const tab = made.body.tabs[0].id;
+    const wrote = await api(state, `/tabs/${tab}/parts`, { json: { parts: [{ type: 'paragraph', text: wrap }, { type: 'heading', level: 2, text: 'Head' }, { type: 'bullet_list', items: ['Milk', '  Oat'] }] } });
+    if (wrote.status !== 200) throw new Error(`Write parts status ${wrote.status}`);
+    const parts = (await api(state, `/tabs/${tab}/parts`)).body.parts;
+    const body = parts.find(p => p.text === wrap), head = parts.find(p => p.text === 'Head'), list = parts.find(p => p.type === 'bullet_list');
+    await page.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
+    const editor = page.getByLabel('Document'); await editor.getByText(wrap, { exact: true }).waitFor();
+    const before = await boxOf(wrap); if (!before) throw new Error('Body missing');
+    near(before.ml, 0, 'Default left'); near(before.ti, 0, 'Default first line');
+    const listPad = await page.locator('[aria-label="Document"] > ul').evaluate(el => getComputedStyle(el).paddingLeft);
+    await caption('Set each indent and spacing value by hand');
+    await editor.getByText(wrap, { exact: true }).click();
+    await fillPara({ '#para-left': '0.5', '#para-right': '0.25', '#para-first': '0.5', '#para-before': '0.2', '#para-after': '0' });
+    await assertBox(wrap, { ml: 48, mr: 24, ti: 48, mt: 19.2, mb: 0 });
+    await page.waitForTimeout(600);
+    await editor.getByText(wrap, { exact: true }).click();
+    await fillPara({ '#para-hang': '0.5', '#para-first': '' });
+    await assertBox(wrap, { ml: 48, mr: 24, ti: -48, mt: 19.2, mb: 0 });
+    const hang = await page.evaluate(() => {
+      const p = [...document.querySelectorAll('[aria-label="Document"] p')].find(n => n.textContent?.startsWith('The quarterly'));
+      const text = p?.firstChild; if (!p || !text || text.nodeType !== Node.TEXT_NODE) return null;
+      const r = document.createRange(); r.setStart(text, 0); r.setEnd(text, 1); const first = r.getBoundingClientRect().left;
+      let wrapAt = 1; for (let i = 2; i <= (p.textContent ?? '').length; i++) { r.setEnd(text, i); if (r.getClientRects().length > 1) { wrapAt = i; break; } }
+      r.setStart(text, wrapAt); r.setEnd(text, wrapAt + 1); return { first, rest: r.getBoundingClientRect().left };
+    });
+    if (!hang || Math.abs((hang.rest - hang.first) - 48) > 1) throw new Error(`Hanging first line shift was ${JSON.stringify(hang)}`);
+    await page.waitForTimeout(600); await page.getByRole('button', { name: /Undo your last edit/ }).click();
+    await page.waitForFunction(() => { const el = [...document.querySelectorAll('[aria-label="Document"] p')].find(n => n.textContent?.startsWith('The quarterly')); return el ? getComputedStyle(el).textIndent === '48px' : false; });
+    await assertBox(wrap, { ml: 48, ti: 48 });
+    await page.waitForTimeout(600); await page.getByRole('button', { name: /^Redo \(/ }).click();
+    await assertBox(wrap, { ml: 48, ti: -48 });
+    await caption('Set heading values through the agent and confirm a second editor');
+    const agent = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'format', input: { ids: [head.id], left_indent: 0.5, first_line: 0.25, space_before: 0.1 } }] } });
+    if (agent.status !== 200) throw new Error(`Agent format status ${agent.status} ${JSON.stringify(agent.body)}`);
+    const listed = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'read_document', input: {} }] } });
+    const listing = listed.body.results?.[0]?.message ?? '';
+    if (!listing.includes('left indent 0.5 in') || !listing.includes('hanging indent 0.5 in') || !listing.includes('first-line indent 0.25 in')) throw new Error(`read_document was ${JSON.stringify(listing)}`);
+    await assertBox('Head', { ml: 48, ti: 24, mt: 9.6 });
+    const other = await page.context().newPage(); await other.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
+    const live = await other.evaluate(() => { const el = [...document.querySelectorAll('[aria-label="Document"] p')].find(n => n.textContent?.startsWith('The quarterly')); return el ? parseFloat(getComputedStyle(el).marginLeft) : -1; });
+    if (Math.abs(live - 48) > 0.6) throw new Error(`Second editor left indent was ${live}`);
+    await other.close();
+    await caption('Reload and export');
+    await page.reload({ waitUntil: 'networkidle' }); await editor.getByText(wrap, { exact: true }).waitFor();
+    await assertBox(wrap, { ml: 48, mr: 24, ti: -48, mt: 19.2, mb: 0 });
+    await assertBox('Head', { ml: 48, ti: 24, mt: 9.6 });
+    await page.emulateMedia({ media: 'print' });
+    await assertBox(wrap, { ml: 48, mr: 24, ti: -48, mt: 19.2, mb: 0 });
+    await page.emulateMedia({ media: 'screen' });
+    const html = (await downloadNamed(page, 'File', 'Download as web page (.html)')).bytes.toString('utf8');
+    if (!html.includes('data-indent-left="0.5"') || !html.includes('data-indent-right="0.25"') || !html.includes('data-indent-hang="0.5"') || !html.includes('data-space-before="0.2"') || !html.includes('data-space-after="0"') || !html.includes('margin: 0.2in 0.25in 0in 0.5in') || !html.includes('text-indent: -0.5in') || !html.includes('data-indent-first="0.25"') || !html.includes('margin-left: 0.5in') || !html.includes('text-indent: 0.25in') || !html.includes('margin-top: 0.1in')) throw new Error(`HTML indent markup missing: ${html.slice(html.indexOf('<body'), html.indexOf('<body') + 700)}`);
+    const xml = unzipText((await downloadNamed(page, 'File', 'Download as Word (.docx)')).bytes);
+    if (!xml.includes('w:left="720"') || !xml.includes('w:right="360"') || !xml.includes('w:hanging="720"') || !xml.includes('w:before="288"') || !xml.includes('w:after="0"') || !xml.includes('w:firstLine="360"') || !xml.includes('w:before="144"')) throw new Error('Word indent properties missing');
+    const md = (await downloadNamed(page, 'File', 'Download as Markdown (.md)')).bytes.toString('utf8');
+    if (md !== `${wrap}\n\n## Head\n\n- Milk\n    - Oat\n`) throw new Error(`Markdown was ${JSON.stringify(md)}`);
+    const listAfter = await page.locator('[aria-label="Document"] > ul').evaluate(el => getComputedStyle(el).paddingLeft);
+    if (listAfter !== listPad) throw new Error(`List padding changed from ${listPad} to ${listAfter}`);
+    const skip = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'format', input: { ids: [list.id], left_indent: 1 } }] } });
+    if (skip.status !== 200) throw new Error(`List format status ${skip.status}`);
+    await caption('Clear the paragraph values back to the default');
+    await editor.getByText(wrap, { exact: true }).click();
+    await page.getByRole('button', { name: 'Format', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Paragraph', exact: true }).click();
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    await armSaveWatch(page); await page.getByRole('button', { name: 'Apply', exact: true }).click(); await waitSavedAfterEdit(page);
+    await assertBox(wrap, { ml: 0, mr: 0, ti: 0 });
+    const bad = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'format', input: { ids: [body.id], space_before: -1 } }] } });
+    if (bad.status === 200) throw new Error('Negative spacing was accepted');
+  },
 };

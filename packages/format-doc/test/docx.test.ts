@@ -103,6 +103,26 @@ describe('Word files', () => {
     expect(badXml).toMatch(/<w:pgMar[^>]*w:top="1440"[^>]*w:right="1440"[^>]*w:bottom="1440"[^>]*w:left="1440"/);
   });
 
+  it('writes paragraph indents and spacing as Word properties and reads them back', async () => {
+    const a = new Y.Doc();
+    const ids = run(a, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Indented body that wraps when the line is long enough for a hanging first line test.' }, { type: 'heading', level: 2, text: 'Head' }] }).changed;
+    run(a, 'format', { ids: [ids[0]], left_indent: 0.5, right_indent: 0.25, hanging: 0.5, space_before: 0.2, space_after: 0 });
+    run(a, 'format', { ids: [ids[1]], left_indent: 0.5, first_line: 0.25, space_before: 0.1 });
+    const xml = strFromU8(unzipSync(await toWord.make(a, store()))['word/document.xml']!);
+    expect(xml).toContain('w:left="720"');
+    expect(xml).toContain('w:right="360"');
+    expect(xml).toContain('w:hanging="720"');
+    expect(xml).toContain('w:before="288"');
+    expect(xml).toContain('w:after="0"');
+    expect(xml).toContain('w:firstLine="360"');
+    expect(xml).toContain('w:before="144"');
+    const b = new Y.Doc();
+    await fromWord.read(await toWord.make(a, store()), b, store());
+    expect(topLevel(b)[0]!.getAttributes()).toMatchObject({ indentLeft: '0.5', indentRight: '0.25', indentHang: '0.5', spaceBefore: '0.2', spaceAfter: '0' });
+    expect(topLevel(b)[1]!.getAttributes()).toMatchObject({ indentLeft: '0.5', indentFirst: '0.25', spaceBefore: '0.1' });
+    expect(topLevel(b)[0]!.getAttribute('indentFirst')).toBeUndefined();
+  });
+
   it('writes an empty document, and keeps the place of a picture Word cannot show', async () => {
     const empty = await toWord.make(new Y.Doc(), store());
     const b = new Y.Doc();

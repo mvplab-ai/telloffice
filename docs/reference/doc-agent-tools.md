@@ -140,7 +140,7 @@ Change a picture that is already in the document: its size, where it sits, its c
 
 ### `format`
 
-Change how text looks without changing the words: font, size, colour, highlight, bold, italic, underline, strikethrough, superscript, subscript, alignment and line spacing. Applies to whole blocks, or with "find" only to that phrase inside them. Give only the fields you want to change. Fonts that always work: Newsreader, Source Serif, Lora, EB Garamond, Merriweather, Libre Baskerville, Crimson Pro, Cormorant, Literata, Noto Serif, PT Serif, Spectral, IBM Plex Serif, Alegreya, Vollkorn, Bitter, Roboto Slab, Figtree, Inter, Roboto, Open Sans, Lato, Poppins, Montserrat, Noto Sans, Source Sans, IBM Plex Sans, DM Sans, Manrope, Work Sans, Nunito, Raleway, Rubik, Karla, Outfit, Plus Jakarta Sans, Space Grotesk, Libre Franklin, Public Sans, Archivo, Geist, Lexend, Quicksand, Josefin Sans, Cabin, Playfair Display, Fraunces, DM Serif Display, Abril Fatface, Oswald, Bebas Neue, Bricolage Grotesque, Comfortaa, Caveat, Dancing Script, Pacifico, Permanent Marker, Patrick Hand, Comic Neue, JetBrains Mono, Roboto Mono, Source Code Pro, Fira Code, Inconsolata, Geist Mono, Courier Prime. Fonts that show only where installed: Arial, Calibri, Cambria, Georgia, Helvetica, Times New Roman, Verdana, Tahoma, Trebuchet MS, Garamond, Courier New, Comic Sans MS.
+Change how text looks without changing the words: font, size, colour, highlight, bold, italic, underline, strikethrough, superscript, subscript, alignment, line spacing, indents and paragraph spacing. Applies to whole blocks, or with "find" only to that phrase inside them. Give only the fields you want to change. Fonts that always work: Newsreader, Source Serif, Lora, EB Garamond, Merriweather, Libre Baskerville, Crimson Pro, Cormorant, Literata, Noto Serif, PT Serif, Spectral, IBM Plex Serif, Alegreya, Vollkorn, Bitter, Roboto Slab, Figtree, Inter, Roboto, Open Sans, Lato, Poppins, Montserrat, Noto Sans, Source Sans, IBM Plex Sans, DM Sans, Manrope, Work Sans, Nunito, Raleway, Rubik, Karla, Outfit, Plus Jakarta Sans, Space Grotesk, Libre Franklin, Public Sans, Archivo, Geist, Lexend, Quicksand, Josefin Sans, Cabin, Playfair Display, Fraunces, DM Serif Display, Abril Fatface, Oswald, Bebas Neue, Bricolage Grotesque, Comfortaa, Caveat, Dancing Script, Pacifico, Permanent Marker, Patrick Hand, Comic Neue, JetBrains Mono, Roboto Mono, Source Code Pro, Fira Code, Inconsolata, Geist Mono, Courier Prime. Fonts that show only where installed: Arial, Calibri, Cambria, Georgia, Helvetica, Times New Roman, Verdana, Tahoma, Trebuchet MS, Garamond, Courier New, Comic Sans MS.
 
 | Input | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -159,6 +159,12 @@ Change how text looks without changing the words: font, size, colour, highlight,
 | `highlight` | text | No | Highlight colour behind the text, as #RRGGBB or yellow, green, blue, pink, orange. "none" removes it |
 | `align` | one of `"left"`, `"center"`, `"right"`, `"justify"` | No | Paragraph alignment |
 | `line_spacing` | number (0 to 4) | No | Line spacing, for example 1, 1.15, 1.5 or 2. 0 goes back to normal |
+| `left_indent` | number or null | No | Left indent in inches. 0 or null clears it |
+| `right_indent` | number or null | No | Right indent in inches. 0 or null clears it |
+| `first_line` | number or null | No | First-line indent in inches. 0 or null clears it. Cannot be set with hanging |
+| `hanging` | number or null | No | Hanging indent in inches. 0 or null clears it. Cannot be set with first\_line. Needs a left indent at least this large |
+| `space_before` | number or null | No | Space before the paragraph in inches, from 0 to 2. null goes back to the default gap |
+| `space_after` | number or null | No | Space after the paragraph in inches, from 0 to 2. null goes back to the default gap |
 | `clear` | true or false | No | First remove all character formatting (links are kept), then apply the other fields |
 
 ### `delete_blocks`
