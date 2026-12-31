@@ -155,12 +155,16 @@ export function createApp({ store, runs, modelFor, demo, version, build = 'dev',
     if (!bytes.byteLength) return c.json({ error: 'That file is empty.' }, 400);
     if (bytes.byteLength > MAX_IMPORT) return c.json({ error: 'That file is larger than 30 MB.' }, 400);
     const doc = new Y.Doc();
-    try { await found.i.read(bytes, doc, assets); }
+    let skipped: number | undefined, kinds: Record<string, number> | undefined;
+    try {
+      const got = await found.i.read(bytes, doc, assets);
+      if (got && typeof got === 'object' && 'skipped' in got && typeof (got as { skipped: unknown }).skipped === 'number') { skipped = (got as { skipped: number }).skipped; kinds = (got as { kinds?: Record<string, number> }).kinds; }
+    }
     catch (e) { return c.json({ error: `That file could not be opened: ${errorText(e)}` }, 400); }
     doc.transact(() => found.kit.prepare?.(doc), 'telloffice-system');
     const file = store.createFile(given.slice(0, dot).trim() || 'Untitled', found.kit.format);
     store.saveDocument(file.tabs[0]!.id, saved(found.kit, doc));
-    return c.json(store.getFile(file.id), 201);
+    return c.json({ ...store.getFile(file.id), ...(skipped !== undefined ? { skipped, ...(kinds ? { skippedKinds: kinds } : {}) } : {}) }, 201);
   });
   api.get('/tabs/:id/export/:ext', async c => {
     const tab = store.getTab(c.req.param('id')), kit = tab && kitFor(tab.format), file = tab && store.getFile(tab.fileId);

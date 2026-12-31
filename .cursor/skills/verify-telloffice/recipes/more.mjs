@@ -1,12 +1,42 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inflateRawSync, inflateSync } from 'node:zlib';
 import {
   PNG, api, armSaveWatch, assertGridValue, assertWorkbook, blankFile, downloadNamed, mcpCall, openHome, putCell,
-  setBasicAuth, startIsolated, statusOf, stopIsolated, stubPrint, unzipText, waitSaved, waitSavedAfterEdit,
+  root, setBasicAuth, startIsolated, statusOf, stopIsolated, stubPrint, unzipText, waitSaved, waitSavedAfterEdit,
 } from './lib.mjs';
+
+const { zipSync, strToU8 } = createRequire(join(root, 'packages/format-slides/package.json'))('fflate');
+const PPTX_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+function pptxFixture() {
+  const e = n => Math.round(n * 12700), H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
+  const rel = items => `${H}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${items}</Relationships>`;
+  const R = (id, type, target, ext) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"${ext ? ' TargetMode="External"' : ''}/>`;
+  return Buffer.from(zipSync({
+    'ppt/presentation.xml': strToU8(`${H}<p:presentation ${NS}><p:sldIdLst><p:sldId id="256" r:id="rId1"/><p:sldId id="257" r:id="rId2"/></p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/></p:presentation>`),
+    'ppt/_rels/presentation.xml.rels': strToU8(rel(R('rId1', 'slide', 'slides/slide1.xml') + R('rId2', 'slide', 'slides/slide2.xml'))),
+    'ppt/slides/slide1.xml': strToU8(`${H}<p:sld ${NS}><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${e(56)}" y="${e(44)}"/><a:ext cx="${e(400)}" cy="${e(80)}"/></a:xfrm></p:spPr><p:txBody><a:p><a:r><a:rPr sz="2800" b="1"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:rPr><a:t>Hello</a:t></a:r><a:r><a:rPr sz="2800" i="1"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:rPr><a:t> world</a:t></a:r></a:p></p:txBody></p:sp><p:pic><p:nvPicPr><p:cNvPr id="3" name="Pic" descr="A dot"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/></p:blipFill><p:spPr><a:xfrm><a:off x="${e(500)}" y="${e(44)}"/><a:ext cx="${e(120)}" cy="${e(80)}"/></a:xfrm></p:spPr></p:pic><p:pic><p:nvPicPr><p:cNvPr id="4" name="Remote"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId3"/></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="10" cy="10"/></a:xfrm></p:spPr></p:pic><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="5" name="Chart"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr></p:graphicFrame></p:spTree></p:cSld></p:sld>`),
+    'ppt/slides/_rels/slide1.xml.rels': strToU8(rel(R('rId1', 'notesSlide', '../notesSlides/notesSlide1.xml') + R('rId2', 'image', '../media/image1.png') + R('rId3', 'image', 'https://example.com/x.png', true))),
+    'ppt/slides/slide2.xml': strToU8(`${H}<p:sld ${NS}><p:cSld><p:spTree><p:grpSp><p:grpSpPr><a:xfrm><a:off x="${e(100)}" y="${e(200)}"/><a:ext cx="${e(300)}" cy="${e(100)}"/><a:chOff x="0" y="0"/><a:chExt cx="${e(300)}" cy="${e(100)}"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id="3" name="In"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${e(10)}" y="${e(20)}"/><a:ext cx="${e(200)}" cy="${e(40)}"/></a:xfrm></p:spPr><p:txBody><a:p><a:r><a:rPr sz="1800"/><a:t>Inside group</a:t></a:r></a:p></p:txBody></p:sp></p:grpSp></p:spTree></p:cSld></p:sld>`),
+    'ppt/notesSlides/notesSlide1.xml': strToU8(`${H}<p:notes ${NS}><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="Img"/><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes"/><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Say hello</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>`),
+    'ppt/media/image1.png': PPTX_PNG,
+  }));
+}
+function assertImportedDeck(deck, label) {
+  const near = (a, b) => Math.abs(a - b) <= 1;
+  if (deck.slides?.length !== 2) throw new Error(`${label} slide count ${deck.slides?.length}`);
+  const t = deck.slides[0].parts.find(p => p.kind === 'text'), pic = deck.slides[0].parts.filter(p => p.kind === 'image');
+  if (t?.text !== '**Hello** *world*' || t.size !== 28 || t.color !== '#C00000') throw new Error(`${label} title ${JSON.stringify(t)}`);
+  if (!near(t.x, 56) || !near(t.y, 44) || !near(t.w, 400) || !near(t.h, 80)) throw new Error(`${label} title box ${JSON.stringify(t)}`);
+  if (pic.length !== 1 || !near(pic[0].x, 500) || pic[0].alt !== 'A dot') throw new Error(`${label} picture ${JSON.stringify(pic)}`);
+  if (deck.slides[0].notes !== 'Say hello') throw new Error(`${label} notes ${deck.slides[0].notes}`);
+  const g = deck.slides[1].parts.find(p => p.kind === 'text');
+  if (g?.text !== 'Inside group' || !near(g.x, 110) || !near(g.y, 220)) throw new Error(`${label} group ${JSON.stringify(g)}`);
+}
 
 async function typeDoc(page, text) {
   const editor = page.getByLabel('Document');
@@ -1014,6 +1044,50 @@ export const moreRecipes = {
     await page.getByRole('option', { name: 'Slide 1: Export deck' }).waitFor();
     const pptx = await downloadNamed(page, 'File', 'Download as PowerPoint (.pptx)');
     if (!unzipText(pptx.bytes).includes('Export deck')) throw new Error('PowerPoint file missed Export deck');
+    await caption('Open a PowerPoint fixture through the API, MCP and Home');
+    const fixture = pptxFixture();
+    if (fixture.length >= 50 * 1024) throw new Error(`Fixture is ${fixture.length} bytes`);
+    const before = (await api(state, '/files')).body.length;
+    const imported = await api(state, '/import', { method: 'POST', headers: { 'x-file-name': 'deck.pptx', 'content-type': 'application/octet-stream' }, body: fixture });
+    if (imported.status !== 201 || imported.body.skipped !== 2 || imported.body.tabs?.[0]?.format !== 'slides') throw new Error(`PPTX import ${imported.status} ${JSON.stringify(imported.body)}`);
+    const deck = (await api(state, `/tabs/${imported.body.tabs[0].id}/slides`)).body;
+    assertImportedDeck(deck, 'API');
+    await mcpCall(state.url, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'verify-pptx', version: '1.0.0' } });
+    const mcp = await mcpCall(state.url, 'tools/call', { name: 'import_file', arguments: { file_name: 'mcp-deck.pptx', base64: fixture.toString('base64') } }, 2);
+    const mcpFile = JSON.parse(mcp.body.result.content[0].text);
+    if (mcpFile.skipped !== 2) throw new Error(`MCP skipped ${JSON.stringify(mcpFile)}`);
+    assertImportedDeck((await api(state, `/tabs/${mcpFile.tabs[0].id}/slides`)).body, 'MCP');
+    const bad = await api(state, '/import', { method: 'POST', headers: { 'x-file-name': 'bad.pptx', 'content-type': 'application/octet-stream' }, body: Buffer.from('not a zip') });
+    const old = await api(state, '/import', { method: 'POST', headers: { 'x-file-name': 'old.pptx', 'content-type': 'application/octet-stream' }, body: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) });
+    const empty = await api(state, '/import', { method: 'POST', headers: { 'x-file-name': 'empty.pptx', 'content-type': 'application/octet-stream' }, body: Buffer.from(zipSync({ 'ppt/presentation.xml': strToU8('<p:presentation/>'), 'ppt/_rels/presentation.xml.rels': strToU8('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>') })) });
+    if (bad.status !== 400 || old.status !== 400 || empty.status !== 400) throw new Error(`Refusal status ${bad.status} ${old.status} ${empty.status}`);
+    if ((await api(state, '/files')).body.length !== before + 2) throw new Error('A refused PowerPoint file left a file behind');
+    const path = join(dir, 'deck.pptx');
+    writeFileSync(path, fixture);
+    await openHome(page, state, caption, 'Open the PowerPoint fixture from Home');
+    await page.locator('input[type=file]').setInputFiles(path);
+    await page.getByRole('status').filter({ hasText: '2 items were not imported: 1 picture, 1 chart' }).waitFor();
+    await page.getByRole('button', { name: 'Open the deck' }).click();
+    await page.locator('.sl-stage').getByText('Hello', { exact: false }).waitFor();
+    if ((await page.locator('.sl-stage').innerText()).includes('*') || await page.locator('.sl-stage img').evaluate(img => img.naturalWidth) !== 1) throw new Error('Home import missed formatted text or the picture');
+    if ((await page.locator('#sl-notes').inputValue()) !== 'Say hello') throw new Error('Home import missed the notes');
+    const homeId = page.url().split('/f/')[1];
+    const home = (await api(state, '/files')).body.find(f => f.id === homeId);
+    if (!home) throw new Error('Home import made no file');
+    assertImportedDeck((await api(state, `/tabs/${home.tabs[0].id}/slides`)).body, 'Home');
+    writeFileSync(join(dir, 'clean.pptx'), Buffer.from(zipSync({ 'ppt/presentation.xml': strToU8('<?xml version="1.0"?><p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/></p:presentation>'), 'ppt/_rels/presentation.xml.rels': strToU8('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/></Relationships>'), 'ppt/slides/slide1.xml': strToU8('<?xml version="1.0"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="T"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1000000" cy="400000"/></a:xfrm></p:spPr><p:txBody><a:p><a:r><a:t>Clean deck</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>') })));
+    await openHome(page, state, caption, 'Open a clean PowerPoint file from Home'); await page.locator('input[type=file]').setInputFiles(join(dir, 'clean.pptx'));
+    await page.locator('.sl-stage').getByText('Clean deck').waitFor(); if (await page.getByRole('status').filter({ hasText: 'not imported' }).count()) throw new Error('Clean pptx showed a skip notice');
+    const exported = await api(state, `/tabs/${imported.body.tabs[0].id}/export/pptx`);
+    if (exported.status !== 200) throw new Error(`Export imported deck ${exported.status}`);
+    const again = await api(state, '/import', { method: 'POST', headers: { 'x-file-name': 'round.pptx', 'content-type': 'application/octet-stream' }, body: exported.bytes });
+    if (again.status !== 201) throw new Error(`Round trip import ${again.status} ${JSON.stringify(again.body)}`);
+    const back = (await api(state, `/tabs/${again.body.tabs[0].id}/slides`)).body;
+    if (back.slides.length !== 2) throw new Error(`Round trip slides ${back.slides.length}`);
+    const plain = s => s.parts.filter(p => p.kind === 'text').map(p => (p.text ?? '').replace(/\*/g, '')).join('|');
+    if (plain(back.slides[0]) !== plain(deck.slides[0]) || plain(back.slides[1]) !== plain(deck.slides[1])) throw new Error('Round trip text changed');
+    if (back.slides[0].parts.filter(p => p.kind === 'image').length !== 1) throw new Error('Round trip picture count');
+    for (let i = 0; i < 2; i++) for (let j = 0; j < deck.slides[i].parts.length; j++) { const p = deck.slides[i].parts[j], q = back.slides[i].parts[j]; if (!q || Math.abs(p.x - q.x) > 1 || Math.abs(p.y - q.y) > 1 || Math.abs(p.w - q.w) > 1 || Math.abs(p.h - q.h) > 1) throw new Error(`Round trip place ${JSON.stringify({ p, q })}`); }
   },
 
   async 'convert-fill'({ page, state, caption }) {

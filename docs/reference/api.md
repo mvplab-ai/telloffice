@@ -287,7 +287,7 @@ Opens a file from your computer as a new TellOffice file. This route does not ta
 - Put the bytes of the file in the body.
 - Put the file name in the header `x-file-name`. Encode the name as in a URL.
 
-The answer has the status 201 and the new file.
+The answer has the status 201 and the new file. For a PowerPoint file the answer also has `skipped`: the number of parts that TellOffice left out.
 
 ```sh
 curl -X POST --data-binary @report.docx -H "x-file-name: report.docx" http://127.0.0.1:4300/api/import

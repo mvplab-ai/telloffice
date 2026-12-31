@@ -81,7 +81,7 @@ If your problem is not on this page, open an issue at <https://github.com/mvplab
 
 | Message | Cause | Fix |
 | --- | --- | --- |
-| `TellOffice cannot open .pdf files yet.` (or a different type) | TellOffice opens only `.docx`, `.md`, `.txt`, `.xlsx` and `.csv`. | Save the content in one of these types. |
+| `TellOffice cannot open .pdf files yet.` (or a different type) | TellOffice opens only `.docx`, `.md`, `.txt`, `.xlsx`, `.csv` and `.pptx`. | Save the content in one of these types. |
 | `That file is empty.` | The file has 0 bytes. | Use a file with content. |
 | `That file is larger than 30 MB.` | The file is larger than the limit. | Make the file smaller. Large pictures are a frequent cause. |
 | `This is an old Word file (.doc). Open it in Word, save it as a Word Document (.docx) and try again.` | The file has the old Word format. | Save it as `.docx`. |

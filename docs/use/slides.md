@@ -213,7 +213,7 @@ Know these limits:
 - A WebP or SVG picture is not in the file. The file has an empty box with the description of the picture in its place.
 - The project checked the file with the viewer of macOS. The project did not check the file in each version of PowerPoint.
 
-TellOffice cannot open a PowerPoint file. See [File formats](../reference/file-formats.md).
+To open a PowerPoint file, go to the Home screen and select **Open a file**. See [File formats](../reference/file-formats.md).
 
 ## Download as PDF, or as pictures
 
@@ -226,7 +226,6 @@ Select **File > Print, or save as PDF**. The print window of the browser opens. 
 
 ## What Slides does not have yet
 
-- TellOffice cannot open `.pptx` files.
 - A slide has no charts. Make a chart in a sheet tab. A table can follow a sheet range.
 - You cannot turn a part, and you cannot put parts in a group.
 - A line goes from the top left to the bottom right of its box.
