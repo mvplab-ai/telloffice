@@ -28,7 +28,7 @@ export const isPageBreak = (node: Y.XmlElement) => node.nodeName === 'horizontal
 export const CHECK_LIST = 'list';
 export const isChecklist = (node: Y.XmlElement) => node.nodeName === 'bulletList' && node.getAttribute('check') === CHECK_LIST;
 export const itemChecked = (node: Y.XmlElement) => node.getAttribute('checked') === 'true';
-const tickMark = (raw: string) => { const m = /^\[([ xX])\]\s+(.*)$/.exec(raw); return m ? { checked: m[1]!.toLowerCase() === 'x', text: m[2]! } : { checked: false, text: raw }; };
+const tickMark = (raw: string) => { if (raw[0] !== '[' || raw[2] !== ']' || (raw[1] !== ' ' && raw[1] !== 'x' && raw[1] !== 'X') || (raw[3] !== ' ' && raw[3] !== '\t')) return { checked: false, text: raw }; let i = 3; while (raw[i] === ' ' || raw[i] === '\t') i++; return { checked: raw[1]!.toLowerCase() === 'x', text: raw.slice(i) }; };
 
 export const fragment = (doc: Y.Doc): Y.XmlFragment => doc.getXmlFragment(FIELD);
 
