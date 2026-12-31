@@ -1112,6 +1112,8 @@ export const moreRecipes = {
     if (title?.size !== 44 || title.bold !== true || title.color !== '#C00000' || bodyPart?.size !== 20) throw new Error(`Inherited look ${JSON.stringify({ title, bodyPart })}`);
     if (JSON.stringify(table?.rows) !== JSON.stringify([['Item', 'Price'], ['Tea', '4']]) || table.header !== true || Math.abs(table.x - 300) > 1) throw new Error(`Table ${JSON.stringify(table)}`);
     if (pics.length !== 3 || pics.find(p => p.alt === 'Cut')?.fit !== 'contain') throw new Error(`Pictures ${JSON.stringify(pics)}`);
+    const cut = pics.find(p => p.alt === 'Cut'), cutBytes = (await api(state, cut.url.replace('/api', ''))).bytes;
+    if (cutBytes.readUInt32BE(16) !== 2 || cutBytes.readUInt32BE(20) !== 2) throw new Error(`Crop size ${cutBytes.readUInt32BE(16)}x${cutBytes.readUInt32BE(20)}`);
     const richMcp = await mcpCall(state.url, 'tools/call', { name: 'import_file', arguments: { file_name: 'mcp-rich.pptx', base64: rich.toString('base64') } }, 3);
     const richMcpFile = JSON.parse(richMcp.body.result.content[0].text);
     if (richMcpFile.skipped) throw new Error(`MCP rich skipped ${JSON.stringify(richMcpFile)}`);

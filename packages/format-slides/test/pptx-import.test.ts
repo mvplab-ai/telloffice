@@ -1,10 +1,16 @@
 // Opening a PowerPoint file: text, pictures, places and notes come in, and a bad file is refused.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
 import * as Y from 'yjs';
 import { getSlides, slidesKit } from '../src/index.ts';
 import { fromPptx } from '../src/from-pptx.ts';
-import { pictureSize, toPptx } from '../src/pptx.ts';
+import { cropPng, pictureSize, toPptx } from '../src/pptx.ts';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const fixturePptx = (name: string) => new Uint8Array(readFileSync(join(here, 'fixtures', name)));
 
 const PNG = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
 const e = (n: number) => Math.round(n * 12700), HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
@@ -112,6 +118,36 @@ describe('a PowerPoint file as a deck', () => {
     expect(await fromPptx(bytes, doc, store().ctx)).toEqual({ skipped: 1, kinds: { table: 1 } });
     const table = getSlides(doc)[0]!.parts.find(p => p.kind === 'table')!;
     expect(table.rows).toHaveLength(12); expect(table.rows![0]).toHaveLength(8); expect(table.rows![0]![0]).toBe('R0C0'); expect(table.rows![11]![7]).toBe('R11C7');
+  });
+
+  it('reads python-pptx master styles, tint, body bullets and a merged table', async () => {
+    const titleDoc = new Y.Doc(); await fromPptx(fixturePptx('python-title.pptx'), titleDoc, store().ctx);
+    const titleSlide = getSlides(titleDoc)[0]!, title = titleSlide.parts.find(p => p.text === 'Master title')!, sub = titleSlide.parts.find(p => p.text === 'Tinted subtitle')!;
+    expect(title).toMatchObject({ size: 44, color: '#000000' });
+    expect(sub.color).toBe('#404040');
+    const bodyDoc = new Y.Doc(); await fromPptx(fixturePptx('python-content.pptx'), bodyDoc, store().ctx);
+    const bodySlide = getSlides(bodyDoc)[0]!, body = bodySlide.parts.find(p => p.kind === 'text' && p.text?.includes('Level one'))!, table = bodySlide.parts.find(p => p.kind === 'table')!;
+    expect(body.text).toBe('- Level one\n  - Level two'); expect(body.size).toBe(32);
+    expect(table.rows).toEqual([['H1\nH2', '', 'H3'], ['A', 'B', 'C'], ['D', 'E', 'F']]);
+    expect(table.rows!.every(r => r.length === 3)).toBe(true);
+  });
+
+  it('refuses a hostile cropped PNG without hanging, and keeps the uncropped picture', async () => {
+    const ihdr = new Uint8Array(13), v = new DataView(ihdr.buffer); v.setUint32(0, 20000); v.setUint32(4, 20000); ihdr[8] = 8; ihdr[9] = 2;
+    const chunk = (type: string, data: Uint8Array) => { const out = new Uint8Array(12 + data.length), d = new DataView(out.buffer); d.setUint32(0, data.length); for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i); out.set(data, 8); return out; };
+    const png = new Uint8Array(8 + 25 + 12 + 12); png.set([137, 80, 78, 71, 13, 10, 26, 10]); png.set(chunk('IHDR', ihdr), 8); png.set(chunk('IEND', new Uint8Array()), 33);
+    expect(cropPng(png, 10000, 0, 0, 0)).toBeNull();
+    const bytes = zipSync({
+      'ppt/presentation.xml': strToU8(`${HEAD}<p:presentation ${NS}><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>`),
+      'ppt/_rels/presentation.xml.rels': strToU8(rels(rel('rId1', 'slide', 'slides/slide1.xml'))),
+      'ppt/slides/slide1.xml': strToU8(`${HEAD}<p:sld ${NS}><p:cSld><p:spTree><p:pic><p:nvPicPr><p:cNvPr id="2" name="Bomb" descr="Bomb"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:srcRect l="10000"/></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1000000" cy="1000000"/></a:xfrm></p:spPr></p:pic></p:spTree></p:cSld></p:sld>`),
+      'ppt/slides/_rels/slide1.xml.rels': strToU8(rels(rel('rId2', 'image', '../media/bomb.png'))),
+      'ppt/media/bomb.png': png,
+    });
+    const t0 = Date.now(), doc = new Y.Doc();
+    expect(await fromPptx(bytes, doc, store().ctx)).toEqual({ skipped: 1, kinds: { crop: 1 } });
+    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(getSlides(doc)[0]!.parts.filter(p => p.kind === 'image')).toHaveLength(1);
   });
 
   it('refuses empty, damaged, old, empty-deck and over-cap files, and leaves the document empty', async () => {

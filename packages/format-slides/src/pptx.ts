@@ -66,24 +66,39 @@ export function pngSolid(w: number, h: number, rgb: [number, number, number] = [
   return pngJoin([Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10), pngChunk('IHDR', ihdr), pngChunk('IDAT', deflateSync(raw)), pngChunk('IEND', new Uint8Array())]);
 }
 const paeth = (a: number, b: number, c: number) => { const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c); return pa <= pb && pa <= pc ? a : pb <= pc ? b : c; };
+const MAX_CROP_SIDE = 4096, MAX_CROP_PIXELS = 16_000_000;
 /** Cut a PNG to the region that remains after `a:srcRect` (values in thousandths of a percent). Null when the PNG cannot be read. */
 export function cropPng(b: Uint8Array, l: number, t: number, r: number, btm: number): Uint8Array | null {
-  if (b.length < 24 || b[0] !== 0x89) return null;
-  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), w = v.getUint32(16), h = v.getUint32(20), depth = b[24], ctype = b[25];
-  if (depth !== 8 || (ctype !== 2 && ctype !== 6) || !w || !h) return null;
-  const bpp = ctype === 6 ? 4 : 3, parts: Uint8Array[] = [];
-  for (let i = 8; i + 12 <= b.length;) { const n = v.getUint32(i), typ = String.fromCharCode(b[i + 4]!, b[i + 5]!, b[i + 6]!, b[i + 7]!); if (typ === 'IDAT') parts.push(b.subarray(i + 8, i + 8 + n)); if (typ === 'IEND') break; i += 12 + n; }
-  let raw: Uint8Array; try { raw = inflateSync(pngJoin(parts)); } catch { return null; }
-  const stride = w * bpp, px = new Uint8Array(h * stride);
-  for (let y = 0; y < h; y++) {
-    const f = raw[y * (stride + 1)]!, src = raw.subarray(y * (stride + 1) + 1, y * (stride + 1) + 1 + stride), dst = px.subarray(y * stride, y * stride + stride), prev = y ? px.subarray((y - 1) * stride, y * stride) : null;
-    for (let x = 0; x < stride; x++) { const a = x >= bpp ? dst[x - bpp]! : 0, up = prev ? prev[x]! : 0, ul = prev && x >= bpp ? prev[x - bpp]! : 0, s = src[x]!; dst[x] = f === 0 ? s : f === 1 ? (s + a) & 255 : f === 2 ? (s + up) & 255 : f === 3 ? (s + ((a + up) >> 1)) & 255 : f === 4 ? (s + paeth(a, up, ul)) & 255 : s; }
-  }
-  const x0 = Math.min(w - 1, Math.round(w * l / 100000)), y0 = Math.min(h - 1, Math.round(h * t / 100000)), x1 = Math.max(x0 + 1, w - Math.round(w * r / 100000)), y1 = Math.max(y0 + 1, h - Math.round(h * btm / 100000));
-  const cw = x1 - x0, ch = y1 - y0, out = new Uint8Array((cw * bpp + 1) * ch);
-  for (let y = 0; y < ch; y++) { out[y * (cw * bpp + 1)] = 0; out.set(px.subarray((y0 + y) * stride + x0 * bpp, (y0 + y) * stride + x1 * bpp), y * (cw * bpp + 1) + 1); }
-  const ihdr = new Uint8Array(13), hv = new DataView(ihdr.buffer); hv.setUint32(0, cw); hv.setUint32(4, ch); ihdr[8] = 8; ihdr[9] = ctype;
-  return pngJoin([Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10), pngChunk('IHDR', ihdr), pngChunk('IDAT', deflateSync(out)), pngChunk('IEND', new Uint8Array())]);
+  try {
+    if (b.length < 33 || b[0] !== 0x89 || b[1] !== 0x50) return null;
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    if (v.getUint32(8) !== 13 || String.fromCharCode(b[12]!, b[13]!, b[14]!, b[15]!) !== 'IHDR') return null;
+    if (crc32(b.subarray(12, 29)) !== v.getUint32(29)) return null;
+    const w = v.getUint32(16), h = v.getUint32(20), depth = b[24], ctype = b[25];
+    if (depth !== 8 || (ctype !== 2 && ctype !== 6) || !w || !h || w > MAX_CROP_SIDE || h > MAX_CROP_SIDE || w * h > MAX_CROP_PIXELS) return null;
+    const bpp = ctype === 6 ? 4 : 3, parts: Uint8Array[] = [];
+    for (let i = 8; i + 12 <= b.length;) {
+      const n = v.getUint32(i); if (i + 12 + n > b.length) return null;
+      const typ = String.fromCharCode(b[i + 4]!, b[i + 5]!, b[i + 6]!, b[i + 7]!);
+      if (crc32(b.subarray(i + 4, i + 8 + n)) !== v.getUint32(i + 8 + n)) return null;
+      if (typ === 'IDAT') parts.push(b.subarray(i + 8, i + 8 + n));
+      if (typ === 'IEND') break;
+      i += 12 + n;
+    }
+    const need = h * (w * bpp + 1);
+    let raw: Uint8Array; try { raw = inflateSync(pngJoin(parts), { maxOutputLength: need }); } catch { return null; }
+    if (raw.length < need) return null;
+    const stride = w * bpp, px = new Uint8Array(h * stride);
+    for (let y = 0; y < h; y++) {
+      const f = raw[y * (stride + 1)]!, src = raw.subarray(y * (stride + 1) + 1, y * (stride + 1) + 1 + stride), dst = px.subarray(y * stride, y * stride + stride), prev = y ? px.subarray((y - 1) * stride, y * stride) : null;
+      for (let x = 0; x < stride; x++) { const a = x >= bpp ? dst[x - bpp]! : 0, up = prev ? prev[x]! : 0, ul = prev && x >= bpp ? prev[x - bpp]! : 0, s = src[x]!; dst[x] = f === 0 ? s : f === 1 ? (s + a) & 255 : f === 2 ? (s + up) & 255 : f === 3 ? (s + ((a + up) >> 1)) & 255 : f === 4 ? (s + paeth(a, up, ul)) & 255 : s; }
+    }
+    const x0 = Math.min(w - 1, Math.round(w * l / 100000)), y0 = Math.min(h - 1, Math.round(h * t / 100000)), x1 = Math.max(x0 + 1, w - Math.round(w * r / 100000)), y1 = Math.max(y0 + 1, h - Math.round(h * btm / 100000));
+    const cw = x1 - x0, ch = y1 - y0, out = new Uint8Array((cw * bpp + 1) * ch);
+    for (let y = 0; y < ch; y++) { out[y * (cw * bpp + 1)] = 0; out.set(px.subarray((y0 + y) * stride + x0 * bpp, (y0 + y) * stride + x1 * bpp), y * (cw * bpp + 1) + 1); }
+    const ihdr = new Uint8Array(13), hv = new DataView(ihdr.buffer); hv.setUint32(0, cw); hv.setUint32(4, ch); ihdr[8] = 8; ihdr[9] = ctype;
+    return pngJoin([Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10), pngChunk('IHDR', ihdr), pngChunk('IDAT', deflateSync(out)), pngChunk('IEND', new Uint8Array())]);
+  } catch { return null; }
 }
 const SVG_BLIP = 'http://schemas.microsoft.com/office/drawing/2016/SVG/main';
 const svgBlip = (pngId: string, svgId: string) => `<a:blip r:embed="${pngId}"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="${SVG_BLIP}" r:embed="${svgId}"/></a:ext></a:extLst></a:blip>`;

@@ -78,7 +78,19 @@ function themeOf(pack: Pack, path: string | undefined) {
   if (out.lt1) out.bg1 = out.lt1; if (out.dk1) out.tx1 = out.dk1; if (out.lt2) out.bg2 = out.lt2; if (out.dk2) out.tx2 = out.dk2;
   return out;
 }
-const colour = (pack: Pack, fill: X | undefined) => hex(kid(fill, 'srgbClr')?.attrs.val) ?? (kid(fill, 'schemeClr')?.attrs.val ? pack.theme[kid(fill, 'schemeClr')!.attrs.val!] : undefined);
+function paint(base: string | undefined, node: X | undefined) {
+  if (!base || !node) return base;
+  let r = parseInt(base.slice(1, 3), 16), g = parseInt(base.slice(3, 5), 16), b = parseInt(base.slice(5, 7), 16);
+  for (const k of node.kids) {
+    const v = Number(k.attrs.val) / 100000; if (!Number.isFinite(v)) continue;
+    if (k.name === 'tint') { r = r * v + 255 * (1 - v); g = g * v + 255 * (1 - v); b = b * v + 255 * (1 - v); }
+    else if (k.name === 'shade' || k.name === 'lumMod') { r *= v; g *= v; b *= v; }
+    else if (k.name === 'lumOff') { r += 255 * v; g += 255 * v; b += 255 * v; }
+  }
+  const h = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  return `#${h(r)}${h(g)}${h(b)}`.toUpperCase();
+}
+const colour = (pack: Pack, fill: X | undefined) => { const srgb = kid(fill, 'srgbClr'), scheme = kid(fill, 'schemeClr'); return paint(hex(srgb?.attrs.val), srgb) ?? paint(scheme?.attrs.val ? pack.theme[scheme.attrs.val] : undefined, scheme); };
 function boxOf(xfrm: X | undefined): Box | null {
   const off = kid(xfrm, 'off'), ext = kid(xfrm, 'ext');
   return off && ext ? { x: pt(off.attrs.x), y: pt(off.attrs.y), w: pt(ext.attrs.cx), h: pt(ext.attrs.cy) } : null;
@@ -112,9 +124,9 @@ function bitsOf(pack: Pack, rp: X | undefined): Bits {
 const take = (dst: Bits, src: Bits) => { for (const k of ['size', 'color', 'bold', 'italic'] as const) if (dst[k] === undefined && src[k] !== undefined) (dst as Record<string, unknown>)[k] = src[k]; };
 function lvlOf(style: X | undefined, lvl: number) { return kid(style, `lvl${Math.max(1, Math.min(9, lvl + 1))}pPr`); }
 function styleChain(sp: X, style: Style): (X | undefined)[] {
-  const ph = deep(kid(sp, 'nvSpPr'), 'ph'), key = ph ? phKey(ph) : '', type = ph?.attrs.type ?? '';
-  const lay = ph ? phShape(style.layout, key) : undefined, mas = ph ? phShape(style.master, key) ?? phShape(style.master, `${type || 'body'}:0`) : undefined;
-  const tx = kid(style.master, 'txStyles'), named = !ph ? undefined : type === 'title' || type === 'ctrTitle' ? kid(tx, 'titleStyle') : type === 'body' || type === 'subTitle' || type === 'obj' ? kid(tx, 'bodyStyle') : kid(tx, 'otherStyle');
+  const ph = deep(kid(sp, 'nvSpPr'), 'ph'), key = ph ? phKey(ph) : '', type = ph ? (ph.attrs.type ?? 'body') : '';
+  const lay = ph ? phShape(style.layout, key) : undefined, mas = ph ? phShape(style.master, key) ?? phShape(style.master, `${type}:0`) : undefined;
+  const tx = deep(style.master, 'txStyles'), named = !ph ? undefined : type === 'title' || type === 'ctrTitle' ? kid(tx, 'titleStyle') : type === 'body' || type === 'subTitle' || type === 'obj' ? kid(tx, 'bodyStyle') : kid(tx, 'otherStyle');
   return [kid(sp, 'lstStyle') ?? kid(kid(sp, 'txBody'), 'lstStyle'), kid(lay, 'lstStyle') ?? kid(kid(lay, 'txBody'), 'lstStyle'), kid(mas, 'lstStyle') ?? kid(kid(mas, 'txBody'), 'lstStyle'), named];
 }
 function inherit(pack: Pack, sp: X, p: X, style: Style): Bits {
@@ -143,9 +155,9 @@ function textOf(pack: Pack, sp: X, style: Style = {}) {
       const bold = !!look.bold, italic = !!look.italic;
       if (!bold) boldAll = false; if (!italic) italicAll = false; bits.push(mark(t, bold, italic));
     }
-    const line = bits.join(''), bullet = bulletOf(p, sp, style);
+    const line = bits.join(''), bullet = bulletOf(p, sp, style), lvl = Number(pr?.attrs.lvl) || 0;
     if (!line && !bullet) { if (lines.length) lines.push(''); continue; }
-    lines.push(bullet ? `${bullet === 'number' ? '1. ' : '- '}${line}` : line);
+    lines.push(bullet ? `${lvl ? '  ' : ''}${bullet === 'number' ? '1. ' : '- '}${line}` : line);
   }
   let text = lines.join('\n').replace(/\n+$/, '');
   if (any && boldAll && italicAll) text = text.replace(/\*\*\*([^*]+)\*\*\*/g, '$1');
@@ -174,10 +186,22 @@ async function picture(pack: Pack, rels: ReturnType<typeof relsOf>, pic: X) {
 }
 function tableOf(pack: Pack, frame: X): { rows: string[][]; header: boolean } | null {
   const tbl = deep(frame, 'tbl'); if (!tbl) return null;
-  const rows = kids(tbl, 'tr').map(tr => kids(tr, 'tc').filter(tc => tc.attrs.hMerge !== '1' && tc.attrs.vMerge !== '1').map(tc => kids(kid(tc, 'txBody'), 'p').map(p => kids(p, 'r').map(r => kids(r, 't').map(n => n.text).join('') || r.text).join('')).join('\n')));
-  if (!rows.length || !rows[0]!.length) return null;
+  const cols = Math.max(kids(kid(tbl, 'tblGrid'), 'gridCol').length, ...kids(tbl, 'tr').map(tr => kids(tr, 'tc').length), 1), hold = Array(cols).fill(0), rows: string[][] = [];
+  const text = (tc: X) => kids(kid(tc, 'txBody'), 'p').map(p => kids(p, 'r').map(r => kids(r, 't').map(n => n.text).join('') || r.text).join('')).join('\n');
+  for (const tr of kids(tbl, 'tr')) {
+    const row = Array(cols).fill(''), tcs = kids(tr, 'tc'); let c = 0;
+    for (const tc of tcs) {
+      while (c < cols && hold[c] > 0) { hold[c]--; c++; }
+      if (c >= cols) break;
+      if (tc.attrs.hMerge === '1' || tc.attrs.vMerge === '1') { row[c] = ''; c++; continue; }
+      const rs = Math.max(1, Number(tc.attrs.rowSpan) || 1);
+      row[c] = text(tc); if (rs > 1) hold[c] = rs - 1; c++;
+    }
+    rows.push(row);
+  }
+  if (!rows.length) return null;
   const header = kid(tbl, 'tblPr')?.attrs.firstRow === '1' || kid(tbl, 'tblPr')?.attrs.firstRow === 'true';
-  if (rows.length > LINK_ROWS || rows.some(r => r.length > LINK_COLS)) skip(pack, 'table');
+  if (rows.length > LINK_ROWS || cols > LINK_COLS) skip(pack, 'table');
   return { rows: rows.slice(0, LINK_ROWS).map(r => r.slice(0, LINK_COLS)), header };
 }
 async function walkSp(pack: Pack, node: X, rels: ReturnType<typeof relsOf>, ph: Map<string, Box>, group: Group | null, parts: Item[], style: Style): Promise<void> {
