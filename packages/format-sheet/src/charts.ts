@@ -131,6 +131,40 @@ export const chartAnchor = (doc: Y.Doc, sheet: string, d: Pick<ChartData, 'x' | 
 export function chartCells(doc: Y.Doc, sheet: string, d: Pick<ChartData, 'x' | 'y' | 'w' | 'h'>): Rect {
   return { c0: lineAt(doc, sheet, 'col', d.x), r0: lineAt(doc, sheet, 'row', d.y), c1: lineAt(doc, sheet, 'col', d.x + d.w - 1), r1: lineAt(doc, sheet, 'row', d.y + d.h - 1) };
 }
+/** The visible grid: where each column and row sits on screen. Hidden rows have no height. */
+export interface ChartView {
+  x(c: number): number; y(r: number): number;
+  col(px: number): number; row(px: number): number;
+}
+/** Where a chart sits on the visible grid. Stored x and y are pixels with every row and column shown. */
+export function chartPlace(doc: Y.Doc, sheet: string, d: Pick<ChartData, 'x' | 'y' | 'w' | 'h'>, view?: Pick<ChartView, 'x' | 'y'>): { x: number; y: number; w: number; h: number } {
+  if (!view) return { x: d.x, y: d.y, w: d.w, h: d.h };
+  const at = chartAnchor(doc, sheet, d), corner = cellCorner(doc, sheet, at);
+  return { x: view.x(at.c) + (d.x - corner.x), y: view.y(at.r) + (d.y - corner.y), w: d.w, h: d.h };
+}
+/** Stored pixels for a point on the visible grid, so a drag still writes the unhidden place. */
+export function chartStore(doc: Y.Doc, sheet: string, x: number, y: number, view: ChartView): { x: number; y: number } {
+  const c = view.col(x), r = view.row(y), corner = cellCorner(doc, sheet, { c, r });
+  return { x: Math.max(0, Math.round(corner.x + (x - view.x(c)))), y: Math.max(0, Math.round(corner.y + (y - view.y(r)))) };
+}
+/** Each chart's anchor cell and offset, taken before a size change so the chart can stay on that cell. */
+export function holdChartPlaces(doc: Y.Doc, sheet: string): { id: string; at: Pos; dx: number; dy: number }[] {
+  return listCharts(doc, sheet).map(([id, d]) => {
+    const at = chartAnchor(doc, sheet, d), corner = cellCorner(doc, sheet, at);
+    return { id, at, dx: d.x - corner.x, dy: d.y - corner.y };
+  });
+}
+/** Put each held chart back on its anchor cell after the sizes have changed. Call inside the same transaction. */
+export function putChartPlaces(doc: Y.Doc, sheet: string, held: { id: string; at: Pos; dx: number; dy: number }[]): void {
+  const m = chartsOf(doc, sheet);
+  if (!m) return;
+  for (const h of held) {
+    const d = m.get(h.id);
+    if (!d) continue;
+    const corner = cellCorner(doc, sheet, h.at), x = Math.max(0, Math.round(corner.x + h.dx)), y = Math.max(0, Math.round(corner.y + h.dy));
+    if (x !== d.x || y !== d.y) m.set(h.id, { ...d, x, y });
+  }
+}
 
 const box = (b: { x: number; y: number; w: number; h: number }) => ({
   x: Math.max(0, Math.round(b.x)), y: Math.max(0, Math.round(b.y)),

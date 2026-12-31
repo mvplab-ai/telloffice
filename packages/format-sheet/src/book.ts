@@ -6,7 +6,7 @@ import { MAX_COLS, MAX_ROWS, cellKey, parseCell, type Pos, type Rect } from './r
 import { display, parseInput } from './format.ts';
 import { Calc, adjustFormula, moveIndex, renameSheetRefs, shiftFormula } from './formula.ts';
 import { copyExtras, hiddenRows, mergesOf, putMerge, renameExtras, shiftExtras, touches, unmergeCells } from './extras.ts';
-import { copyCharts, shiftCharts } from './charts.ts';
+import { copyCharts, holdChartPlaces, putChartPlaces, shiftCharts } from './charts.ts';
 
 export const ROOT = 'book';
 export const DEF_W = 100, DEF_H = 24, MIN_W = 28, MAX_W = 600, MIN_H = 16, MAX_H = 400;
@@ -203,11 +203,15 @@ export function shiftLines(doc: Y.Doc, id: string, axis: 'row' | 'col', at: numb
 
 export const colWidth = (doc: Y.Doc, id: string, c: number): number => sizes(doc, id, 'col').get(String(c)) ?? DEF_W;
 export const rowHeight = (doc: Y.Doc, id: string, r: number): number => sizes(doc, id, 'row').get(String(r)) ?? DEF_H;
-/** Set a column width or row height in pixels. Null goes back to the usual size. */
+/** Set a column width or row height in pixels. Null goes back to the usual size. Charts stay on their anchor cells. */
 export function setSize(doc: Y.Doc, id: string, axis: 'row' | 'col', index: number, px: number | null): void {
-  const s = sizes(doc, id, axis), k = String(index);
-  const v = px === null ? null : Math.round(Math.max(axis === 'col' ? MIN_W : MIN_H, Math.min(axis === 'col' ? MAX_W : MAX_H, px)));
-  if (v === null || v === (axis === 'col' ? DEF_W : DEF_H)) { if (s.has(k)) s.delete(k); } else if (s.get(k) !== v) s.set(k, v);
+  doc.transact(() => {
+    const s = sizes(doc, id, axis), k = String(index);
+    const v = px === null ? null : Math.round(Math.max(axis === 'col' ? MIN_W : MIN_H, Math.min(axis === 'col' ? MAX_W : MAX_H, px)));
+    const held = holdChartPlaces(doc, id);
+    if (v === null || v === (axis === 'col' ? DEF_W : DEF_H)) { if (s.has(k)) s.delete(k); } else if (s.get(k) !== v) s.set(k, v);
+    putChartPlaces(doc, id, held);
+  });
 }
 export function customSizes(doc: Y.Doc, id: string, axis: 'row' | 'col'): [number, number][] { const out: [number, number][] = []; sizes(doc, id, axis).forEach((v, k) => out.push([Number(k), v])); return out; }
 

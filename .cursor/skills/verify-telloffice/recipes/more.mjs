@@ -1817,4 +1817,133 @@ export const moreRecipes = {
     if (kept !== 'Amount due') throw new Error(`A1 after reload was ${kept}`);
     await assertClear('reload');
   },
+
+  async 'sheets-chart-grid'({ page, state, caption }) {
+    await blankFile(page, state, caption, 'Sheet');
+    const boxOf = async loc => {
+      const box = await loc.boundingBox();
+      const grid = await page.locator('.sh-grid').boundingBox();
+      if (!box || !grid) throw new Error('A needed box was missing');
+      return { x: Math.round(box.x - grid.x), y: Math.round(box.y - grid.y), w: Math.round(box.width), h: Math.round(box.height) };
+    };
+    const chartBox = () => boxOf(page.locator('.sh-ch-box'));
+    const colBox = letter => boxOf(page.locator('.sh-ch').filter({ hasText: new RegExp(`^${letter}$`) }));
+    const rowBox = n => boxOf(page.locator('.sh-rh').filter({ hasText: new RegExp(`^${n}$`) }));
+    const dragBy = async (loc, dx, dy) => {
+      const box = await loc.boundingBox();
+      if (!box) throw new Error('The drag handle was missing');
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy, { steps: 8 });
+      return { x, y };
+    };
+    await caption('Enter a table, insert a chart, and move the chart below the first rows');
+    await putCell(page, 'A1', 'Item');
+    await putCell(page, 'B1', 'Cost');
+    await putCell(page, 'A2', 'Tea');
+    await putCell(page, 'B2', '4');
+    await putCell(page, 'A3', 'Cake');
+    await putCell(page, 'B3', '9');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('A1:B3');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByRole('button', { name: 'Insert a chart of the selected cells' }).click();
+    await page.getByRole('dialog', { name: 'Edit chart' }).waitFor();
+    await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Grid sales');
+    await page.getByRole('textbox', { name: 'Title', exact: true }).press('Enter');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await waitSaved(page);
+    await page.getByRole('img', { name: 'Column chart: Grid sales' }).waitFor();
+    await dragBy(page.locator('.sh-ch-box'), 0, 120);
+    await page.mouse.up();
+    await waitSaved(page);
+    const placed = await chartBox();
+    const anchorOf = async chart => {
+      const cols = page.locator('.sh-ch'), rows = page.locator('.sh-rh');
+      let col = null, row = null;
+      for (let i = 0; i < await cols.count(); i++) {
+        const b = await boxOf(cols.nth(i));
+        if (b.x <= chart.x) col = b;
+      }
+      for (let i = 0; i < await rows.count(); i++) {
+        const b = await boxOf(rows.nth(i));
+        if (b.y <= chart.y) row = b;
+      }
+      if (!col || !row) throw new Error('The chart anchor headers were missing');
+      return { col, row, dx: chart.x - col.x, dy: chart.y - row.y };
+    };
+    const placedOn = await anchorOf(placed);
+    const row1 = await rowBox(1);
+    if (placed.y < row1.y + row1.h) throw new Error(`Chart top ${placed.y} is still on row 1`);
+
+    await caption('Drag row 1 taller and confirm the chart follows during and after the drag');
+    await dragBy(page.locator('[data-rr="0"]'), 0, 24);
+    const liveRow = await chartBox(), liveOn = await anchorOf(liveRow);
+    if (liveRow.y !== placed.y + 24) throw new Error(`Chart y during row drag was ${liveRow.y}, expected ${placed.y + 24}`);
+    if (liveOn.dy !== placedOn.dy || liveOn.row.y !== placedOn.row.y + 24) throw new Error(`Chart left its anchor row during the drag`);
+    await page.mouse.up();
+    await waitSaved(page);
+    const afterRow = await chartBox(), afterRowOn = await anchorOf(afterRow);
+    if (afterRow.y !== placed.y + 24) throw new Error(`Chart y after row resize was ${afterRow.y}, expected ${placed.y + 24}`);
+    if (afterRowOn.dx !== placedOn.dx || afterRowOn.dy !== placedOn.dy) throw new Error(`Chart offset on its anchor changed after the row resize`);
+    if (afterRow.w !== placed.w || afterRow.h !== placed.h) throw new Error(`Chart size changed on row resize: ${afterRow.w}x${afterRow.h}`);
+
+    await caption('Drag column A wider and confirm the chart follows');
+    await page.waitForTimeout(500);
+    await dragBy(page.locator('[data-rc="0"]'), 40, 0);
+    const liveCol = await chartBox(), liveColOn = await anchorOf(liveCol);
+    if (liveCol.x !== afterRow.x + 40) throw new Error(`Chart x during column drag was ${liveCol.x}, expected ${afterRow.x + 40}`);
+    if (liveColOn.dx !== placedOn.dx) throw new Error(`Chart left its anchor column during the drag`);
+    await page.mouse.up();
+    await waitSaved(page);
+    const afterCol = await chartBox(), afterColOn = await anchorOf(afterCol);
+    if (afterCol.x !== afterRow.x + 40) throw new Error(`Chart x after column resize was ${afterCol.x}, expected ${afterRow.x + 40}`);
+    if (afterColOn.dx !== placedOn.dx || afterColOn.dy !== placedOn.dy) throw new Error(`Chart offset on its anchor changed after the column resize`);
+
+    await caption('Undo the column resize and confirm the chart returns');
+    await page.waitForTimeout(500);
+    await page.keyboard.press('Control+Z');
+    await waitSaved(page);
+    const undone = await chartBox();
+    if (undone.x !== afterRow.x || undone.y !== afterRow.y) throw new Error(`Undo left chart at ${undone.x},${undone.y}, expected ${afterRow.x},${afterRow.y}`);
+
+    await caption('Resize a column right of the chart and confirm the chart stays put');
+    await page.waitForTimeout(500);
+    const beforeBelow = await chartBox();
+    await dragBy(page.locator('[data-rc="8"]'), 30, 0);
+    await page.mouse.up();
+    await waitSaved(page);
+    const afterBelow = await chartBox();
+    if (afterBelow.x !== beforeBelow.x || afterBelow.y !== beforeBelow.y || afterBelow.w !== beforeBelow.w || afterBelow.h !== beforeBelow.h) {
+      throw new Error(`Chart moved after a resize to its right: ${JSON.stringify(afterBelow)} from ${JSON.stringify(beforeBelow)}`);
+    }
+
+    await caption('Hide a row above the chart with a filter and confirm the chart moves up');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').fill('A1');
+    await page.getByLabel('Cell or range. Type one and press Enter to go there').press('Enter');
+    await page.getByRole('button', { name: 'Create a filter' }).click();
+    await page.locator('[data-fc="0"]').waitFor();
+    await waitSaved(page);
+    const beforeFilter = await chartBox();
+    await page.locator('[data-fc="0"]').click();
+    await page.getByRole('dialog', { name: 'Filter and sort by column A' }).waitFor();
+    await page.getByRole('group', { name: 'Values to show' }).getByText('Cake', { exact: true }).click();
+    await waitSaved(page);
+    await page.keyboard.press('Escape');
+    await page.getByRole('status').filter({ hasText: /1 of 2 rows/ }).waitFor();
+    const afterFilter = await chartBox();
+    if (afterFilter.y !== beforeFilter.y - 24) throw new Error(`Chart y after hiding Cake was ${afterFilter.y}, expected ${beforeFilter.y - 24}`);
+    if (afterFilter.x !== beforeFilter.x) throw new Error(`Chart x changed when a row was hidden: ${afterFilter.x}`);
+
+    await caption('Print the sheet and confirm the chart stays on its anchor, then reload');
+    await page.emulateMedia({ media: 'print' });
+    const printed = await chartBox(), printedOn = await anchorOf(printed);
+    if (printedOn.dx !== afterColOn.dx || printed.w !== placed.w) throw new Error(`Print layout moved the chart off its anchor`);
+    await page.emulateMedia({ media: 'screen' });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('img', { name: 'Column chart: Grid sales' }).waitFor();
+    const reloaded = await chartBox();
+    if (reloaded.y !== afterFilter.y || reloaded.x !== afterFilter.x) throw new Error(`Chart moved after reload: ${reloaded.x},${reloaded.y}`);
+    if (reloaded.w !== placed.w || reloaded.h !== placed.h) throw new Error(`Chart size after reload was ${reloaded.w}x${reloaded.h}`);
+  },
 };

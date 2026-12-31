@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { applyTool, fromTemplate } from '@telloffice/kernel/kit';
 import {
-  CHART_PALETTES, CHART_TYPES, SHEET_TEMPLATES, addChart, calcFor, cellCorner, changeChart, chartAnchor, chartColours, chartLines, chartPartId, chartScene, chartSvg, copySheet, deleteSheet,
+  CHART_PALETTES, CHART_TYPES, SHEET_TEMPLATES, addChart, calcFor, cellCorner, changeChart, chartAnchor, chartColours, chartLines, chartPartId, chartPlace, chartScene, chartStore, chartSvg, copySheet, deleteSheet,
   drawChart, findChart, findSheet, getChart, listCharts, niceScale, parseAreas, readChart, sceneSvg, setSize, sheetIds, sheetKit, shiftLines,
   type ChartData, type ChartType, type Mark,
 } from '../src/index.ts';
@@ -459,6 +459,54 @@ describe('rows and columns coming and going', () => {
     expect(whole.at().range).toBe('A:C');
     whole.doc.transact(() => shiftLines(whole.doc, first(whole.doc), 'col', 0, 1));
     expect(whole.at().range).toBe('B:D');
+  });
+  it('moves with a column left of it and a row above it, and stays on the same anchor cell', () => {
+    const { doc, at } = made();
+    expect([at().x, at().y]).toEqual([500, 120]);
+    expect(chartAnchor(doc, first(doc), at())).toEqual({ c: 5, r: 5 });
+    doc.transact(() => setSize(doc, first(doc), 'col', 1, 160));
+    expect([at().x, at().y]).toEqual([560, 120]);
+    expect(chartAnchor(doc, first(doc), at())).toEqual({ c: 5, r: 5 });
+    doc.transact(() => setSize(doc, first(doc), 'row', 0, 48));
+    expect([at().x, at().y]).toEqual([560, 144]);
+    expect(chartAnchor(doc, first(doc), at())).toEqual({ c: 5, r: 5 });
+    expect([at().w, at().h]).toEqual([480, 300]);
+  });
+  it('stays put when a column right of it or a row below it is resized', () => {
+    const { doc, at } = made();
+    doc.transact(() => { setSize(doc, first(doc), 'col', 8, 180); setSize(doc, first(doc), 'row', 20, 40); });
+    expect([at().x, at().y, at().w, at().h]).toEqual([500, 120, 480, 300]);
+    expect(chartAnchor(doc, first(doc), at())).toEqual({ c: 5, r: 5 });
+  });
+  it('keeps its size when a column or row inside its span is resized, and stays on the same anchor', () => {
+    const { doc, at } = made();
+    doc.transact(() => { setSize(doc, first(doc), 'col', 5, 160); setSize(doc, first(doc), 'row', 5, 48); });
+    expect([at().x, at().y, at().w, at().h]).toEqual([500, 120, 480, 300]);
+    expect(chartAnchor(doc, first(doc), at())).toEqual({ c: 5, r: 5 });
+  });
+  it('follows the agent resize tool and undoes with the size change', () => {
+    const { doc, at } = made();
+    const undo = new Y.UndoManager(doc.getMap('book'), { trackedOrigins: new Set([RUN]) });
+    expect(tool(doc, 'resize_columns_rows', { columns: 'B', width: 160 }).ok).toBe(true);
+    expect(at().x).toBe(560);
+    expect(chartAnchor(doc, first(doc), at())).toEqual({ c: 5, r: 5 });
+    undo.undo();
+    expect([at().x, at().y]).toEqual([500, 120]);
+    expect(chartAnchor(doc, first(doc), at())).toEqual({ c: 5, r: 5 });
+    undo.redo();
+    expect(at().x).toBe(560);
+  });
+  it('sits on the visible grid when a row above it is hidden, and stores a drag back in unhidden pixels', () => {
+    const { doc, at } = made();
+    const view = {
+      x: (c: number) => c * 100,
+      y: (r: number) => (r <= 2 ? r * 24 : (r - 1) * 24),
+      col: (px: number) => Math.max(0, Math.floor(px / 100)),
+      row: (px: number) => { const r = Math.max(0, Math.floor(px / 24)); return r >= 2 ? r + 1 : r; },
+    };
+    expect(chartPlace(doc, first(doc), at(), view)).toEqual({ x: 500, y: 96, w: 480, h: 300 });
+    expect(chartStore(doc, first(doc), 500, 96, view)).toEqual({ x: 500, y: 120 });
+    expect(chartPlace(doc, first(doc), at())).toEqual({ x: 500, y: 120, w: 480, h: 300 });
   });
   it('goes through the agent\'s own row and column tools', () => {
     const { doc, at } = made();
