@@ -39,3 +39,4 @@ Preconditions: doctor reports a healthy demo server.
 - Assert computed width and padding of `article.doc`.
 - Leave 600 ms between the agent change and Undo.
 - A4 screen size is 594.96pt by 841.92pt, the size Chromium prints. Compare wrap with `page.pdf()`, not print-media emulation.
+- Home reads page setup from `GET /api/files` `page`, not from the thumb array.
