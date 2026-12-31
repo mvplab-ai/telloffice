@@ -1560,6 +1560,119 @@ export const moreRecipes = {
     if (!(nestedRead.body.results?.[0]?.message ?? '').includes('page_break')) throw new Error(`Nested read_document was ${JSON.stringify(nestedRead.body.results?.[0]?.message)}`);
   },
 
+  async 'docs-pages'({ page, state, caption }) {
+    const pagesOf = raw => {
+      const text = Buffer.from(raw).toString('latin1');
+      const n = (text.match(/\/Type\s*\/Page[^s]/g) || []).length;
+      const streams = [...text.matchAll(/stream\r?\n([\s\S]*?)endstream/g)].map(m => { const buf = Buffer.from(m[1], 'latin1'); return buf[0] === 0x78 ? inflateSync(buf).toString('latin1') : m[1]; });
+      const map = new Map();
+      for (const cmap of streams.filter(s => s.includes('begincmap'))) {
+        for (const block of cmap.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) for (let i = parseInt(m[1], 16); i <= parseInt(m[2], 16); i++) map.set(i.toString(16).toUpperCase().padStart(m[1].length, '0'), String.fromCharCode(parseInt(m[3], 16) + i - parseInt(m[1], 16)));
+        for (const block of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) map.set(m[1].toUpperCase(), String.fromCharCode(parseInt(m[2], 16)));
+      }
+      const decode = hex => { const key = hex.toUpperCase(); if (map.has(key)) return map.get(key); const width = [...map.keys()][0]?.length ?? 2; let out = ''; for (let i = 0; i < key.length; i += width) out += map.get(key.slice(i, i + width)) ?? ''; return out; };
+      const texts = streams.filter(s => s.includes('-.23999999')).map(s => { const items = []; let y = 0, t = ''; for (const m of s.matchAll(/(?:1 0 0 -1 [\d.\-]+ ([\d.\-]+) Tm)|<([0-9A-Fa-f]+)>\s*Tj/g)) { if (m[1] !== undefined) { if (t) items.push({ y, text: t }); y = Number(m[1]); t = ''; } if (m[2]) t += decode(m[2]); } if (t) items.push({ y, text: t }); return (items.sort((a, b) => a.y - b.y)[0]?.text ?? '').replace(/\s+/g, ' ').trim(); });
+      return texts.length === n ? texts : texts.slice(0, n);
+    };
+    const screenPages = async () => page.evaluate(() => {
+      const article = document.querySelector('article.doc');
+      const gaps = [...article.querySelectorAll('.pgap')];
+      const pages = Array.from({ length: Math.max(1, Number(article.dataset.pages || 1)) }, () => []);
+      const place = (top, text) => { let n = 0; for (const gap of gaps) if (gap.getBoundingClientRect().bottom <= top + 1) n++; (pages[n] ??= []).push(text); };
+      const firstLine = node => { const text = node.textContent ?? '', range = document.createRange(); range.selectNodeContents(node); const rects = [...range.getClientRects()].filter(r => r.height); if (rects.length <= 1) return text.trim(); let lo = 0, hi = text.length; while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); range.setStart(node, 0); range.setEnd(node, mid); if ((range.getClientRects()[0]?.top ?? 0) <= rects[0].top + 1) lo = mid; else hi = mid - 1; } return text.slice(0, lo).trim(); };
+      const walker = document.createTreeWalker(article.querySelector('[aria-label="Document"]'), NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        const text = firstLine(node);
+        if (!text || text === 'Page break') continue;
+        const range = document.createRange(); range.selectNodeContents(node);
+        place(range.getBoundingClientRect().top, text);
+      }
+      const cs = getComputedStyle(article), maxH = parseFloat(cs.getPropertyValue('--page-ch')) || 864;
+      const imgs = [...article.querySelectorAll('img')].map(img => { const r = img.getBoundingClientRect(); return { h: r.height, hit: gaps.some(g => r.bottom > g.getBoundingClientRect().top + 1 && r.top < g.getBoundingClientRect().bottom - 1) }; });
+      return { count: Number(article.dataset.pages || 0), gaps: gaps.length, first: pages.map(p => p[0] ?? ''), status: document.querySelector('.wc')?.textContent ?? '', inside: [...article.querySelectorAll('td .pgap, th .pgap')].some(gap => (gap.closest('tr')?.getBoundingClientRect().height ?? 0) <= maxH + 1), imgs, maxH };
+    });
+    const assertMatch = async label => {
+      await page.waitForFunction(() => Number(document.querySelector('article.doc')?.dataset.pages) >= 1);
+      await page.waitForTimeout(280); await page.evaluate(() => Promise.all([...document.images].map(img => img.decode?.() ?? 0)));
+      const screen = await screenPages();
+      const pdf = pagesOf(await page.pdf({ preferCSSPageSize: true }));
+      if (screen.inside) throw new Error(`${label} placed a page gap inside a table cell`);
+      if (screen.count !== pdf.length) throw new Error(`${label} screen pages ${screen.count} PDF pages ${pdf.length}`);
+      if (screen.gaps !== Math.max(0, pdf.length - 1)) throw new Error(`${label} gap count ${screen.gaps}`);
+      for (let i = 0; i < pdf.length; i++) {
+        const a = (screen.first[i] ?? '').replace(/\s+/g, ' ').trim(), b = (pdf[i] ?? '').replace(/\s+/g, ' ').trim();
+        if (a !== b) throw new Error(`${label} page ${i + 1} first text screen ${JSON.stringify(screen.first[i])} PDF ${JSON.stringify(pdf[i] ?? '')}`);
+      }
+      if (screen.imgs.some(img => img.h > screen.maxH + 1 || img.hit)) throw new Error(`${label} image painted outside the page box`);
+      return screen;
+    };
+    const paras = (n, stem) => Array.from({ length: n }, (_, i) => ({ type: 'paragraph', text: `${stem}${String(i + 1).padStart(2, '0')} Letter page line.` }));
+    const tall = n => Array.from({ length: n }, (_, i) => `Tall line ${i + 1}`).join('\n');
+    const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', svg = (w, h) => `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#8899aa"/></svg>`).toString('base64')}`;
+    const cases = [
+      { name: 'Letter portrait', parts: paras(40, 'P'), status: 'Page 1 of 2 · 160 words', pages: 2 },
+      { name: 'Letter landscape', setup: { size: 'Letter', orientation: 'landscape', margin: 0.75 }, parts: paras(40, 'P') },
+      { name: 'A4 portrait', setup: { size: 'A4', orientation: 'portrait', margin: 0.75 }, parts: paras(40, 'P') },
+      { name: 'A4 landscape', setup: { size: 'A4', orientation: 'landscape', margin: 0.5 }, parts: paras(40, 'P') },
+      { name: 'A4 unequal margins', setup: { size: 'A4', orientation: 'portrait', top: 0.5, right: 1.75, bottom: 1.25, left: 0.35 }, parts: paras(40, 'P') },
+      { name: 'Headings', parts: Array.from({ length: 28 }, (_, i) => i % 5 === 0 ? { type: 'heading', level: 2, text: `H${String(i + 1).padStart(2, '0')} Heading` } : { type: 'paragraph', text: `P${String(i + 1).padStart(2, '0')} Body line with extra words so wrap can happen.` }) },
+      { name: 'List', parts: [...paras(18, 'P'), { type: 'bullet_list', items: Array.from({ length: 40 }, (_, i) => `L${String(i + 1).padStart(2, '0')} list item`) }] },
+      { name: 'Table', parts: [...paras(20, 'P'), { type: 'table', header: false, rows: Array.from({ length: 40 }, (_, i) => [`R${i + 1}A`, `R${i + 1}B`]) }] },
+      { name: 'Tall mid', tall: true, parts: [{ type: 'paragraph', text: 'Before tall row' }, { type: 'table', header: false, rows: [[tall(80)]] }, { type: 'paragraph', text: 'After tall row' }] },
+      { name: 'Tall top', tall: true, parts: [{ type: 'table', header: false, rows: [[tall(80)]] }, { type: 'paragraph', text: 'After tall row' }] },
+      { name: 'Tall after break', tall: true, parts: [{ type: 'paragraph', text: 'BEFORE PAGE' }, { type: 'page_break' }, { type: 'table', header: false, rows: [[tall(80)]] }, { type: 'paragraph', text: 'After tall row' }] },
+      { name: 'Image', parts: [...paras(32, 'P'), { type: 'image', url: PNG, alt: 'DotPic', caption: 'IMG1 caption', width: '120px' }, { type: 'paragraph', text: 'After image' }] },
+      { name: 'Mid image', parts: [{ type: 'paragraph', text: 'Before mid image' }, { type: 'image', url: svg(200, 1000), alt: 'MidPic', width: '200px' }, { type: 'paragraph', text: 'After mid image' }] },
+      { name: 'Tall image', parts: [{ type: 'paragraph', text: 'Before huge image' }, { type: 'image', url: svg(200, 3500), alt: 'HugePic', width: '200px' }, { type: 'paragraph', text: 'After huge image' }] },
+      { name: 'Manual break', parts: [{ type: 'paragraph', text: 'BEFORE PAGE' }, { type: 'page_break' }, { type: 'paragraph', text: 'AFTER PAGE' }], status: 'Page 1 of 2 · 4 words', pages: 2, first: ['BEFORE PAGE', 'AFTER PAGE'] },
+    ];
+    await caption('Generated docs match page.pdf page counts and first text');
+    await page.goto(state.url, { waitUntil: 'domcontentloaded' });
+    let breakFile;
+    for (const doc of cases) {
+      const made = await api(state, '/files', { json: { name: doc.name, format: 'doc' } });
+      if (made.status !== 201) throw new Error(`${doc.name} create status ${made.status}`);
+      const tab = made.body.tabs[0].id;
+      const put = await api(state, `/tabs/${tab}/parts`, { json: { parts: doc.parts } });
+      if (put.status !== 200) throw new Error(`${doc.name} parts status ${put.status}`);
+      if (doc.setup) {
+        const set = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'set_page', input: doc.setup }] } });
+        if (set.status !== 200) throw new Error(`${doc.name} set_page status ${set.status}`);
+      }
+      await page.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
+      await page.getByLabel('Document').waitFor();
+      const screen = await assertMatch(doc.name);
+      if (doc.pages && screen.count !== doc.pages) throw new Error(`${doc.name} page count was ${screen.count}`);
+      if (doc.status && screen.status !== doc.status) throw new Error(`${doc.name} status was ${JSON.stringify(screen.status)}`);
+      if (doc.first && (screen.first[0] !== doc.first[0] || screen.first[1] !== doc.first[1])) throw new Error(`${doc.name} first text was ${JSON.stringify(screen.first)}`);
+      if (doc.name === 'Letter portrait') {
+        const gap = await page.locator('article.doc .pgap').first().boundingBox();
+        if (!gap || gap.height < 20) throw new Error(`Letter gap box was ${JSON.stringify(gap)}`);
+      }
+      if (doc.name === 'A4 landscape' && screen.status !== `Page 1 of ${screen.count} · 160 words`) throw new Error(`A4 landscape status was ${JSON.stringify(screen.status)}`);
+      if (doc.name === 'Manual break') breakFile = { id: made.body.id, tab };
+    }
+    await caption('A manual page break starts the next screen page');
+    await page.goto(`${state.url}/f/${breakFile.id}`, { waitUntil: 'networkidle' });
+    await page.getByLabel('Document').getByText('AFTER PAGE', { exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('.wc')?.textContent === 'Page 2 of 2 · 4 words');
+    await caption('Typing updates the page count, and a second editor shows the same count');
+    await page.keyboard.press('Control+End');
+    await armSaveWatch(page);
+    await page.keyboard.type(' MORE');
+    await waitSavedAfterEdit(page);
+    await page.waitForFunction(() => document.querySelector('.wc')?.textContent === 'Page 2 of 2 · 5 words');
+    const stored = (await api(state, `/tabs/${breakFile.tab}/parts`)).body.parts;
+    if (stored.map(p => p.type).join() !== 'paragraph,page_break,paragraph') throw new Error(`Stored parts were ${JSON.stringify(stored.map(p => p.type))}`);
+    if (stored[2].text !== 'AFTER PAGE MORE') throw new Error(`Stored text was ${JSON.stringify(stored[2].text)}`);
+    const other = await page.context().newPage();
+    await other.goto(`${state.url}/f/${breakFile.id}`, { waitUntil: 'networkidle' });
+    await other.getByLabel('Document').getByText('AFTER PAGE MORE', { exact: true }).waitFor();
+    await other.waitForFunction(() => document.querySelector('.wc')?.textContent === 'Page 1 of 2 · 5 words');
+    await other.close();
+  },
+
   async password({ page, context, caption }) {
     const secret = 'river stone 42';
     const server = await startIsolated({ password: secret, demo: false });
