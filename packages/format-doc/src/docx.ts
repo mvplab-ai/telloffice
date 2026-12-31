@@ -14,6 +14,7 @@ import { blockId, el, kids, plain, texts } from './nodes.ts';
 import { ensureIds, fragment, isChecklist, itemChecked, topLevel } from './model.ts';
 import { readStyles, type StyleDef } from './styles.ts';
 import { pageIsDefault, pageTwips, readPage } from './page.ts';
+import { paraBoxFromTwips, paraBoxTwips, readParaBox, PARA_BOX, type ParaBox } from './format.ts';
 import { grid } from './table.ts';
 
 /** The text width of a letter page with 1 inch margins, in CSS pixels (96 to the inch). Pictures and columns are measured against it. */
@@ -61,8 +62,8 @@ function runs(node: Y.XmlElement, env: Env): ParagraphChild[] {
   return out;
 }
 function setting(node: Y.XmlElement): Extra {
-  const a = String(node.getAttribute('textAlign') ?? ''), lh = Number(node.getAttribute('lineHeight'));
-  return { ...(ALIGN[a] && a !== 'left' ? { alignment: ALIGN[a] } : {}), ...(lh > 0 ? { spacing: { line: Math.round(lh * 240), lineRule: LineRuleType.AUTO } } : {}) };
+  const a = String(node.getAttribute('textAlign') ?? ''), lh = Number(node.getAttribute('lineHeight')), box = paraBoxTwips(readParaBox(node));
+  return { ...(ALIGN[a] && a !== 'left' ? { alignment: ALIGN[a] } : {}), ...(lh > 0 || box.spacing ? { spacing: { ...(lh > 0 ? { line: Math.round(lh * 240), lineRule: LineRuleType.AUTO } : {}), ...box.spacing } } : {}), ...(box.indent ? { indent: box.indent } : {}) };
 }
 const HEADING = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3] as const;
 
@@ -275,7 +276,7 @@ function open(bytes: Uint8Array): Record<string, Uint8Array> {
 type Marks = Record<string, unknown>;
 interface Seg { text: string; marks: Marks }
 interface Pic { path: string; alt: string; px: number }
-interface Para { segs: Seg[]; pics: Pic[]; kind: 'p' | 'h' | 'quote' | 'code' | 'caption'; level: number; align?: string; line?: string; list?: { num: string; level: number; ordered: boolean }; rule: boolean }
+interface Para { segs: Seg[]; pics: Pic[]; kind: 'p' | 'h' | 'quote' | 'code' | 'caption'; level: number; align?: string; line?: string; box?: ParaBox; list?: { num: string; level: number; ordered: boolean }; rule: boolean }
 interface StyleInfo { name: string; basedOn?: string; num?: string; ilvl?: number; outline?: number }
 interface Pack { files: Record<string, Uint8Array>; rels: Record<string, string>; styles: Record<string, StyleInfo>; nums: Record<string, Record<number, boolean>>; ctx: FileContext; saved: Map<string, string | null> }
 
@@ -361,6 +362,8 @@ function paraOf(p: X, pack: Pack): Para {
   if (jc === 'center') out.align = 'center'; else if (jc === 'right' || jc === 'end') out.align = 'right'; else if (jc === 'both' || jc === 'distribute') out.align = 'justify';
   const sp = kid(pPr, 'w:spacing'), line = Number(sp?.attrs['w:line']);
   if (line > 0 && (!sp!.attrs['w:lineRule'] || sp!.attrs['w:lineRule'] === 'auto')) out.line = String(Math.round(line / 240 * 100) / 100);
+  const ind = kid(pPr, 'w:ind'), tw = (v: string | undefined) => (v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
+  out.box = paraBoxFromTwips(tw(ind?.attrs['w:left'] ?? ind?.attrs['w:start']), tw(ind?.attrs['w:right'] ?? ind?.attrs['w:end']), tw(ind?.attrs['w:firstLine']), tw(ind?.attrs['w:hanging']), tw(sp?.attrs['w:before']), tw(sp?.attrs['w:after']));
   const numPr = kid(pPr, 'w:numPr'), num = numPr ? val(numPr, 'w:numId') : st.num, ilvl = Number((numPr ? val(numPr, 'w:ilvl') : undefined) ?? st.ilvl ?? 0);
   if (num && num !== '0' && pack.nums[num] && out.kind !== 'h') out.list = { num, level: ilvl, ordered: pack.nums[num]![ilvl] ?? pack.nums[num]![0] ?? false };
   const border = kid(pPr, 'w:pBdr'), edge = kid(border, 'w:bottom') ?? kid(border, 'w:top');
@@ -384,7 +387,8 @@ function textOf(segs: Seg[], strip: string[] = []): Y.XmlText {
 const words = (p: Para) => p.segs.map(s => s.text).join('');
 function paraEl(p: Para, name = 'paragraph', attrs: Record<string, unknown> = {}, strip: string[] = []): Y.XmlElement {
   const has = p.segs.some(s => s.text);
-  return el(name, { id: blockId(), ...attrs, textAlign: p.align, lineHeight: p.line }, has ? [textOf(p.segs, strip)] : []);
+  const box = Object.fromEntries(PARA_BOX.flatMap(([attr, key]) => (p.box?.[key] !== undefined ? [[attr, String(p.box[key])]] : [])));
+  return el(name, { id: blockId(), ...attrs, textAlign: p.align, lineHeight: p.line, ...box }, has ? [textOf(p.segs, strip)] : []);
 }
 
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };
@@ -431,7 +435,7 @@ async function tableEl(tbl: X, pack: Pack): Promise<Y.XmlElement> {
         if (b.name === 'w:tbl') { for (const p of nested(b)) inner.push(paraEl(paraOf(p, pack), 'paragraph', {}, header ? ['bold'] : [])); continue; } // a table inside a cell comes in as that cell's lines
         const p = paraOf(b, pack);
         inner.push(...await picEls(p, pack));
-        if (words(p) || !p.pics.length) inner.push(paraEl(p, 'paragraph', {}, header ? ['bold'] : []));
+        if (words(p) || !p.pics.length) inner.push(paraEl({ ...p, box: undefined }, 'paragraph', {}, header ? ['bold'] : []));
       }
       const fill = colourOf(kid(tcPr, 'w:shd')?.attrs['w:fill']);
       const rec: Rec = { rowspan: 1, name: header ? 'tableHeader' : 'tableCell', inner, attrs: {
@@ -494,7 +498,7 @@ export async function fromDocx(bytes: Uint8Array, doc: Y.Doc, ctx: FileContext):
       const first = it.list, root: { kids: LItem[] } = { kids: [] }, path: { kids: LItem[] }[] = [root];
       for (let p = items[i]; isPara(p) && p.list && !p.pics.length && (p.list.level > 0 || (p.list.num === first.num && p.list.ordered === first.ordered)); p = items[++i]) {
         if (!words(p).trim()) continue;
-        const level = Math.min(path.length - 1, Math.max(0, p.list.level)), item: LItem = { para: paraEl(p), ordered: p.list.ordered, kids: [] };
+        const level = Math.min(path.length - 1, Math.max(0, p.list.level)), item: LItem = { para: paraEl({ ...p, box: undefined }), ordered: p.list.ordered, kids: [] };
         path.length = level + 1; path[level]!.kids.push(item); path.push(item);
       }
       if (root.kids.length) out.push(listEl(root.kids, first.ordered));

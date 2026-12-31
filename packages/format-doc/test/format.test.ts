@@ -124,6 +124,42 @@ describe('formatting', () => {
     expect(listBlocks(doc)[0]!.text).toBe('Some text.');
   });
 
+  it('sets and clears paragraph indents and spacing, and leaves lists unchanged', () => {
+    const { doc, ids } = make([{ type: 'paragraph', text: 'Body' }, { type: 'heading', level: 2, text: 'Head' }, { type: 'bullet_list', items: ['one'] }]);
+    expect(fmt(doc, { ids: [ids[0]], left_indent: 0.5, right_indent: 0.25, first_line: 0.5, space_before: 0.2, space_after: 0 }).ok).toBe(true);
+    const body = findBlock(doc, ids[0]!)!.node;
+    expect(body.getAttribute('indentLeft')).toBe('0.5');
+    expect(body.getAttribute('indentRight')).toBe('0.25');
+    expect(body.getAttribute('indentFirst')).toBe('0.5');
+    expect(body.getAttribute('spaceBefore')).toBe('0.2');
+    expect(body.getAttribute('spaceAfter')).toBe('0');
+    expect(outline(doc)).toContain('left indent 0.5 in');
+    expect(fmt(doc, { ids: [ids[0]], hanging: 0.5 }).ok).toBe(true);
+    expect(body.getAttribute('indentHang')).toBe('0.5');
+    expect(body.getAttribute('indentFirst')).toBeUndefined();
+    expect(fmt(doc, { ids: [ids[1]], left_indent: 0.5, hanging: 0.25 }).ok).toBe(true);
+    expect(fmt(doc, { ids: [ids[2]], left_indent: 1 }).changed).toEqual([]);
+    expect(((findBlock(doc, ids[2]!)!.node.get(0) as Y.XmlElement).get(0) as Y.XmlElement).getAttribute('indentLeft')).toBeUndefined();
+    expect(fmt(doc, { ids: [ids[0]], left_indent: 0, right_indent: 0, hanging: 0, space_before: null, space_after: null }).ok).toBe(true);
+    expect(body.getAttribute('indentLeft')).toBeUndefined();
+    expect(body.getAttribute('spaceBefore')).toBeUndefined();
+    expect(fmt(doc, { ids: [ids[0]], space_before: -1 }).ok).toBe(false);
+    expect(fmt(doc, { ids: [ids[0]], left_indent: 6, right_indent: 1 }).ok).toBe(false);
+    expect(fmt(doc, { ids: [ids[0]], left_indent: 0.5 }).ok).toBe(true);
+    expect(fmt(doc, { ids: [ids[0]], first_line: 0.25, hanging: 0.25 }).message).toContain('cannot both be set');
+    expect(body.getAttribute('indentLeft')).toBe('0.5');
+    expect(body.getAttribute('indentFirst')).toBeUndefined();
+    expect(body.getAttribute('indentHang')).toBeUndefined();
+    applyTool(doc, 'set_page', { orientation: 'landscape', margin: 0.25 }, RUN);
+    expect(fmt(doc, { ids: [ids[0]], left_indent: 10 }).ok).toBe(true);
+    expect(lookOf(body).left).toBe(10);
+    applyTool(doc, 'set_page', { size: 'A4', orientation: 'landscape', margin: 0.25 }, RUN);
+    expect(fmt(doc, { ids: [ids[0]], left_indent: 10.69 }).ok).toBe(true);
+    expect(lookOf(body).left).toBe(10.69);
+    body.setAttribute('indentLeft', 'nope');
+    expect(lookOf(body).left).toBeUndefined();
+  });
+
   it('undoes a run of formatting as one step', () => {
     const { doc, ids } = make([{ type: 'paragraph', text: 'Plain.' }]);
     const origin = { run: 'fmt' };

@@ -72,7 +72,7 @@ This list applies in both directions: when you open a `.docx` file and when you 
 TellOffice keeps these items:
 
 - Titles, headings and subheadings
-- Paragraphs, with alignment and line spacing
+- Paragraphs, with alignment, line spacing, indents and paragraph spacing
 - Bold, italic, underline, strikethrough, superscript and subscript
 - Fonts, font sizes, text colours and highlights
 - Lists with bullets and lists with numbers
