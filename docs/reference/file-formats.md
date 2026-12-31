@@ -1,6 +1,6 @@
 ---
 title: File formats
-description: What TellOffice keeps and what it does not keep when you open or download Word, Markdown, text, HTML, PDF, Excel and CSV files.
+description: What TellOffice keeps and what it does not keep when you open or download Word, Markdown, text, HTML, PDF, Excel, CSV and PowerPoint files.
 section: Reference
 order: 6
 ---
@@ -20,7 +20,7 @@ For the steps to open and download a file, see [Files in and out](../use/files-i
 | PDF | No | Yes. A doc uses the print function of the browser. A deck of slides downloads a PDF file. | The browser |
 | Excel (`.xlsx`) | Yes | Yes | The server |
 | CSV (`.csv`) | Yes | Yes, one sheet at a time | Open: the server. Download: the browser. |
-| PowerPoint (`.pptx`) | No | Yes | The server |
+| PowerPoint (`.pptx`) | Yes | Yes | The server |
 | Slide pictures (`.zip`) | No | Yes | The browser |
 
 TellOffice does not open these file types:
@@ -28,7 +28,7 @@ TellOffice does not open these file types:
 - Old Word files (`.doc`) and old Excel files (`.xls`). Save the file as `.docx` or `.xlsx` first.
 - Excel files that have a password.
 - PDF files and web pages (`.html`).
-- PowerPoint files (`.pptx`). TellOffice makes them, but it cannot open them.
+- Old PowerPoint files (`.ppt`). Save the file as `.pptx` first.
 
 A file that you open can be 30 MB at most. For the other limits, see [Limits](limits.md).
 
@@ -209,7 +209,21 @@ In a sheet, select **File**, then **Download as CSV**. If the tab has more than 
 
 ## PowerPoint (`.pptx`)
 
-You can download a deck of slides as a PowerPoint file. TellOffice cannot open a PowerPoint file.
+You can open a PowerPoint file as a new deck of slides, and you can download a deck as a PowerPoint file.
+
+### When you open a PowerPoint file
+
+TellOffice reads each slide in order.
+
+| Kept | Not kept |
+| --- | --- |
+| Text boxes, with bold, italic, size and colour of the first run, and mixed bold or italic as marks in the text | Size or colour that changes from run to run. The first run sets the box. |
+| The place and the size of each text box and picture, scaled to 960 by 540 points | Rotation. The box stays, with no turn. |
+| PNG, JPEG and GIF pictures that are inside the file | Pictures of other types, and pictures that the file only links to |
+| Speaker notes | Charts, tables, SmartArt, video and animations |
+| Text inside a group, at the place on the slide | The group itself |
+
+The answer of `POST /api/import` has `skipped`: the number of parts that were left out. A file with a password, a damaged file, a file with no slides, or a file over the limits is refused. No TellOffice file is made.
 
 ### What goes into the file
 

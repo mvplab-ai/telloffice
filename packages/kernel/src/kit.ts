@@ -25,7 +25,7 @@ export interface FileContext {
 /** `part` names the piece to make the file from, when a file type holds only one: a sheet of a workbook for CSV. */
 export interface FileExport { ext: string; label: string; mime: string; make(doc: Y.Doc, ctx: FileContext, part?: string): Promise<Uint8Array> | Uint8Array }
 /** One kind of file that can be opened as a new tab of this format. `read` fills an empty document. */
-export interface FileImport { ext: string; label: string; read(bytes: Uint8Array, doc: Y.Doc, ctx: FileContext): Promise<void> | void }
+export interface FileImport { ext: string; label: string; read(bytes: Uint8Array, doc: Y.Doc, ctx: FileContext): Promise<void | { skipped?: number }> | void | { skipped?: number } }
 
 export interface FormatKit {
   format: Format;

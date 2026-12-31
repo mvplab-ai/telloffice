@@ -22,10 +22,11 @@ TellOffice makes a new file with the same name and opens it. Your original file 
 | `.txt` (plain text) | Doc |
 | `.xlsx` (Excel) | Sheet |
 | `.csv` | Sheet |
+| `.pptx` (PowerPoint) | Slides |
 
 A file can have a maximum size of 30 MB. If TellOffice cannot open a file, a message below the instruction box on the Home screen gives the cause. Refer to [Troubleshooting](../troubleshooting.md).
 
-> **Note:** TellOffice does not open old Office files (`.doc`, `.xls`), PowerPoint files or PDF files. Save an old Office file as `.docx` or `.xlsx` first.
+> **Note:** TellOffice does not open old Office files (`.doc`, `.xls`, `.ppt`) or PDF files. Save an old Office file as `.docx`, `.xlsx` or `.pptx` first.
 
 ## Download a doc
 
@@ -63,7 +64,7 @@ All downloads are in the **File** menu of a slides tab.
 | **Download pictures (.zip)** | A zip with one PNG for each slide, numbered in slide order. Each picture is 1920 by 1080 pixels. |
 | **Print, or save as PDF** | The print window of the browser, with one slide on each page. |
 
-TellOffice cannot open a PowerPoint file. For what the file keeps, see [File formats](../reference/file-formats.md#powerpoint-pptx).
+To open a PowerPoint file, use **Open a file** on the Home screen. For what the file keeps, see [File formats](../reference/file-formats.md#powerpoint-pptx).
 
 ## What a Word file keeps
 
