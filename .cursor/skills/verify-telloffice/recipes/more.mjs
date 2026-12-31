@@ -1736,5 +1736,24 @@ export const moreRecipes = {
     await page.getByRole('navigation', { name: 'Tabs in this file' }).getByRole('link', { name: 'Slides' }).click();
     await cell('Cake').waitFor();
     if (await cell('Pie').count()) throw new Error('The unlinked table followed the sheet');
+    await api(state, `/tabs/${budget.id}/cells`, { method: 'PUT', json: { start: 'D1', rows: Array.from({ length: 14 }, (_, i) => [`R${i + 1}`]) } });
+    await page.getByRole('button', { name: 'Insert', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Table from a sheet' }).click();
+    await page.getByLabel('Sheet range').fill('D1:D14');
+    await page.getByRole('button', { name: 'Insert the table' }).click();
+    const notice = page.locator('.sl-stage').getByRole('cell').getByText('A table shows 12 rows and 8 columns at most.', { exact: true });
+    await notice.waitFor();
+    if (!(await notice.isVisible())) throw new Error('The cap notice was not visible');
+    const secretFile = await api(state, '/files', { json: { name: 'Secret sheet', format: 'sheet' } });
+    const secretTab = secretFile.body.tabs[0].id;
+    await api(state, `/tabs/${secretTab}/cells`, { method: 'PUT', json: { start: 'A1', rows: [['TOP-SECRET-CELL']] } });
+    const slidesTab = (await api(state, `/files/${fileId}`)).body.tabs.find(t => t.format === 'slides').id;
+    const made = await api(state, '/keys', { json: { name: 'File A writer', access: 'write', files: [fileId] } });
+    const key = { authorization: `Bearer ${made.body.key}` };
+    if ((await api(state, `/tabs/${secretTab}/cells`, { headers: key })).status !== 403) throw new Error('The scoped key could open the other sheet');
+    const sneak = await api(state, `/tabs/${slidesTab}/changes`, { headers: key, json: { changes: [{ tool: 'add_element', input: { slide: 1, kind: 'table', x: 80, y: 80, w: 200, h: 80, from_tab: secretTab, from_range: 'A1' } }] } });
+    if (sneak.status === 200 || JSON.stringify(sneak.body).includes('TOP-SECRET-CELL')) throw new Error(`Cross-file link was allowed: ${sneak.status} ${JSON.stringify(sneak.body)}`);
+    const listed = await api(state, `/tabs/${slidesTab}/slides`, { headers: key });
+    if (JSON.stringify(listed.body).includes('TOP-SECRET-CELL')) throw new Error('GET slides leaked the other file');
   },
 };

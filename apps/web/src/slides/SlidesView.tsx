@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import * as Y from 'yjs';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { SOFT_COLOURS, fontCss, fontName } from '@telloffice/kernel/look';
-import { H, LAYOUTS, LINK_COLS, LINK_ROWS, PAD, SHAPES, THEMES, TRANSITIONS, W, addPart, addSlide, applyContent, bindRangeReader, deckOf, deleteSlide, drawSlide, duplicateSlide, fromOf, getSlide, getSlides, moveSlide, orderPart, plainText, readLinked, removePart, setNotes, setSteps, setTheme, setTransition, slideIds, themeId, themeOf, updatePart, type Content, type Drawn, type Part, type Shape, type Slide, type Transition } from '@telloffice/format-slides/model';
+import { H, LAYOUTS, LINK_COLS, LINK_ROWS, PAD, SHAPES, THEMES, TRANSITIONS, W, addPart, addSlide, applyContent, bindRangeReader, bindTabCheck, deckOf, deleteSlide, drawSlide, duplicateSlide, fromOf, getSlide, getSlides, moveSlide, orderPart, plainText, readLinked, removePart, setNotes, setSteps, setTheme, setTransition, slideIds, themeId, themeOf, updatePart, type Content, type Drawn, type Part, type Shape, type Slide, type Transition } from '@telloffice/format-slides/model';
 import { calcFor, findSheet, parseRange, sheetIds as bookSheets, sheetName, shown } from '@telloffice/format-sheet/model';
 import type { FileSummary, Tab } from '@telloffice/kernel';
 import type { ViewProps } from '../views.tsx';
@@ -78,7 +78,9 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
   const [sheetDocs, setSheetDocs] = useState<Record<string, Y.Doc>>({});
   const [fileTabs, setFileTabs] = useState<Tab[]>([]);
   const [linkPick, setLinkPick] = useState(false);
-  bindRangeReader(from => readSheetTable(sheetDocs[from.tab], from));
+  const sameFile = (tab: string) => fileTabs.some(t => t.id === tab && t.format === 'sheet');
+  bindTabCheck(tab => sameFile(tab));
+  bindRangeReader(from => sameFile(from.tab) ? readSheetTable(sheetDocs[from.tab], from) : [['This sheet tab is missing.']]);
   const cur = want && ids.includes(want) ? want : ids[0] ?? null, at = cur ? ids.indexOf(cur) : -1;
   const slide = cur ? getSlide(doc, cur) : null;
   const [selId, setSel] = useState<string | null>(null);
@@ -173,7 +175,8 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
   const addText = () => add({ kind: 'text', x: W / 2 - 180, y: H / 2 - 30, w: 360, h: 60, text: 'Text', size: 20, shrink: false }, true);
   const addShape = (shape: Shape) => add(shape === 'line' || shape === 'arrow' ? { kind: 'shape', shape, x: W / 2 - 100, y: H / 2, w: 200, h: 1, line: 'ink', lineWidth: 2 } : { kind: 'shape', shape, x: W / 2 - 90, y: H / 2 - 60, w: 180, h: 120, fill: 'accent' });
   const addTable = () => add({ kind: 'table', x: 120, y: 170, w: W - 240, h: 150, rows: STARTER.rows!, header: true, size: 17 });
-  const addLinked = (from: NonNullable<Part['from']>) => add({ kind: 'table', x: 120, y: 400, w: W - 240, h: 110, rows: readLinked(from), header: true, size: 17, from });
+  const linkBox = (from: NonNullable<Part['from']>) => { const rows = readLinked(from, doc), h = Math.min(H - 72, Math.max(80, rows.length * 22)); return { rows, h, y: Math.max(36, H - 28 - h) }; };
+  const addLinked = (from: NonNullable<Part['from']>) => add({ kind: 'table', x: 120, w: W - 240, header: true, size: 17, from, ...linkBox(from) });
   const linked = !!fromOf(part?.from);
   const putPicture = (file: File, into = part?.kind === 'image' ? part.id : null) => {
     uploadImage(file).then(async url => {
@@ -439,7 +442,7 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
         </div>
         {dock}
       </main>
-      {linkPick && createPortal(<LinkForm tabs={fileTabs} docs={sheetDocs} initial={linked ? part?.from : undefined} onInsert={from => { if (linked && part) change({ from, rows: readLinked(from) }); else addLinked(from); }} onClose={() => setLinkPick(false)} />, document.body)}
+      {linkPick && createPortal(<LinkForm tabs={fileTabs} docs={sheetDocs} initial={linked ? part?.from : undefined} onInsert={from => { if (linked && part) change({ from, ...linkBox(from) }); else addLinked(from); }} onClose={() => setLinkPick(false)} />, document.body)}
       {show !== null && all.length > 0 && createPortal(<Present slides={all} theme={theme} start={show} onClose={to => { setShow(null); if (to >= 0 && ids[to]) select(ids[to]!); requestAnimationFrame(focus); }} />, document.body)}
       {printing && createPortal(<div className="sl-print" style={themeVars(theme)}>{all.map(s => <SlideFrame key={s.id} slide={drawSlide(T, s)} scale={1} />)}</div>, document.body)}
     </div>

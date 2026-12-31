@@ -160,7 +160,7 @@ A table can have 8 columns and 12 rows at most. A table on a slide is for a few 
 
 To put a table that follows a sheet, select **Insert > Table from a sheet**. Choose the sheet tab, the sheet and the range, then select **Insert the table**.
 
-The table shows the cells as the sheet shows them, including the number format. When the sheet changes, the table changes. The link uses the tab, so a rename of the sheet tab keeps the link.
+The table shows the cells as the sheet shows them, including the number format. When the sheet changes, the table changes. The link uses the tab, so a rename of the sheet tab keeps the link. A table can follow only a sheet tab of the same file.
 
 A linked table shows 12 rows and 8 columns at most. If the range is larger, the table says so. If the tab, the sheet or the range is missing, empty or not valid, the table says that and the deck still opens.
 

@@ -6,7 +6,7 @@ import { FONT_NAMES_NOTE, colour } from '@telloffice/kernel/look';
 import { H, SHAPES, TOKENS, TRANSITIONS, W, type Part } from './types.ts';
 import { LAYOUTS, layoutOf, type Content } from './layouts.ts';
 import { THEMES, themeOf } from './themes.ts';
-import { MAX_PARTS, MAX_SLIDES, addPart, addSlide, applyContent, deleteSlide, duplicateSlide, ensureDeck, findPart, findSlide, fromOf, getSlide, getSlides, moveSlide, orderPart, readLinked, removePart, setBackground, setNotes, setSteps, setTheme, setTransition, slideIds, themeId, updatePart } from './deck.ts';
+import { MAX_PARTS, MAX_SLIDES, addPart, addSlide, applyContent, deleteSlide, duplicateSlide, ensureDeck, findPart, findSlide, fromOf, getSlide, getSlides, moveSlide, orderPart, readLinked, removePart, setBackground, setNotes, setSteps, setTheme, setTransition, slideIds, tabAllowed, themeId, updatePart } from './deck.ts';
 import { drawSlide } from './render.ts';
 import { partLine, slideText } from './outline.ts';
 
@@ -171,9 +171,10 @@ const addElement: FormatTool = {
     if (input.kind === 'text' && !input.text?.trim()) return fail('A text box needs "text".');
     const link = input.kind === 'table' && (input.from_tab || input.from_range) ? fromOf({ tab: input.from_tab, sheet: input.from_sheet ?? '', range: input.from_range }) : undefined;
     if (input.kind === 'table' && (input.from_tab || input.from_range) && !link) return fail('A linked table needs from_tab as a tab id that starts with t_, and from_range as cells such as A1:B4.');
+    if (link && !tabAllowed(link.tab, doc)) return fail('A linked table can only follow a sheet tab of this file.');
     if (input.kind === 'table' && !link && !input.rows?.length) return fail('A table needs "rows".');
     if (input.picture && !ASSET.test(input.picture)) return fail('A picture must be one that this server keeps: an address that starts with /api/assets/. Leave out "picture" and give "picture_alt" to make a place that the person fills.');
-    const part = addPart(doc, id, { kind: input.kind, x: input.x, y: input.y, w: input.w, h: input.h, ...(input.text !== undefined && input.kind !== 'image' && input.kind !== 'table' ? { text: input.text } : {}), ...(input.kind === 'shape' ? { shape: input.shape ?? 'rectangle' } : {}), ...(input.kind === 'image' ? { ...(input.picture ? { url: input.picture } : {}), alt: input.picture_alt ?? '', fit: 'cover' as const } : {}), ...(input.kind === 'table' ? { rows: link ? readLinked(link) : input.rows, header: input.header !== false, ...(link ? { from: link } : {}) } : {}), ...style } as Omit<Part, 'id'>);
+    const part = addPart(doc, id, { kind: input.kind, x: input.x, y: input.y, w: input.w, h: input.h, ...(input.text !== undefined && input.kind !== 'image' && input.kind !== 'table' ? { text: input.text } : {}), ...(input.kind === 'shape' ? { shape: input.shape ?? 'rectangle' } : {}), ...(input.kind === 'image' ? { ...(input.picture ? { url: input.picture } : {}), alt: input.picture_alt ?? '', fit: 'cover' as const } : {}), ...(input.kind === 'table' ? { rows: link ? readLinked(link, doc) : input.rows, header: input.header !== false, ...(link ? { from: link } : {}) } : {}), ...style } as Omit<Part, 'id'>);
     const shown = getSlide(doc, id)!.parts.find(p => p.id === part.id) ?? part;
     return ok(`Added ${partLine(shown)} on slide ${number(doc, id)} [${id}].`, [part.id]);
   },
@@ -195,11 +196,12 @@ const updateElement: FormatTool = {
     if (input.picture_alt !== undefined) patch.alt = input.picture_alt;
     if (input.unlink) {
       if (at.part.kind !== 'table' || !fromOf(at.part.from)) return fail('That part is not a table that follows a sheet.');
-      patch.from = null; patch.rows = readLinked(fromOf(at.part.from)!);
+      patch.from = null; patch.rows = readLinked(fromOf(at.part.from)!, doc);
     } else if (input.from_tab !== undefined || input.from_range !== undefined || input.from_sheet !== undefined) {
       if (at.part.kind !== 'table') return fail('Only a table can follow a sheet.');
       const cur = fromOf(at.part.from), link = fromOf({ tab: input.from_tab ?? cur?.tab, sheet: input.from_sheet ?? cur?.sheet ?? '', range: input.from_range ?? cur?.range });
       if (!link) return fail('A linked table needs from_tab as a tab id that starts with t_, and from_range as cells such as A1:B4.');
+      if (!tabAllowed(link.tab, doc)) return fail('A linked table can only follow a sheet tab of this file.');
       patch.from = link;
     }
     if (!Object.keys(patch).length && !input.order) return fail('Nothing to change: give a text, a place, a look or an order.');

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { applyTool, blank, fromTemplate } from '@telloffice/kernel/kit';
 import { FONTS } from '@telloffice/kernel/look';
-import { H, LAYOUTS, THEMES, W, addPart, addSlide, applyContent, bindRangeReader, contentOf, drawSlide, findPart, fitText, fromOf, getSlide, getSlides, outline, parseText, plainText, preview, shownParts, slideIds, slidesKit, themeId, themeOf, thumb, updatePart, type Content } from '../src/index.ts';
+import { H, LAYOUTS, THEMES, W, addPart, addSlide, applyContent, bindRangeReader, bindTabCheck, contentOf, drawSlide, findPart, fitText, fromOf, getSlide, getSlides, outline, parseText, plainText, preview, shownParts, slideIds, slidesKit, themeId, themeOf, thumb, updatePart, type Content } from '../src/index.ts';
 import { toPptx } from '../src/pptx.ts';
 import { strFromU8, unzipSync } from 'fflate';
 
@@ -254,15 +254,18 @@ describe('the templates', () => {
 
 describe('a table that follows a sheet', () => {
   const tab = 't_sheet0001';
-  beforeEach(() => bindRangeReader(from => {
-    if (from.tab !== tab) return [['This sheet tab is missing.']];
-    if (from.range === 'A1:B2') return [['Item', 'Cost'], ['Tea', '$4.00']];
-    if (from.range === 'A1:B3') return [['Item', 'Cost'], ['Cake', '$9.00'], ['Pie', '$3.00']];
-    if (from.range === 'Z1:Z1') return [['This range is empty.']];
-    if (from.range === 'A1:Z20') return [['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], ['A table shows 12 rows and 8 columns at most.']];
-    return [['This range is not valid.']];
-  }));
-  afterEach(() => bindRangeReader(null));
+  beforeEach(() => {
+    bindTabCheck(id => id === tab);
+    bindRangeReader(from => {
+      if (from.tab !== tab) return [['SECRET']];
+      if (from.range === 'A1:B2') return [['Item', 'Cost'], ['Tea', '$4.00']];
+      if (from.range === 'A1:B3') return [['Item', 'Cost'], ['Cake', '$9.00'], ['Pie', '$3.00']];
+      if (from.range === 'Z1:Z1') return [['This range is empty.']];
+      if (from.range === 'A1:Z20') return [['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], ['A table shows 12 rows and 8 columns at most.']];
+      return [['This range is not valid.']];
+    });
+  });
+  afterEach(() => { bindRangeReader(null); bindTabCheck(null); });
 
   it('stores the link, shows the cells as the sheet shows them, and keeps older decks working', async () => {
     const doc = blank(slidesKit), slide = addSlide(doc, 'blank');
@@ -287,8 +290,10 @@ describe('a table that follows a sheet', () => {
     expect(getSlide(doc, slide.id)!.parts.find(p => p.id === 'el_oldxx')).toMatchObject({ rows: [['Keep']] });
     expect(fromOf({ tab: 1, range: 'A1' })).toBeUndefined();
     expect(run(doc, 'add_element', { slide: slide.id, kind: 'table', x: 1, y: 1, w: 10, h: 10, from_tab: 'bad', from_range: 'A1' }).ok).toBe(false);
-    addPart(doc, slide.id, { kind: 'table', x: 20, y: 200, w: 200, h: 40, rows: [['Gone']], from: { tab: 't_missing01', sheet: '', range: 'A1:B2' } });
-    expect(getSlides(doc).some(s => s.parts.some(p => p.rows?.[0]?.[0] === 'This sheet tab is missing.'))).toBe(true);
+    expect(run(doc, 'add_element', { slide: slide.id, kind: 'table', x: 1, y: 1, w: 10, h: 10, from_tab: 't_otherfile1', from_range: 'A1:B2' }).message).toContain('sheet tab of this file');
+    addPart(doc, slide.id, { kind: 'table', x: 20, y: 200, w: 200, h: 40, rows: [['Gone']], from: { tab: 't_otherfile1', sheet: '', range: 'A1:B2' } });
+    expect(getSlide(doc, slide.id)!.parts.some(p => p.rows?.[0]?.[0] === 'This sheet tab is missing.')).toBe(true);
+    expect(getSlides(doc).some(s => s.parts.some(p => p.rows?.[0]?.[0] === 'SECRET'))).toBe(false);
     expect(getSlide(doc, slide.id)!.parts.some(p => p.kind === 'table' && p.rows?.[0]?.[0] === 'Keep')).toBe(true);
   });
 });
