@@ -68,6 +68,7 @@
 
 /* View-only gap between screen pages. Print hides it so the browser paginates the same flow. */
 .ProseMirror .pgap{display:block;pointer-events:none}
+.ProseMirror tr.pgap{display:table-row}.ProseMirror tr.pgap td{padding:0;border:0}
 .wc{height:auto;min-height:24px;white-space:nowrap}
 
 /* Find and replace */

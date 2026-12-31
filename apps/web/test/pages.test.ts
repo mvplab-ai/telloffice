@@ -26,5 +26,10 @@ describe('screen pages', () => {
     const manual = planPages([{ pos: 4, top: 96, bot: 140, br: true }, { pos: 5, top: 152, bot: 176 }], box);
     expect(manual.pages).toBe(2);
     expect(manual.gaps[0]?.pos).toBe(4);
+    const rows = planPages([
+      { pos: 10, top: 900, bot: 930, block: 3, row: true },
+      { pos: 20, top: 930, bot: 980, block: 3, row: true },
+    ], box);
+    expect(rows.gaps[0]?.pos).toBe(20);
   });
 });

@@ -9,11 +9,10 @@ import { readPage, type PageSetup } from '@telloffice/format-doc';
 export const PAGE_GAP = 28;
 const pageKey = new PluginKey<DecorationSet>('pageBoxes');
 export interface PageStorage { count: number; here: number }
-export interface Frag { pos: number; top: number; bot: number; br?: boolean; block?: number }
+export interface Frag { pos: number; top: number; bot: number; br?: boolean; block?: number; row?: boolean }
 export interface Gap { pos: number; h: number }
 export interface PaperBox { h: number; top: number; bottom: number }
 
-/** Paper size in CSS pixels. A4 uses the Chromium print size so screen pages match page.pdf(). */
 export function paperPx(setup: PageSetup): PaperBox & { w: number; right: number; left: number } {
   const a4 = setup.size === 'a4', land = setup.orientation === 'landscape';
   const w = a4 ? (land ? 841.92 : 594.96) * 96 / 72 : (land ? 11 : 8.5) * 96;
@@ -21,7 +20,6 @@ export function paperPx(setup: PageSetup): PaperBox & { w: number; right: number
   return { w, h, top: setup.top * 96, right: setup.right * 96, bottom: setup.bottom * 96, left: setup.left * 96 };
 }
 
-/** Place a gap before each fragment that does not fit, and after each manual page break. */
 export function planPages(frags: Frag[], box: PaperBox, gap = PAGE_GAP): { gaps: Gap[]; pages: number } {
   const content = box.h - box.top - box.bottom;
   let pages = 1, limit = box.h - box.bottom;
@@ -42,8 +40,8 @@ export function planPages(frags: Frag[], box: PaperBox, gap = PAGE_GAP): { gaps:
     const kept = i - start, rest = end - i;
     const startedHere = frags[start]!.top > limit - content - 0.5;
     let at = f;
-    if (startedHere && kept > 0 && kept < 2) at = frags[start]!;
-    else if (rest < 2 && kept >= 2) at = frags[Math.max(start, end - 2)]!;
+    if (!f.row && startedHere && kept > 0 && kept < 2) at = frags[start]!;
+    else if (!f.row && rest < 2 && kept >= 2) at = frags[Math.max(start, end - 2)]!;
     if (at.top > limit - content + 0.5) open(at.pos, at.top);
     if (f.bot > limit + 0.5 && at !== f) i--;
   }
@@ -84,10 +82,15 @@ function collect(view: EditorView, article: HTMLElement): Frag[] {
       return;
     }
     if (node.type.name === 'table') {
-      for (const row of dom.querySelectorAll('tr')) {
-        const r = row.getBoundingClientRect();
-        out.push({ pos: view.posAtDOM(row, 0) || offset, top: flowY(article, r.top), bot: flowY(article, r.bottom), block: id });
-      }
+      let rowPos = offset + 1;
+      node.forEach(row => {
+        const rowDom = view.nodeDOM(rowPos);
+        if (rowDom instanceof HTMLElement) {
+          const r = rowDom.getBoundingClientRect();
+          out.push({ pos: rowPos, top: flowY(article, r.top), bot: flowY(article, r.bottom), block: id, row: true });
+        }
+        rowPos += row.nodeSize;
+      });
       return;
     }
     if (node.type.name === 'image' || node.type.name === 'horizontalRule') {
@@ -116,14 +119,24 @@ function collect(view: EditorView, article: HTMLElement): Frag[] {
 function decorations(doc: PMNode, gaps: Gap[], box: ReturnType<typeof paperPx>): DecorationSet {
   if (!gaps.length) return DecorationSet.empty;
   return DecorationSet.create(doc, gaps.map(g => Decoration.widget(g.pos, () => {
-    const el = document.createElement('div');
+    const paint = `linear-gradient(to bottom,#fff 0,#fff calc(100% - ${box.top + PAGE_GAP}px),var(--canvas,#F3F1EA) calc(100% - ${box.top + PAGE_GAP}px),var(--canvas,#F3F1EA) calc(100% - ${box.top}px),#fff calc(100% - ${box.top}px))`;
+    const inTable = doc.resolve(g.pos).parent.type.name === 'table';
+    const el = document.createElement(inTable ? 'tr' : 'div');
     el.className = 'pgap';
     el.style.height = `${g.h}px`;
-    el.style.marginLeft = `-${box.left}px`;
-    el.style.marginRight = `-${box.right}px`;
-    el.style.background = `linear-gradient(to bottom,#fff 0,#fff calc(100% - ${box.top + PAGE_GAP}px),var(--canvas,#F3F1EA) calc(100% - ${box.top + PAGE_GAP}px),var(--canvas,#F3F1EA) calc(100% - ${box.top}px),#fff calc(100% - ${box.top}px))`;
     el.contentEditable = 'false';
     el.setAttribute('aria-hidden', 'true');
+    if (inTable) {
+      const td = document.createElement('td');
+      td.colSpan = doc.resolve(g.pos).parent.firstChild?.childCount ?? 1;
+      td.style.height = `${g.h}px`;
+      td.style.background = paint;
+      el.append(td);
+    } else {
+      el.style.marginLeft = `-${box.left}px`;
+      el.style.marginRight = `-${box.right}px`;
+      el.style.background = paint;
+    }
     return el;
   }, { side: -1, key: `pgap-${g.pos}-${Math.round(g.h)}` })));
 }

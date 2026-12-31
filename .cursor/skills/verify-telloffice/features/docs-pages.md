@@ -1,6 +1,6 @@
 # Doc screen pages
 
-A person sees a long doc on separate pages that match print. The status line shows the page count. A manual page break starts the next page. The count updates after an edit and in a second editor. Pagination writes nothing to the stored doc.
+A person sees a long doc on separate pages that match print. The status line shows the page count. Pagination writes nothing to the stored doc.
 
 Recipe: docs-pages
 Covers: apps/web/src/DocEditor.tsx, apps/web/src/doc/pages.ts, apps/web/src/doc/doc.css
@@ -12,6 +12,8 @@ Covers: apps/web/src/DocEditor.tsx, apps/web/src/doc/pages.ts, apps/web/src/doc/
 - `docs-pages-break` checks that a manual page break starts the next screen page.
 - `docs-pages-status` asserts the status line page count with exact values.
 - `docs-pages-live` checks that the count updates after an edit and in a second editor.
+- `docs-pages-table` checks a table that crosses a page against `page.pdf()`.
+- `docs-pages-list` checks a long list against `page.pdf()`.
 
 ## How to get to it (user POV)
 
@@ -26,9 +28,10 @@ Preconditions: doctor reports a healthy demo server.
 - **A4 landscape.** `set_page` A4 landscape with 0.5 inch margins. Screen page count equals the `page.pdf()` page count. Each screen page starts with the same `Pnn` token as print. The status line is `Page 1 of N · 160 words`.
 - **Manual break.** A doc with `BEFORE PAGE`, a page break and `AFTER PAGE` has 2 screen pages. Page 1 starts with `BEFORE PAGE`. Page 2 starts with `AFTER PAGE`. The status line is `Page 1 of 2 · 4 words`. A click in `AFTER PAGE` changes the status line to `Page 2 of 2 · 4 words`.
 - **Live.** Type ` MORE` after `AFTER PAGE`. The status line becomes `Page 2 of 2 · 5 words`. Stored parts stay `paragraph`, `page_break`, `paragraph` with text `AFTER PAGE MORE`. A second editor shows `Page 1 of 2 · 5 words`.
+- **Table.** A Letter doc with 20 paragraphs `P01 Short line.` through `P20 Short line.` and a 40-row table of `R<n>A` / `R<n>B` has the same page count as `page.pdf()`. Page 2 starts with `R4A`. No page gap sits inside a table cell. Row `R4A` is shorter than 80 px.
+- **List.** A Letter doc with 18 short paragraphs and a 40-item list `L01 list item` through `L40 list item` has the same page count as `page.pdf()`. Page 2 starts with `L08 list item`.
 
 ## Gotchas
 
 - Compare wrap and page starts with `page.pdf()`, not print-media emulation.
 - Ignore the visible `Page break` label when you read the first text of a screen page.
-- The status line keeps the word count after the page count, so older recipes that look for a status that ends in `words` still match.

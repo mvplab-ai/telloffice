@@ -1493,7 +1493,7 @@ export const moreRecipes = {
   async 'docs-pages'({ page, state, caption }) {
     const pagesOf = raw => {
       const text = Buffer.from(raw).toString('latin1');
-      const streams = [...text.matchAll(/stream\r?\n([\s\S]*?)endstream/g)].map(m => { try { return inflateSync(Buffer.from(m[1], 'latin1')).toString('latin1'); } catch { return m[1]; } });
+      const streams = [...text.matchAll(/stream\r?\n([\s\S]*?)endstream/g)].map(m => { const buf = Buffer.from(m[1], 'latin1'); return buf[0] === 0x78 ? inflateSync(buf).toString('latin1') : m[1]; });
       const map = new Map();
       for (const cmap of streams.filter(s => s.includes('begincmap'))) {
         for (const block of cmap.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) for (let i = parseInt(m[1], 16); i <= parseInt(m[2], 16); i++) map.set(i.toString(16).toUpperCase().padStart(m[1].length, '0'), String.fromCharCode(parseInt(m[3], 16) + i - parseInt(m[1], 16)));
@@ -1516,7 +1516,8 @@ export const moreRecipes = {
         let n = 0; for (const gap of gaps) if (gap.getBoundingClientRect().bottom <= top + 1) n++;
         pages[n] ??= []; pages[n].push(text);
       }
-      return { count: Number(article.dataset.pages || 0), gaps: gaps.length, first: pages.map(p => p[0] ?? ''), status: document.querySelector('.wc')?.textContent ?? '' };
+      const inside = article.querySelector('td .pgap, th .pgap');
+      return { count: Number(article.dataset.pages || 0), gaps: gaps.length, first: pages.map(p => p[0] ?? ''), status: document.querySelector('.wc')?.textContent ?? '', inside: !!inside };
     });
     const token = (text, mark) => { const m = new RegExp(mark).exec(text.replace(/\s+/g, '')); return m ? m[0] : ''; };
     const assertMatch = async (label, mark) => {
@@ -1524,6 +1525,7 @@ export const moreRecipes = {
       await page.waitForTimeout(250);
       const screen = await screenPages();
       const pdf = pagesOf(await page.pdf({ preferCSSPageSize: true }));
+      if (screen.inside) throw new Error(`${label} placed a page gap inside a table cell`);
       if (screen.count !== pdf.length) throw new Error(`${label} screen pages ${screen.count} PDF pages ${pdf.length}`);
       if (screen.gaps !== Math.max(0, pdf.length - 1)) throw new Error(`${label} gap count ${screen.gaps}`);
       for (let i = 0; i < pdf.length; i++) {
@@ -1579,6 +1581,22 @@ export const moreRecipes = {
     await other.getByLabel('Document').getByText('AFTER PAGE MORE', { exact: true }).waitFor();
     await other.waitForFunction(() => document.querySelector('.wc')?.textContent === 'Page 1 of 2 · 5 words');
     await other.close();
+    await caption('A table and a long list keep the same first text on each page as print');
+    const openParts = async (name, parts, wait) => {
+      const file = await api(state, '/files', { json: { name, format: 'doc' } });
+      const putParts = await api(state, `/tabs/${file.body.tabs[0].id}/parts`, { json: { parts } });
+      if (putParts.status !== 200) throw new Error(`${name} parts status ${putParts.status}`);
+      await page.goto(`${state.url}/f/${file.body.id}`, { waitUntil: 'networkidle' });
+      await page.getByLabel('Document').getByText(wait, { exact: true }).waitFor();
+    };
+    await openParts('Screen table', [...Array.from({ length: 20 }, (_, i) => ({ type: 'paragraph', text: `P${String(i + 1).padStart(2, '0')} Short line.` })), { type: 'table', header: false, rows: Array.from({ length: 40 }, (_, i) => [`R${i + 1}A`, `R${i + 1}B`]) }], 'R4A');
+    const tableScreen = await assertMatch('Table', 'P\\d{2}|R\\d+A');
+    if (tableScreen.first[1] !== 'R4A') throw new Error(`Table page 2 first text was ${JSON.stringify(tableScreen.first[1])}`);
+    const rowH = await page.locator('article.doc tr').filter({ hasText: 'R4A' }).evaluate(el => el.getBoundingClientRect().height);
+    if (rowH > 80) throw new Error(`Table row R4 height was ${rowH}`);
+    await openParts('Screen list', [...Array.from({ length: 18 }, (_, i) => ({ type: 'paragraph', text: `P${String(i + 1).padStart(2, '0')} Short line.` })), { type: 'bullet_list', items: Array.from({ length: 40 }, (_, i) => `L${String(i + 1).padStart(2, '0')} list item`) }], 'L08 list item');
+    const listScreen = await assertMatch('List', 'P\\d{2}|L\\d{2}');
+    if (listScreen.first[1] !== 'L08 list item') throw new Error(`List page 2 first text was ${JSON.stringify(listScreen.first[1])}`);
   },
 
   async password({ page, context, caption }) {
