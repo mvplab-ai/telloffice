@@ -6,7 +6,7 @@
 // editor has no block for comes in as plain paragraphs, so a file never fails for being unusual.
 import * as Y from 'yjs';
 import { strFromU8, unzipSync } from 'fflate';
-import { AlignmentType, BorderStyle, Document, ExternalHyperlink, HeadingLevel, ImageRun, LevelFormat, LineRuleType, Packer, PageOrientation, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType, type IParagraphOptions, type IRunOptions, type ParagraphChild } from 'docx';
+import { AlignmentType, BorderStyle, Document, ExternalHyperlink, HeadingLevel, ImageRun, LevelFormat, LineRuleType, Packer, PageBreak, PageOrientation, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType, type IParagraphOptions, type IRunOptions, type ParagraphChild } from 'docx';
 import type { FileContext } from '@telloffice/kernel/kit';
 import { fontCss, fontName } from '@telloffice/kernel/look';
 import type { DeltaOp } from './inline.ts';
@@ -86,7 +86,7 @@ async function blocks(node: Y.XmlElement, env: Env, extra: Extra = {}, level = 0
     }
     case 'blockquote': { const out: Block[] = []; for (const c of kids(node)) out.push(...await blocks(c, env, { style: 'Quote' }, level)); return out; }
     case 'codeBlock': return texts(node).map(plain).join('').split('\n').map(line => new Paragraph({ ...extra, style: 'Code', children: [new TextRun({ text: line })] }));
-    case 'horizontalRule': return [new Paragraph({ thematicBreak: true })];
+    case 'horizontalRule': return [node.getAttribute('break') === 'page' ? new Paragraph({ children: [new PageBreak()] }) : new Paragraph({ thematicBreak: true })];
     case 'table': return [await table(node, env)];
     case 'image': return picture(node, env, extra);
     default: { const out: Block[] = []; for (const c of kids(node)) out.push(...await blocks(c, env, extra, level)); return out.length ? out : [new Paragraph({ ...extra, children: runs(node, env) })]; }
@@ -324,7 +324,7 @@ function inline(x: X, pack: Pack, out: { segs: Seg[]; pics: Pic[] }, link?: stri
       for (const t of k.kids) {
         if (t.name === 'w:t') out.segs.push({ text: t.text, marks });
         else if (t.name === 'w:tab') out.segs.push({ text: '\t', marks });
-        else if (t.name === 'w:br' || t.name === 'w:cr') { if (!t.attrs['w:type'] || t.attrs['w:type'] === 'textWrapping') out.segs.push({ text: '\n', marks }); }
+        else if (t.name === 'w:br' || t.name === 'w:cr') { if (t.attrs['w:type'] === 'page') out.segs.push({ text: '', marks: { pageBreak: true } }); else if (!t.attrs['w:type'] || t.attrs['w:type'] === 'textWrapping') out.segs.push({ text: '\n', marks }); }
         else if (t.name === 'w:noBreakHyphen') out.segs.push({ text: '‑', marks });
         else if (t.name === 'w:drawing') { const p = picOf(t, pack); if (p) out.pics.push(p); }
       }
@@ -481,6 +481,12 @@ export async function fromDocx(bytes: Uint8Array, doc: Y.Doc, ctx: FileContext):
       out.push(...pics);
       if (words(it).trim()) out.push(paraEl(it));
       i++; continue;
+    }
+    if (it.segs.some(s => s.marks.pageBreak)) {
+      let segs: Seg[] = [];
+      const flush = () => { const chunk = { ...it, segs }; if (words(chunk).trim()) out.push(chunk.kind === 'h' ? paraEl(chunk, 'heading', { level: chunk.level }) : paraEl(chunk)); segs = []; };
+      for (const s of it.segs) { if (s.marks.pageBreak) { flush(); out.push(el('horizontalRule', { id: blockId(), break: 'page' }, [])); } else segs.push(s); }
+      flush(); i++; continue;
     }
     if (it.rule) { out.push(el('horizontalRule', { id: blockId() }, [])); i++; continue; }
     if (it.list) {

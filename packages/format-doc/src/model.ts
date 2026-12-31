@@ -7,7 +7,7 @@ import { buildTable, pipeRows, tableInfo, tableLines } from './table.ts';
 
 export { blockId, plain };
 export const FIELD = 'default';
-export const BLOCK_TYPES = ['paragraph', 'heading', 'bullet_list', 'numbered_list', 'quote', 'code', 'divider', 'table', 'image'] as const;
+export const BLOCK_TYPES = ['paragraph', 'heading', 'bullet_list', 'numbered_list', 'quote', 'code', 'divider', 'page_break', 'table', 'image'] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 export interface BlockInput {
   type: BlockType; text?: string; level?: number; items?: string[]; align?: string; font?: string; size?: number; color?: string;
@@ -18,10 +18,12 @@ export interface BlockInput {
 }
 export interface BlockInfo { id: string; type: BlockType | 'other'; level?: number; text: string; items?: string[]; rows?: string[][]; header?: boolean; url?: string; alt?: string; caption?: string; width?: string; align?: string }
 
-const NODE: Record<BlockType, string> = { paragraph: 'paragraph', heading: 'heading', bullet_list: 'bulletList', numbered_list: 'orderedList', quote: 'blockquote', code: 'codeBlock', divider: 'horizontalRule', table: 'table', image: 'image' };
+const NODE: Record<Exclude<BlockType, 'page_break'>, string> = { paragraph: 'paragraph', heading: 'heading', bullet_list: 'bulletList', numbered_list: 'orderedList', quote: 'blockquote', code: 'codeBlock', divider: 'horizontalRule', table: 'table', image: 'image' };
 const TYPE = Object.fromEntries(Object.entries(NODE).map(([k, v]) => [v, k])) as Record<string, BlockType>;
 /** Node types that carry an id attribute. Must match the editor's UniqueID configuration. */
 export const ID_NODES = Object.values(NODE);
+/** A page break is a divider node with the known attribute `break="page"`. Older editors show it as a divider and keep every other block. */
+export const isPageBreak = (node: Y.XmlElement) => node.nodeName === 'horizontalRule' && node.getAttribute('break') === 'page';
 
 export const fragment = (doc: Y.Doc): Y.XmlFragment => doc.getXmlFragment(FIELD);
 
@@ -77,6 +79,7 @@ export function buildBlock(input: BlockInput, id: string = blockId()): Y.XmlElem
     case 'quote': return el('blockquote', { id }, [para(text)]);
     case 'code': return el('codeBlock', { id }, text ? [textNode(text, true)] : []);
     case 'divider': return el('horizontalRule', { id }, []);
+    case 'page_break': return el('horizontalRule', { id, break: 'page' }, []);
     case 'table': return buildTable(input.rows?.length ? input.rows : pipeRows(text) ?? [[text]], input.header !== false, id);
     case 'image': return buildImage({ url: input.url ?? '', alt: input.alt, caption: input.caption, width: input.width, align: input.align }, id);
     default: return el('paragraph', { id }, text ? [textNode(text)] : []);
@@ -87,6 +90,7 @@ export const textNodes = (node: Y.XmlElement): Y.XmlText[] => texts(node);
 
 export function describe(node: Y.XmlElement): BlockInfo {
   const id = String(node.getAttribute('id') ?? '');
+  if (node.nodeName === 'horizontalRule') return { id, type: isPageBreak(node) ? 'page_break' : 'divider', text: '' };
   const type = TYPE[node.nodeName] ?? 'other';
   if (type === 'bullet_list' || type === 'numbered_list') {
     const items = listItems(node);
@@ -137,6 +141,7 @@ export function outline(doc: Y.Doc): string {
     if (b.type === 'heading') return `[${b.id}] h${b.level}${look}: ${b.text}`;
     if (b.type === 'bullet_list' || b.type === 'numbered_list') return `[${b.id}] ${b.type}${look}:\n${(b.items ?? []).map((i, n) => itemLine(i, b.type === 'numbered_list' ? `${n + 1}.` : '-', '    ')).join('\n')}`;
     if (b.type === 'divider') return `[${b.id}] divider`;
+    if (b.type === 'page_break') return `[${b.id}] page_break`;
     if (b.type === 'table') { const rows = b.rows ?? []; return `[${b.id}] table, ${rows.length} row${rows.length === 1 ? '' : 's'} by ${rows[0]?.length ?? 0} column${rows[0]?.length === 1 ? '' : 's'}, ${b.header ? 'row 1 is the header row' : 'no header row'}${look}:\n${tableLines(node).map(l => `    ${l}`).join('\n')}`; }
     if (b.type === 'image') return `[${b.id}] image {${[b.align, b.width ?? 'its own size'].join(', ')}}: ${b.alt ? `alt text ${JSON.stringify(b.alt)}` : 'no alt text'}, ${b.caption ? `caption ${JSON.stringify(b.caption)}` : 'no caption'}, url ${shortUrl(b.url ?? '')}`;
     return `[${b.id}] ${b.type}${look}: ${b.text}`;
@@ -155,6 +160,7 @@ export function toMarkdown(doc: Y.Doc): string {
     if (b.type === 'code') return `\`\`\`\n${b.text}\n\`\`\``;
     if (b.type === 'table') { const rows = b.rows ?? []; return rows.flatMap((r, i) => [`| ${r.map(pipeCell).join(' | ')} |`, ...(i === 0 ? [`| ${r.map(() => '---').join(' | ')} |`] : [])]).join('\n'); }
     if (b.type === 'image') return `![${(b.alt ?? '').replace(/[\[\]]/g, '')}](${b.url ?? ''})${b.caption ? `\n\n*${b.caption}*` : ''}`;
+    if (b.type === 'page_break') return '<!-- page-break -->';
     return b.type === 'divider' ? '---' : b.text;
   }).join('\n\n') + '\n';
 }
@@ -163,7 +169,7 @@ export function toMarkdown(doc: Y.Doc): string {
 export function plainText(doc: Y.Doc, max = 600): string {
   let out = '';
   for (const n of topLevel(doc)) {
-    const words = n.nodeName === 'image' ? [n.getAttribute('caption'), n.getAttribute('alt')].filter(Boolean).join(' ') : texts(n).map(plain).join(' ');
+    const words = n.nodeName === 'image' ? [n.getAttribute('caption'), n.getAttribute('alt')].filter(Boolean).join(' ') : isPageBreak(n) ? '[page break]' : texts(n).map(plain).join(' ');
     out += words + '\n';
     if (out.length > max) break;
   }

@@ -553,7 +553,7 @@ Gives the parts of a doc tab, in order. The answer has `parts`, a list. Each par
 | Field | Meaning |
 | --- | --- |
 | `id` | The id of the part. It stays the same when the part changes. |
-| `type` | `paragraph`, `heading`, `bullet_list`, `numbered_list`, `quote`, `code`, `divider`, `table` or `image`. |
+| `type` | `paragraph`, `heading`, `bullet_list`, `numbered_list`, `quote`, `code`, `divider`, `page_break`, `table` or `image`. |
 | `text` | The text of the part, with light Markdown for bold, italic and links. |
 | `level` | For a heading: 1, 2 or 3. |
 | `items` | For a list: the items. An item that starts with 2 spaces is one level below the item before it. |

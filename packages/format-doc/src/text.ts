@@ -15,7 +15,7 @@ const IMAGE = /^\s*!\[([^\]]*)\]\(\s*(\S+?)(?:\s+"([^"]*)")?\s*\)\s*$/;
 export function markdownBlocks(src: string): BlockInput[] {
   const lines = src.replace(/\r\n?/g, '\n').split('\n'), out: BlockInput[] = [];
   let i = 0;
-  const starts = (l: string) => !l.trim() || /^(```|~~~|#{1,6}\s|\s*>)/.test(l) || RULE.test(l) || LIST.test(l) || IMAGE.test(l);
+  const starts = (l: string) => !l.trim() || /^(```|~~~|#{1,6}\s|\s*>)/.test(l) || /^\s*<!--\s*page-break\s*-->\s*$/.test(l) || RULE.test(l) || LIST.test(l) || IMAGE.test(l);
   while (i < lines.length) {
     const line = lines[i]!;
     let m: RegExpExecArray | null;
@@ -26,6 +26,7 @@ export function markdownBlocks(src: string): BlockInput[] {
       i++; out.push({ type: 'code', text: body.join('\n') }); continue;
     }
     if ((m = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line))) { out.push({ type: 'heading', level: Math.min(3, m[1]!.length), text: m[2]! }); i++; continue; }
+    if (/^\s*<!--\s*page-break\s*-->\s*$/.test(line)) { out.push({ type: 'page_break' }); i++; continue; }
     if (RULE.test(line)) { out.push({ type: 'divider' }); i++; continue; }
     if (/^\s*>/.test(line)) {
       const body: string[] = [];

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Extension, Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import { Table, TableCell, TableHeader, TableRow, TableView } from '@tiptap/extension-table';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type * as Y from 'yjs';
@@ -283,6 +283,30 @@ export const DocImage = Node.create({
     })];
   },
 });
+
+// ---------------------------------------------------------------- page break
+
+/** A divider stays a divider. The known attribute `break="page"` makes the same node a page break. */
+export const PageBreakAttr = Extension.create({
+  name: 'pageBreakAttr',
+  addGlobalAttributes() {
+    return [{ types: ['horizontalRule'], attributes: { break: { default: null, parseHTML: (el: HTMLElement) => (el.getAttribute('data-break') === 'page' ? 'page' : null), renderHTML: (a: { break?: string | null }) => (a.break === 'page' ? { 'data-break': 'page', class: 'pgbrk' } : {}) } } }];
+  },
+  addKeyboardShortcuts() { return { 'Mod-Enter': () => insertPageBreak(this.editor as Editor) }; },
+});
+/** Insert a page break at the cursor as one undo step. A last break also gets an empty line under it. */
+export function insertPageBreak(editor: Editor) {
+  return editor.chain().focus().insertContent({ type: 'horizontalRule', attrs: { break: 'page' } }).command(({ tr, state, dispatch }) => {
+    if (!dispatch) return true;
+    const { $to } = tr.selection;
+    if (!$to.nodeAfter) {
+      const pos = $to.end();
+      tr.insert(pos, state.schema.nodes.paragraph!.create());
+      tr.setSelection(TextSelection.create(tr.doc, pos + 1));
+    }
+    return true;
+  }).run();
+}
 
 // ---------------------------------------------------------------- comment marks
 

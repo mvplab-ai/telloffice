@@ -1,4 +1,5 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1339,6 +1340,124 @@ export const moreRecipes = {
     if (message !== 'A4, portrait, margins 0.75 in top, 0.75 in right, 0.75 in bottom, 0.75 in left') throw new Error(`read_page after reload was ${JSON.stringify(message)}`);
     const bad = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'set_page', input: { size: 'Legal' } }] } });
     if (bad.status !== 400) throw new Error(`Invalid set_page status ${bad.status}`);
+  },
+
+  async 'docs-break'({ page, state, caption }) {
+    const marker = () => page.locator('[aria-label="Document"] hr[data-break="page"]');
+    const pagesOf = raw => {
+      const dir = mkdtempSync(join(tmpdir(), 'telloffice-break-')), pdf = join(dir, 'page.pdf'), txt = join(dir, 'page.txt');
+      writeFileSync(pdf, raw);
+      execFileSync('pdftotext', ['-layout', pdf, txt]);
+      return readFileSync(txt, 'utf8').split('\f').map(p => p.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    };
+    const assertSplit = (pages, label) => {
+      if (pages.length < 2) throw new Error(`${label} printed ${pages.length} page(s)`);
+      if (!pages[0].includes('BEFORE PAGE') || pages[0].includes('AFTER PAGE')) throw new Error(`${label} page 1 was ${JSON.stringify(pages[0])}`);
+      if (!pages[1].includes('AFTER PAGE') || pages[1].includes('BEFORE PAGE')) throw new Error(`${label} page 2 was ${JSON.stringify(pages[1])}`);
+    };
+    await caption('Create a doc and insert a page break from Insert > Page break');
+    await page.goto(state.url, { waitUntil: 'domcontentloaded' });
+    const made = await api(state, '/files', { json: { name: 'Page break', format: 'doc' } });
+    if (made.status !== 201) throw new Error(`Create file status ${made.status}`);
+    const tab = made.body.tabs[0].id;
+    await page.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
+    const editor = page.getByLabel('Document');
+    await editor.click();
+    await armSaveWatch(page);
+    await page.keyboard.type('BEFORE PAGE');
+    await waitSavedAfterEdit(page);
+    await page.getByRole('button', { name: 'Insert', exact: true }).click();
+    await armSaveWatch(page);
+    await page.getByRole('menuitem', { name: /^Page break/ }).click();
+    await waitSavedAfterEdit(page);
+    await marker().waitFor();
+    if (await marker().count() !== 1) throw new Error(`Hand insert showed ${await marker().count()} markers`);
+    await editor.click();
+    await armSaveWatch(page);
+    await page.keyboard.type('AFTER PAGE');
+    await waitSavedAfterEdit(page);
+    await editor.getByText('BEFORE PAGE', { exact: true }).waitFor();
+    await editor.getByText('AFTER PAGE', { exact: true }).waitFor();
+    await caption('Print Letter, A4, portrait and landscape and read each page with pdftotext');
+    const setups = [
+      { size: 'Letter', orientation: 'portrait', label: 'Letter portrait' },
+      { size: 'Letter', orientation: 'landscape', label: 'Letter landscape' },
+      { size: 'A4', orientation: 'portrait', label: 'A4 portrait' },
+      { size: 'A4', orientation: 'landscape', label: 'A4 landscape' },
+    ];
+    for (const setup of setups) {
+      const changed = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'set_page', input: { size: setup.size, orientation: setup.orientation } }] } });
+      if (changed.status !== 200) throw new Error(`${setup.label} set_page status ${changed.status}`);
+      await page.waitForTimeout(200);
+      assertSplit(pagesOf(await page.pdf({ preferCSSPageSize: true })), setup.label);
+    }
+    await caption('Insert a second break with Ctrl+Enter, then undo that insert');
+    await editor.click();
+    await page.keyboard.press('Control+End');
+    await page.waitForTimeout(600);
+    await armSaveWatch(page);
+    await page.keyboard.press('Control+Enter');
+    await waitSavedAfterEdit(page);
+    if (await marker().count() !== 2) throw new Error(`Ctrl+Enter marker count was ${await marker().count()}`);
+    await page.waitForTimeout(600);
+    await armSaveWatch(page);
+    await page.keyboard.press('Control+Z');
+    await waitSavedAfterEdit(page);
+    if (await marker().count() !== 1) throw new Error(`Undo left ${await marker().count()} markers`);
+    await caption('Read, remove and restore the break through the agent tools');
+    const listed = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'read_document', input: {} }] } });
+    const listing = listed.body.results?.[0]?.message ?? '';
+    if (!listing.includes('page_break') || !listing.includes('BEFORE PAGE') || !listing.includes('AFTER PAGE')) throw new Error(`read_document was ${JSON.stringify(listing)}`);
+    const parts = (await api(state, `/tabs/${tab}/parts`)).body.parts;
+    if (parts.map(p => p.type).join() !== 'paragraph,page_break,paragraph') throw new Error(`Parts were ${JSON.stringify(parts.map(p => p.type))}`);
+    const br = parts.find(p => p.type === 'page_break');
+    const gone = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'delete_blocks', input: { ids: [br.id] } }] } });
+    if (gone.status !== 200) throw new Error(`delete_blocks status ${gone.status}`);
+    await marker().waitFor({ state: 'detached' });
+    const back = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'insert_blocks', input: { after: parts[0].id, blocks: [{ type: 'page_break' }] } }] } });
+    if (back.status !== 200) throw new Error(`insert_blocks status ${back.status}`);
+    await marker().waitFor();
+    await caption('Word export writes a page break and Word import restores it');
+    const docx = await downloadNamed(page, 'File', 'Download as Word (.docx)');
+    if (!unzipText(docx.bytes).includes('w:type="page"')) throw new Error('Word export missed w:type="page"');
+    const html = (await downloadNamed(page, 'File', 'Download as web page (.html)')).bytes.toString('utf8');
+    if (!html.includes('data-break="page"') || !html.includes('break-after:page')) throw new Error('HTML download missed the page-break markup or print CSS');
+    const htmlPages = pagesOf(await (async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'telloffice-break-html-')), file = join(dir, 'page.html');
+      writeFileSync(file, html);
+      const tabPage = await page.context().newPage();
+      await tabPage.goto(`file://${file}`, { waitUntil: 'load' });
+      const raw = await tabPage.pdf({ preferCSSPageSize: true });
+      await tabPage.close();
+      return raw;
+    })());
+    assertSplit(htmlPages, 'HTML');
+    const md = (await downloadNamed(page, 'File', 'Download as Markdown (.md)')).bytes.toString('utf8');
+    if (md !== 'BEFORE PAGE\n\n<!-- page-break -->\n\nAFTER PAGE\n') throw new Error(`Markdown was ${JSON.stringify(md)}`);
+    const txt = (await downloadNamed(page, 'File', 'Download as plain text (.txt)')).bytes.toString('utf8');
+    if (txt !== 'BEFORE PAGE\n[page break]\nAFTER PAGE\n') throw new Error(`Plain text was ${JSON.stringify(txt)}`);
+    await caption('A second editor shows the marker, then reload keeps it');
+    const other = await page.context().newPage();
+    await other.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
+    await other.locator('[aria-label="Document"] hr[data-break="page"]').waitFor();
+    await other.close();
+    await page.reload({ waitUntil: 'networkidle' });
+    await marker().waitFor();
+    await editor.getByText('BEFORE PAGE', { exact: true }).waitFor();
+    await editor.getByText('AFTER PAGE', { exact: true }).waitFor();
+    const dir = mkdtempSync(join(tmpdir(), 'telloffice-break-docx-')), path = join(dir, 'break.docx');
+    writeFileSync(path, docx.bytes);
+    await page.goto(state.url, { waitUntil: 'networkidle' });
+    await page.locator('input[type=file]').setInputFiles(path);
+    await page.getByLabel('Document').locator('hr[data-break="page"]').waitFor();
+    await page.getByLabel('Document').getByText('BEFORE PAGE', { exact: true }).waitFor();
+    await page.getByLabel('Document').getByText('AFTER PAGE', { exact: true }).waitFor();
+    const fileId = /\/f\/([^/?#]+)/.exec(page.url())?.[1];
+    if (!fileId) throw new Error(`Imported file url was ${page.url()}`);
+    const file = (await api(state, `/files/${fileId}`)).body;
+    const importedParts = (await api(state, `/tabs/${file.tabs[0].id}/parts`)).body.parts;
+    if (importedParts.map(p => p.type).join() !== 'paragraph,page_break,paragraph') throw new Error(`Imported parts were ${JSON.stringify(importedParts.map(p => ({ type: p.type, text: p.text })))}`);
+    if (importedParts[0].text !== 'BEFORE PAGE' || importedParts[2].text !== 'AFTER PAGE') throw new Error(`Imported text was ${JSON.stringify(importedParts.map(p => p.text))}`);
   },
 
   async password({ page, context, caption }) {

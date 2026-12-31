@@ -165,7 +165,8 @@ describe('Word files', () => {
     const doc = new Y.Doc(), kept = store();
     await fromWord.read(bytes, doc, kept);
     const got = listBlocks(doc).map(({ id: _, ...rest }) => rest);
-    expect(got.map(b => b.type)).toEqual(['heading', 'paragraph', 'heading', 'bullet_list', 'numbered_list', 'quote', 'divider', 'table', 'image', 'paragraph', 'paragraph', 'code', 'heading']);
+    expect(got.map(b => b.type)).toEqual(['heading', 'paragraph', 'page_break', 'heading', 'bullet_list', 'numbered_list', 'quote', 'divider', 'table', 'image', 'paragraph', 'paragraph', 'code', 'heading']);
+    expect(got[2]).toEqual({ type: 'page_break', text: '' });
     expect(got[0]).toEqual({ type: 'heading', level: 1, text: 'Annual report' });
     expect(lookOf(topLevel(doc)[0]!)).toEqual({ align: 'center' });
     expect(got[1]!.text).toBe('Sales rose ***18%*** in Q3, see [<u>the site</u>](https://example.com/report)\tR&D <up> é\nnext line');
@@ -173,12 +174,12 @@ describe('Word files', () => {
     expect(runs.find(x => x.insert === 'Q3')!.attributes).toEqual({ textStyle: { fontFamily: fontCss('Arial'), fontSize: '14pt', color: '#C2410C', backgroundColor: '#FEF08A' } });
     expect(runs[0]!.attributes).toBeUndefined();
     expect(topLevel(doc)[1]!.getAttribute('lineHeight')).toBe('1.15');
-    expect(got[2]).toEqual({ type: 'heading', level: 2, text: 'Inside a content control' });
-    expect(got[3]!.items).toEqual(['Milk', '  Oat', 'Eggs']);
-    expect(got[4]!.items).toEqual(['Step one', 'Step two']);
-    expect(got[5]!.text).toBe('Said someone.');
-    expect(got[7]).toMatchObject({ header: true, rows: [['Region', 'Sales', ''], ['North', '10', 'nested a\nnested b'], ['', '12', 'line one\nline two']] });
-    const t = grid(topLevel(doc)[7]!);
+    expect(got[3]).toEqual({ type: 'heading', level: 2, text: 'Inside a content control' });
+    expect(got[4]!.items).toEqual(['Milk', '  Oat', 'Eggs']);
+    expect(got[5]!.items).toEqual(['Step one', 'Step two']);
+    expect(got[6]!.text).toBe('Said someone.');
+    expect(got[8]).toMatchObject({ header: true, rows: [['Region', 'Sales', ''], ['North', '10', 'nested a\nnested b'], ['', '12', 'line one\nline two']] });
+    const t = grid(topLevel(doc)[8]!);
     expect(t.at[0]![1]).toMatchObject({ colspan: 2 });
     expect(t.at[2]![0]).toBe(t.at[1]![0]);
     expect(t.at[1]![0]).toMatchObject({ rowspan: 2 });
@@ -186,16 +187,16 @@ describe('Word files', () => {
     expect(t.at[0]![0]!.el.nodeName).toBe('tableHeader');
     expect(t.at[0]![0]!.el.getAttribute('colwidth')).toBeUndefined();
     expect((t.at[1]![1]!.el.get(0) as Y.XmlElement).getAttribute('textAlign')).toBe('right');
-    expect(got[8]).toMatchObject({ type: 'image', alt: 'A photo of the "team"', caption: 'Figure 2. The team', width: '50%', align: 'center' });
-    expect(kept.held.get(got[8]!.url!)!.mime).toBe('image/png');
+    expect(got[9]).toMatchObject({ type: 'image', alt: 'A photo of the "team"', caption: 'Figure 2. The team', width: '50%', align: 'center' });
+    expect(kept.held.get(got[9]!.url!)!.mime).toBe('image/png');
     expect(kept.held.size).toBe(1);
-    expect(got[9]!.text).toBe('*[Picture: An old drawing]*');
-    expect(got[10]!.text).toBe('After a text box and an embedded sheet.');
-    expect(got[11]!.text).toBe('let x = 1;\nlet y = 2;');
-    expect(got[12]).toEqual({ type: 'heading', level: 3, text: 'Small heading by outline level' });
-    expect(new Set(listBlocks(doc).map(b => b.id)).size).toBe(13);
+    expect(got[10]!.text).toBe('*[Picture: An old drawing]*');
+    expect(got[11]!.text).toBe('After a text box and an embedded sheet.');
+    expect(got[12]!.text).toBe('let x = 1;\nlet y = 2;');
+    expect(got[13]).toEqual({ type: 'heading', level: 3, text: 'Small heading by outline level' });
+    expect(new Set(listBlocks(doc).map(b => b.id)).size).toBe(14);
     // The agent can go straight on editing what came in.
-    expect(applyTool(doc, 'edit_table', { id: listBlocks(doc)[7]!.id, action: 'set_cell', row: 3, column: 2, text: '14' }, 't').ok).toBe(true);
+    expect(applyTool(doc, 'edit_table', { id: listBlocks(doc)[8]!.id, action: 'set_cell', row: 3, column: 2, text: '14' }, 't').ok).toBe(true);
   });
 
   it('says plainly when a file is not a Word document', async () => {
@@ -323,5 +324,23 @@ describe('Word files', () => {
     expect(styleOf(styles, 'Caption')).toContain('<w:i/>');
     expect(styleOf(styles, 'Caption')).toContain('w:ascii="Georgia"');
     expect(styleOf(styles, 'Strong')).toContain('<w:b/>');
+  });
+
+  it('writes a real page break and reads it back as the same stored break', async () => {
+    const a = new Y.Doc();
+    run(a, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Page one' }, { type: 'page_break' }, { type: 'paragraph', text: 'Page two' }, { type: 'divider' }] });
+    const bytes = await toWord.make(a, store());
+    const xml = strFromU8(unzipSync(bytes)['word/document.xml']!);
+    expect(xml).toContain('w:type="page"');
+    expect(xml).toContain('Page one');
+    expect(xml).toContain('Page two');
+    const b = new Y.Doc();
+    await fromWord.read(bytes, b, store());
+    expect(listBlocks(b).map(({ id: _, ...rest }) => rest)).toEqual([
+      { type: 'paragraph', text: 'Page one' }, { type: 'page_break', text: '' }, { type: 'paragraph', text: 'Page two' }, { type: 'divider', text: '' },
+    ]);
+    expect(topLevel(b)[1]!.nodeName).toBe('horizontalRule');
+    expect(topLevel(b)[1]!.getAttribute('break')).toBe('page');
+    expect(topLevel(b)[3]!.getAttribute('break')).toBeUndefined();
   });
 });

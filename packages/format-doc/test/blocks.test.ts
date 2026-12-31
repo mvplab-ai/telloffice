@@ -309,3 +309,32 @@ describe('Markdown and text files', () => {
     expect(new Set(listBlocks(d).map(x => x.id)).size).toBe(3);
   });
 });
+
+describe('page breaks', () => {
+  it('stores a page break as a divider with break=page, and leaves docs without breaks unchanged', () => {
+    const plain = new Y.Doc();
+    expect(run(plain, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Keep me' }, { type: 'divider' }] }).ok).toBe(true);
+    expect(listBlocks(plain).map(b => b.type)).toEqual(['paragraph', 'divider']);
+    expect(toMarkdown(plain)).toBe('Keep me\n\n---\n');
+    const doc = new Y.Doc();
+    const ids = run(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Before' }, { type: 'page_break' }, { type: 'paragraph', text: 'After' }] }).changed;
+    const node = findBlock(doc, ids[1]!)!.node;
+    expect(node.nodeName).toBe('horizontalRule');
+    expect(node.getAttribute('break')).toBe('page');
+    expect(listBlocks(doc).map(b => b.type)).toEqual(['paragraph', 'page_break', 'paragraph']);
+    expect(outline(doc)).toContain(`[${ids[1]}] page_break`);
+    expect(toMarkdown(doc)).toBe('Before\n\n<!-- page-break -->\n\nAfter\n');
+    expect(plainText(doc)).toBe('Before\n[page break]\nAfter');
+    node.setAttribute('break', 'column');
+    expect(listBlocks(doc)[1]).toMatchObject({ type: 'divider', text: '' });
+    node.setAttribute('break', 'page');
+    expect(run(doc, 'delete_blocks', { ids: [ids[1]!] }).ok).toBe(true);
+    expect(listBlocks(doc).map(b => b.text)).toEqual(['Before', 'After']);
+  });
+
+  it('reads the documented Markdown marker and leaves a plain --- as a divider', () => {
+    expect(markdownBlocks('Before\n\n<!-- page-break -->\n\nAfter\n\n---\n')).toEqual([
+      { type: 'paragraph', text: 'Before' }, { type: 'page_break' }, { type: 'paragraph', text: 'After' }, { type: 'divider' },
+    ]);
+  });
+});
