@@ -5,6 +5,13 @@ import { DEF_H, DEF_W, MAX_COLS, MAX_ROWS, customSizes, extent, freezeOf, type C
 
 /** Width of the strip of row numbers and height of the strip of column letters. */
 export const HEAD_W = 46, HEAD_H = 24;
+/** Width of the filter button in a header cell, and the right pad that keeps header text clear of it. */
+export const FILTER_BTN = 18;
+const PAD_L = 6, PAD_R = 5;
+/** Width left for header text inside a column of `cw` pixels. The cell box is 1px wider than the column. */
+export function headerTextMax(cw: number, filtered: boolean): number {
+  return Math.max(0, cw + 1 - PAD_L - (filtered ? FILTER_BTN + 3 : PAD_R));
+}
 
 /** Where the rows and columns of one sheet sit, in pixels from its top-left cell. */
 export interface Metrics {

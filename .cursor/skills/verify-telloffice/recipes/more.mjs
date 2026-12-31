@@ -1756,4 +1756,178 @@ export const moreRecipes = {
     const listed = await api(state, `/tabs/${slidesTab}/slides`, { headers: key });
     if (JSON.stringify(listed.body).includes('TOP-SECRET-CELL')) throw new Error('GET slides leaked the other file');
   },
+
+  async 'sheets-filter-header'({ page, state, caption }) {
+    await blankFile(page, state, caption, 'Sheet');
+    await caption('Enter aligned headers and a header outside the table');
+    await putCell(page, 'A1', 'Amount due');
+    await putCell(page, 'B1', '123456789');
+    await putCell(page, 'C1', 'Centered heading');
+    await putCell(page, 'D1', 'Left heading text');
+    await putCell(page, 'E1', 'Wrap heading text');
+    await putCell(page, 'A2', 'Tea');
+    await putCell(page, 'B2', '4');
+    await putCell(page, 'C2', 'Cake');
+    await putCell(page, 'D2', 'Pie');
+    await putCell(page, 'E2', 'Jam');
+    await putCell(page, 'G1', 'Outside head');
+    const jump = page.getByLabel('Cell or range. Type one and press Enter to go there');
+    const pick = async cell => { await jump.fill(cell); await jump.press('Enter'); };
+    await pick('A1');
+    await page.getByRole('button', { name: 'Align right' }).click();
+    await page.getByRole('button', { name: /^Bold/ }).click();
+    await pick('C1');
+    await page.getByRole('button', { name: 'Align centre' }).click();
+    await page.getByLabel('Font size').selectOption('14');
+    await pick('E1');
+    await page.getByRole('button', { name: 'Wrap text', exact: true }).click();
+    await page.getByRole('button', { name: 'Align right' }).click();
+    await waitSaved(page);
+    const outsideBefore = await page.evaluate(() => {
+      const cell = [...document.querySelectorAll('.sh-c')].find(c => c.textContent === 'Outside head');
+      const span = cell?.querySelector('span');
+      if (!span) throw new Error('Outside head was not on the grid');
+      return span.getBoundingClientRect().left;
+    });
+    const printHeaders = async () => page.evaluate(() => {
+      const names = ['Amount due', '123456789', 'Centered heading', 'Left heading text', 'Wrap heading text'];
+      return names.map(name => {
+        const cell = [...document.querySelectorAll('.sh-c')].find(c => c.querySelector('span')?.textContent === name);
+        const span = cell?.querySelector('span');
+        if (!cell || !span) throw new Error(`Print header ${name} was missing`);
+        const box = span.getBoundingClientRect();
+        return {
+          text: span.textContent,
+          padR: getComputedStyle(cell).paddingRight,
+          left: +box.left.toFixed(2),
+          right: +box.right.toFixed(2),
+          width: +box.width.toFixed(2),
+        };
+      });
+    });
+    await page.emulateMedia({ media: 'screen' });
+    await pick('A1:E2');
+    await page.getByRole('button', { name: 'Create a filter' }).click();
+    await page.locator('[data-fc="0"]').waitFor();
+    await waitSaved(page);
+    const outsideAfter = await page.evaluate(() => {
+      const cell = [...document.querySelectorAll('.sh-c')].find(c => c.textContent === 'Outside head');
+      return cell?.querySelector('span')?.getBoundingClientRect().left ?? NaN;
+    });
+    if (outsideAfter !== outsideBefore) throw new Error(`Outside head moved from ${outsideBefore} to ${outsideAfter}`);
+    if (await page.locator('[data-fc="6"]').count()) throw new Error('Column G got a filter button');
+
+    const assertClear = async (when) => {
+      const report = await page.evaluate(() => {
+        const overlap = (a, b) => !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
+        return [...document.querySelectorAll('[data-fc]')].map(knob => {
+          const kb = knob.getBoundingClientRect();
+          const ks = getComputedStyle(knob);
+          const cx = (kb.left + kb.right) / 2, cy = (kb.top + kb.bottom) / 2;
+          const cell = [...document.querySelectorAll('.sh-c')].find(c => {
+            const r = c.getBoundingClientRect();
+            return cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom;
+          });
+          const span = cell?.querySelector('span');
+          const sb = span?.getBoundingClientRect();
+          knob.style.visibility = 'hidden';
+          const under = document.elementFromPoint(cx, cy);
+          knob.style.visibility = '';
+          return {
+            col: knob.getAttribute('data-fc'),
+            text: span?.textContent ?? '',
+            visible: parseFloat(ks.width) === 18 && parseFloat(ks.height) === 18 && kb.width > 0 && kb.height > 0,
+            span: sb ? { left: sb.left, right: sb.right, top: sb.top, bottom: sb.bottom } : null,
+            knob: { left: kb.left, right: kb.right, top: kb.top, bottom: kb.bottom },
+            overlap: !!(sb && overlap(sb, kb)),
+            underText: !!(span && under && (under === span || span.contains(under))),
+          };
+        });
+      });
+      if (report.length !== 5) throw new Error(`${when}: expected 5 filter buttons, got ${report.length}`);
+      for (const row of report) {
+        if (!row.visible) throw new Error(`${when}: filter button ${row.col} was not 18x18`);
+        if (!row.span) throw new Error(`${when}: header ${row.col} had no text span`);
+        if (row.overlap) throw new Error(`${when}: header ${row.col} text ${JSON.stringify(row.span)} overlaps button ${JSON.stringify(row.knob)}`);
+        if (row.span.right > row.knob.left) throw new Error(`${when}: header ${row.col} text right ${row.span.right} is past button left ${row.knob.left}`);
+        if (row.underText) throw new Error(`${when}: header ${row.col} text sits under the filter button`);
+      }
+      const right = report.find(r => r.col === '0'), numeric = report.find(r => r.col === '1'), centre = report.find(r => r.col === '2');
+      if (right?.text !== 'Amount due') throw new Error(`${when}: right header was ${right?.text}`);
+      if (when === 'wide' && numeric?.text !== '123456789') throw new Error(`${when}: numeric header was ${numeric?.text}`);
+      if (numeric?.text !== '123456789' && !/^#+$/.test(numeric?.text ?? '')) throw new Error(`${when}: numeric header was ${numeric?.text}`);
+      if (centre?.text !== 'Centered heading') throw new Error(`${when}: centre header was ${centre?.text}`);
+    };
+
+    await caption('Narrow the header columns and compare text boxes with the filter buttons');
+    const narrow = async (col, widthPx) => {
+      const header = page.locator('.sh-ch').filter({ hasText: new RegExp(`^${col}$`) });
+      const box = await header.boundingBox();
+      if (!box) throw new Error(`Column ${col} header was missing`);
+      await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + widthPx, box.y + box.height / 2);
+      await page.mouse.up();
+    };
+    await assertClear('wide');
+    await caption('Print hides the buttons and matches the unfiltered header text and boxes');
+    await page.emulateMedia({ media: 'print' });
+    const printed = await page.evaluate(() => ({
+      buttons: getComputedStyle(document.querySelector('.sh-fb')).display,
+    }));
+    if (printed.buttons !== 'none') throw new Error(`Print still showed filter buttons: ${printed.buttons}`);
+    const printedAfter = await printHeaders();
+    const mainPrint = [
+      { text: 'Amount due', padR: '21px', left: 49, right: 125, width: 76 },
+      { text: '123456789', padR: '21px', left: 153, right: 225, width: 72 },
+      { text: 'Centered heading', padR: '21px', left: 214, right: 362, width: 148 },
+      { text: 'Left heading text', padR: '21px', left: 351, right: 451, width: 100 },
+      { text: 'Wrap heading text', padR: '21px', left: 451, right: 525, width: 74 },
+    ];
+    for (let i = 0; i < mainPrint.length; i++) {
+      const want = mainPrint[i], after = printedAfter[i];
+      if (after.text !== want.text) throw new Error(`Print header ${want.text} became ${after.text}`);
+      if (after.padR !== want.padR) throw new Error(`Print header ${after.text} pad ${after.padR} differed from main ${want.padR}`);
+      if (after.left !== want.left || after.right !== want.right || after.width !== want.width) {
+        throw new Error(`Print header ${after.text} box ${JSON.stringify(after)} differed from main ${JSON.stringify(want)}`);
+      }
+    }
+    await page.emulateMedia({ media: 'screen' });
+    await narrow('A', 48);
+    await narrow('B', 48);
+    await narrow('C', 56);
+    await narrow('D', 56);
+    await narrow('E', 56);
+    await waitSaved(page);
+    await assertClear('narrow');
+    await page.locator('[data-fc="0"]').click();
+    await page.getByRole('dialog', { name: 'Filter and sort by column A' }).waitFor();
+    await page.keyboard.press('Escape');
+
+    await caption('Freeze, scroll and zoom, then check the same boxes');
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Freeze 1 row' }).click();
+    await waitSaved(page);
+    await assertClear('frozen');
+    await page.locator('.sh-grid').evaluate(el => { el.scrollLeft = 40; el.scrollTop = 40; });
+    await assertClear('scrolled');
+    await page.locator('.sh-grid').evaluate(el => { el.scrollLeft = 0; el.scrollTop = 0; });
+    await page.evaluate(() => { document.body.style.zoom = '1.25'; });
+    await assertClear('zoom-125');
+    await page.evaluate(() => { document.body.style.zoom = '1'; });
+
+    const csv = await downloadNamed(page, 'File', 'Download as CSV');
+    const csvText = csv.bytes.toString('utf8');
+    if (!csvText.includes('Amount due') || !csvText.includes('123456789') || !csvText.includes('Centered heading')) {
+      throw new Error(`CSV lost header values: ${csvText}`);
+    }
+
+    await caption('Reload and confirm the headers and filter buttons remain');
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('[data-fc="0"]').waitFor();
+    await pick('A1');
+    const kept = await page.getByLabel('Content of cell A1').inputValue();
+    if (kept !== 'Amount due') throw new Error(`A1 after reload was ${kept}`);
+    await assertClear('reload');
+  },
 };

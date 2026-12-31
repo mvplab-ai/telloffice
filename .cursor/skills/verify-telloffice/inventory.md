@@ -13,6 +13,7 @@ Each user-facing feature is covered by a recipe, covered by an existing test, a 
 | Docs: find and replace | covered | recipe `docs-find` |
 | Sheets: formula result | covered | recipe `sheets` |
 | Sheets: charts, filters, rules, extra sheets | covered | recipe `sheets-tools` |
+| Sheets: filter button clear of header text | covered | recipe `sheets-filter-header` |
 | Sheets: currency, merge, freeze, sort, fill, copy, wrap, fit column | covered | recipe `sheets-format` |
 | Slides: add a title slide | covered | recipe `slides` |
 | Slides: present mode, themes, layouts | covered | recipe `slides-present` |
