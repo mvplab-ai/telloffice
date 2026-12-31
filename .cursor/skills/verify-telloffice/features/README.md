@@ -52,6 +52,7 @@ Each feature file starts with an H1 and one paragraph. It then uses `Sub-feature
 - [Sheet formats](./sheets-format.md) formats currency, merges, freezes, sorts, fills, copies, wraps and fits a column.
 - [Slides present](./slides-present.md) changes layout and theme, presents, and prints each distinct slide in order.
 - [Slides edit](./slides-edit.md) writes notes, duplicates a slide, edits a table, and adds, orders, moves and deletes parts and slides.
+- [Slides PDF and pictures](./slides-pdf.md) downloads a deck as a PDF and as one PNG for each slide.
 - [Comments that ask the agent](./comments-agent.md) starts a run from a comment.
 - [Comment threads](./comments-thread.md) replies, resolves and reopens a note.
 - [Sheet and slides templates](./templates-formats.md) starts Monthly budget and Pitch deck.

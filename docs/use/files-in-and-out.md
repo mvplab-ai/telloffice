@@ -59,6 +59,8 @@ All downloads are in the **File** menu of a slides tab.
 | Menu item | What you get |
 | --- | --- |
 | **Download as PowerPoint (.pptx)** | A PowerPoint file with each slide, its text, shapes, pictures and tables, and the speaker notes. |
+| **Download as PDF (.pdf)** | A PDF with one page for each slide. Each page is 960 by 540 points. The words are text that you can select. |
+| **Download pictures (.zip)** | A zip with one PNG for each slide, numbered in slide order. Each picture is 1920 by 1080 pixels. |
 | **Print, or save as PDF** | The print window of the browser, with one slide on each page. |
 
 TellOffice cannot open a PowerPoint file. For what the file keeps, see [File formats](../reference/file-formats.md#powerpoint-pptx).

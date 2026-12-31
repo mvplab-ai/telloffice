@@ -310,7 +310,7 @@ Downloads a tab as a file. The answer is the bytes of the file, with a `content-
 | --- | --- |
 | `doc` | `docx`, `md` (Markdown) or `txt` (text) |
 | `sheet` | `xlsx` or `csv` |
-| `slides` | `pptx` |
+| `slides` | `pptx`, `pdf` or `zip` |
 
 ```sh
 curl -OJ http://127.0.0.1:4300/api/tabs/<tab id>/export/docx

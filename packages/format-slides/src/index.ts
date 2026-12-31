@@ -21,8 +21,10 @@ export const slidesKit: FormatKit = {
   preview,
   thumb,
   templates: SLIDES_TEMPLATES,
-  // The PowerPoint code is loaded only when a file is made, so the browser, which also imports this package, never carries it.
+  // File code is loaded only when a file is made, so the browser, which also imports this package, never carries it.
   exports: [
     { ext: 'pptx', label: 'PowerPoint (.pptx)', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', make: async (doc, ctx) => (await import('./pptx.ts')).toPptx(doc, ctx) },
+    { ext: 'pdf', label: 'PDF (.pdf)', mime: 'application/pdf', make: async (doc, ctx) => (await import('./picture.ts')).toPdf(doc, ctx) },
+    { ext: 'zip', label: 'Pictures (.zip)', mime: 'application/zip', make: async (doc, ctx) => (await import('./picture.ts')).toPictures(doc, ctx) },
   ],
 };

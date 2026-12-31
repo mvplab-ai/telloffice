@@ -2,9 +2,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { inflateSync } from 'node:zlib';
+import { inflateRawSync, inflateSync } from 'node:zlib';
 import {
-  PNG, api, armSaveWatch, assertGridValue, assertWorkbook, blankFile, downloadNamed, openHome, putCell,
+  PNG, api, armSaveWatch, assertGridValue, assertWorkbook, blankFile, downloadNamed, mcpCall, openHome, putCell,
   setBasicAuth, startIsolated, statusOf, stopIsolated, stubPrint, unzipText, waitSaved, waitSavedAfterEdit,
 } from './lib.mjs';
 
@@ -1509,5 +1509,34 @@ export const moreRecipes = {
       await setBasicAuth(context, '', '');
       await stopIsolated(server);
     }
+  },
+
+  async 'slides-pdf'({ page, state, caption }) {
+    const unzip = buf => { const files = {}; for (let i = 0; i < buf.length - 30;) { if (buf[i] !== 0x50 || buf[i + 1] !== 0x4b || buf[i + 2] !== 0x03 || buf[i + 3] !== 0x04) { i++; continue; } const method = buf.readUInt16LE(i + 8), comp = buf.readUInt32LE(i + 18), nameLen = buf.readUInt16LE(i + 26), extra = buf.readUInt16LE(i + 28), name = buf.subarray(i + 30, i + 30 + nameLen).toString('utf8'), start = i + 30 + nameLen + extra, slice = buf.subarray(start, start + comp); files[name] = method === 8 ? inflateRawSync(slice) : slice; i = start + comp; } return files; };
+    const pngSize = bytes => `${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`;
+    await blankFile(page, state, caption, 'Slides');
+    await caption('Make two slides with distinct titles');
+    await page.getByRole('button', { name: 'Add a title slide' }).click();
+    await editSlideText(page, 'Title', 'Export one');
+    await page.getByRole('button', { name: 'New slide' }).first().click();
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: 'Title and content: A title, and text or a list below it' }).click();
+    await waitSavedAfterEdit(page);
+    await editSlideText(page, 'Title', 'Export two');
+    const fileName = await page.getByLabel('File name').inputValue();
+    await caption('Download the deck as a PDF and as pictures');
+    const pdf = await downloadNamed(page, 'File', 'Download as PDF (.pdf)'), pdfText = pdf.bytes.toString('latin1');
+    if (pdf.name !== `${fileName}.pdf` || (pdfText.match(/\/Type \/Page\b/g) ?? []).length !== 2 || (pdfText.match(/\/MediaBox \[0 0 960 540\]/g) ?? []).length !== 2 || !pdfText.includes('(Export one)') || !pdfText.includes('(Export two)')) throw new Error(`PDF download failed: ${pdf.name}`);
+    const zip = await downloadNamed(page, 'File', 'Download pictures (.zip)'), pics = unzip(zip.bytes);
+    if (zip.name !== `${fileName}.zip` || JSON.stringify(Object.keys(pics)) !== JSON.stringify(['01.png', '02.png']) || pngSize(pics['01.png']) !== '1920x1080' || pngSize(pics['02.png']) !== '1920x1080') throw new Error(`Zip download failed: ${zip.name} ${Object.keys(pics)}`);
+    await caption('Ask the same files through the API and MCP');
+    const tab = (await api(state, `/files/${page.url().split('/f/')[1]}`)).body.tabs[0].id, apiPdf = await api(state, `/tabs/${tab}/export/pdf`);
+    if (apiPdf.status !== 200 || !apiPdf.bytes.toString('latin1').includes('(Export one)')) throw new Error('API PDF missed Export one');
+    const mcp = JSON.parse((await mcpCall(state.url, 'tools/call', { name: 'export_tab', arguments: { tab_id: tab, as: 'zip' } }, 9)).body.result.content[0].text);
+    if (mcp.download !== `${state.url}/api/tabs/${tab}/export/zip` || JSON.stringify(Object.keys(unzip(Buffer.from(await (await fetch(mcp.download)).arrayBuffer())))) !== JSON.stringify(['01.png', '02.png'])) throw new Error(`MCP zip download was ${mcp.download}`);
+    await caption('Reload and confirm the titles are unchanged');
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('option', { name: 'Slide 1: Export one' }).waitFor();
+    await page.getByRole('option', { name: 'Slide 2: Export two' }).waitFor();
   },
 };

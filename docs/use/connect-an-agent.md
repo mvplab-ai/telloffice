@@ -189,7 +189,7 @@ A connected agent gets 26 tools.
 | `add_tab` | Adds a doc tab, a sheet tab or a slides tab to a file. |
 | `list_templates` | Lists the ready-made templates. |
 | `import_file` | Makes a file from CSV, Markdown or text, or from an Excel or Word file in base64. |
-| `export_tab` | Gives a tab as Markdown, text or CSV. For Word, Excel and PowerPoint it gives the address of the download. |
+| `export_tab` | Gives a tab as Markdown, text or CSV. For Word, Excel, PowerPoint, PDF and slide pictures it gives the address of the download. |
 | `fill_template` | Fills each `{{field}}` of a template with data. A list of items makes one file for each item. |
 
 ### Sheets
