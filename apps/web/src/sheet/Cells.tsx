@@ -6,15 +6,13 @@ import { memo, type CSSProperties, type ReactNode } from 'react';
 import type * as Y from 'yjs';
 import { FErr, cellKey, cellsOf, colName, display, filterArea, filterOf, mergeAt, mergesOf, ruleLooks, type Calc, type CellData, type CellStyle, type Rect } from '@telloffice/format-sheet/model';
 import { I } from '../icons.tsx';
-import { HEAD_H, HEAD_W, fontOf, measure, panes, strips, type Metrics, type Pane } from './parts.ts';
+import { FILTER_BTN, HEAD_H, HEAD_W, fontOf, headerTextMax, measure, panes, strips, type Metrics, type Pane } from './parts.ts';
 
 const filled = (d: CellData | undefined) => !!d && (d.v !== undefined || !!d.f);
 const RULE = '#3D3D3A';
 const SIDES: Record<string, string> = { t: `inset 0 1px 0 ${RULE}`, b: `inset 0 -1px 0 ${RULE}`, l: `inset 1px 0 0 ${RULE}`, r: `inset -1px 0 0 ${RULE}` };
 /** How many columns to the left of the screen to look for text that runs into view. */
 const LOOK_BACK = 8;
-/** Room kept free at the right of a filtered table's header cell for its dropdown button. */
-const KNOB = 18;
 
 export const Cells = memo(function Cells({ doc, id, calc, m, sx, sy, w, h }: { doc: Y.Doc; id: string; calc: Calc; m: Metrics; sx: number; sy: number; w: number; h: number }) {
   const cells = cellsOf(doc, id), merges = mergesOf(doc, id), looks = ruleLooks(doc, id, calc);
@@ -35,7 +33,7 @@ export const Cells = memo(function Cells({ doc, id, calc, m, sx, sy, w, h }: { d
       if (!text && !s?.fill && !border && !merged) return;
       const knob = !!filter && r === filter.range.r0 && c >= filter.range.c0 && c <= filter.range.c1;
       const num = typeof v === 'number', odd = v instanceof FErr || typeof v === 'boolean';
-      const align = s?.align ?? (num ? 'right' : odd ? 'center' : 'left'), room = cw - (knob ? KNOB : 0);
+      const align = s?.align ?? (num ? 'right' : odd ? 'center' : 'left'), room = knob ? headerTextMax(cw, true) : cw;
       let shown = text, spill = 0;
       if (text && !s?.wrap) {
         const font = fontOf(s), need = measure(text, font) + 12;
@@ -54,7 +52,14 @@ export const Cells = memo(function Cells({ doc, id, calc, m, sx, sy, w, h }: { d
       const box: CSSProperties = { left: x - 1, top: y - 1, width: cw + 1, height: rh + 1 };
       const st: CSSProperties = { ...box, justifyContent: align === 'right' ? 'flex-end' : align === 'center' ? 'center' : 'flex-start', alignItems: s?.valign === 'top' ? 'flex-start' : s?.valign === 'bottom' ? 'flex-end' : 'center' };
       const ts: CSSProperties = {};
-      if (knob) st.paddingRight = KNOB + 3;
+      if (knob) {
+        st.paddingRight = FILTER_BTN + 3;
+        ts.maxWidth = headerTextMax(cw, true);
+        ts.minWidth = 0;
+        ts.textAlign = align;
+        ts.overflow = 'hidden';
+        if (!s?.wrap) ts.textOverflow = 'ellipsis';
+      }
       // A merged cell hides the gridlines that would run through it, and keeps the ones round it.
       if (merged && !s?.fill) boxes.push(<i key={`m${c},${r}`} className="sh-mg" style={{ left: x, top: y, width: cw - 1, height: rh - 1 }} />);
       if (s) {
@@ -92,7 +97,7 @@ export const Cells = memo(function Cells({ doc, id, calc, m, sx, sy, w, h }: { d
         put(c, r, m.x(c) - p.ox, y, m.w(c), rh, false, c >= c0);
       }
       if (filter && r === filter.range.r0) for (let c = Math.max(c0, filter.range.c0); c <= Math.min(c1, filter.range.c1); c++) {
-        knobs.push(<i key={`f${c}`} className={`sh-fb${limited.has(c) ? ' on' : ''}`} data-fc={c} title={`Filter and sort by column ${colName(c)}`} style={{ left: m.x(c) - p.ox + m.w(c) - KNOB - 2, top: y + Math.max(0, Math.round((rh - 18) / 2)) }}><I n={limited.has(c) ? 'sh-filter' : 'down'} s={11} /></i>);
+        knobs.push(<i key={`f${c}`} className={`sh-fb${limited.has(c) ? ' on' : ''}`} data-fc={c} title={`Filter and sort by column ${colName(c)}`} style={{ left: m.x(c) - p.ox + m.w(c) - FILTER_BTN - 2, top: y + Math.max(0, Math.round((rh - FILTER_BTN) / 2)) }}><I n={limited.has(c) ? 'sh-filter' : 'down'} s={11} /></i>);
       }
     }
     return <>{lines}{boxes}{rules}{knobs}</>;

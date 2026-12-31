@@ -49,6 +49,7 @@ Each feature file starts with an H1 and one paragraph. It then uses `Sub-feature
 - [Doc page setup](./docs-page.md) changes page size, orientation and margins by hand and through the agent, then checks print, Word, HTML, the Home thumbnail, undo and reload.
 - [Doc page break](./docs-break.md) inserts a manual page break by hand and through the agent, then checks print, Word, HTML, undo and reload.
 - [Sheet tools](./sheets-tools.md) adds a sheet, a filter, a rule and a chart.
+- [Sheet filter headers](./sheets-filter-header.md) keeps the filter button clear of aligned header text.
 - [Sheet formats](./sheets-format.md) formats currency, merges, freezes, sorts, fills, copies, wraps and fits a column.
 - [Slides present](./slides-present.md) changes layout and theme, presents, and prints each distinct slide in order.
 - [Slides edit](./slides-edit.md) writes notes, duplicates a slide, edits a table, and adds, orders, moves and deletes parts and slides.
