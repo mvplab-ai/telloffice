@@ -49,7 +49,7 @@ function markDelete(view: EditorView, ydoc: Y.Doc, from: number, to: number, sto
   const $from = view.state.doc.resolve(from), id = String($from.parent.attrs.id ?? ''); if (!id || from === to) return;
   const start = $from.parentOffset, text = view.state.doc.textBetween(from, to, '');
   const own = listSuggestions(ydoc).find(s => s.kind === 'insert' && s.blockId === id && start >= s.start && start + text.length <= s.start + s.text.length);
-  if (own) { view.dispatch(view.state.tr.delete(from, to).setMeta(key, 'edit')); const next = own.text.slice(0, start - own.start) + own.text.slice(start - own.start + text.length); ydoc.transact(() => { const m = ydoc.getMap(SUGGEST_ROOT); if (next) m.set(own.id, { ...own, text: next }); else m.delete(own.id); }); return; }
+  if (own) { view.dispatch(view.state.tr.delete(from, to).setMeta(key, 'edit')); const next = own.text.slice(0, start - own.start) + own.text.slice(start - own.start + text.length); if (next) putSuggestion(ydoc, { ...own, text: next }, null); else ydoc.getMap(SUGGEST_ROOT).delete(own.id); return; }
   const sid = storage.deleteId ?? newId('s', 8); storage.deleteId = sid; const prev = listSuggestions(ydoc).find(s => s.id === sid);
   if (prev && prev.start + prev.text.length === start) putSuggestion(ydoc, { ...prev, text: prev.text + text }, null);
   else if (prev && start + text.length === prev.start) putSuggestion(ydoc, { ...prev, start, text: text + prev.text }, null);

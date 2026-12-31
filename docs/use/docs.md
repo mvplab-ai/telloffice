@@ -316,7 +316,7 @@ The agent can change the size, position, caption and alt text of a picture that 
 
 Click **Suggesting mode** in the toolbar or **Edit** > **Suggesting mode**. Type to suggest an insertion. Delete to suggest a deletion. Each suggestion shows the author and the time. **Accept** keeps an insertion or removes a deletion. **Reject** does the opposite. **Accept all** and **Reject all** decide every suggestion. One **Undo** reverts one decision.
 
-Markdown, plain text, Word and web page downloads show the accepted text. An older TellOffice shows every character and keeps it when it saves. While Suggesting mode is on, Enter, paragraph joins, tables, lists, styles, formatting, Replace and multiline paste are blocked with a notice. Cut copies the text and marks a deletion. The agent cannot yet propose or decide suggestions.
+Downloads show the accepted text. An older TellOffice keeps every character. A suggestion stays on its own characters when text is inserted before it. While Suggesting mode is on, Enter, paragraph joins, tables, lists, styles, formatting, Replace and multiline paste are blocked with a notice. Cut copies the text and marks a deletion. The agent cannot yet propose or decide suggestions.
 
 ## Comments
 
