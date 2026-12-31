@@ -100,6 +100,7 @@ The zoom control in the toolbar has these steps: 50%, 75%, 90%, 100%, 125%, 150%
 - **Align left**, **Centre**, **Align right**, **Justify**
 - **Line spacing normal**, **Line spacing 1**, **Line spacing 1.15**, **Line spacing 1.5**, **Line spacing 2**
 - **Paragraph**
+- **One column**, **Two columns**, **Two columns with a line**, **Three columns**, **Three columns with a line**
 - **Checklist** (Ctrl+Shift+9, ⇧⌘9), **Tick item** (Ctrl+Shift+Enter, ⇧⌘Enter)
 - **Clear formatting**
 
@@ -338,6 +339,16 @@ Select text, and click **Comment on the selection** in the toolbar. Refer to [Co
 
 The Home screen has 8 doc templates, for example **Project proposal** and **Meeting notes**. Refer to [Templates](templates.md).
 
+## Columns
+
+A stretch of the doc can use 2 or 3 columns. The gap is 0.5 inch. You can draw a line between the columns. Headings, paragraphs, lists, checklists, tables and pictures in the stretch stay as they are.
+
+1. Select the blocks, or click in 1 block.
+2. Click **Format** > **Two columns**, **Two columns with a line**, **Three columns** or **Three columns with a line**.
+3. To return the stretch to 1 column, click **Format** > **One column**.
+
+The editor shows the columns at once. Text flows from 1 column to the next. Print, HTML and Word use the same columns. One **Undo** reverts the change. The agent uses `read_columns` and `set_columns`.
+
 ## Page setup
 
 Each doc keeps its own page size, orientation and margins. A doc with no setting uses Letter, portrait, and margins of 1 inch.
@@ -356,7 +367,7 @@ The page on screen takes the new width and margins. The Word download, the web p
 2. In the print window of the browser, select your printer. For a PDF, select the option of your browser that saves a PDF.
 3. Start the print.
 
-The print shows only the doc. It uses the page size, the orientation and the margins of that doc. It does not show the menus, the toolbar or the side panel. A page break starts a new printed page.
+The print shows only the doc. It uses the page size, the orientation and the margins of that doc. It does not show the menus, the toolbar or the side panel. A page break starts a new printed page. A stretch in 2 or 3 columns prints in those columns.
 
 ## Find and replace
 

@@ -7,3 +7,4 @@ export * from './kit.ts';
 export * from './templates.ts';
 export * from './styles.ts';
 export * from './page.ts';
+export * from './columns.ts';

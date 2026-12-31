@@ -55,6 +55,7 @@ TellOffice reads the main text of the document.
 | Alignment and line spacing | |
 | Left, right, first-line and hanging indents, and spacing before and after | |
 | Page breaks | |
+| Two or three columns, with an optional line between | Four or more columns. The text stays. |
 
 For a document with tracked changes, TellOffice keeps the inserted text and leaves out the deleted text.
 
@@ -77,6 +78,7 @@ In a doc, select **File**, then **Download as Word (.docx)**.
 | Links | |
 | Alignment and line spacing | |
 | Left, right, first-line and hanging indents, and spacing before and after | |
+| Two or three columns, with an optional line between | |
 
 The Word file uses the page size, the orientation and the margins of the doc. A doc with no setting has a US Letter page with margins of 1 inch. The default font is Georgia. Named styles of the doc go into the Word style definitions. Direct formatting still wins.
 
@@ -113,7 +115,7 @@ When you download a doc as text (**File**, then **Download as plain text (.txt)*
 
 ## Web page (`.html`)
 
-In a doc, select **File**, then **Download as web page (.html)**. The download is one file. The pictures are in the file itself, so the file works without the server. The file uses the page size, the orientation and the margins of the doc. A doc with no setting keeps the earlier Letter layout. The file carries the named styles of the doc. Direct formatting still wins. Paragraph and heading indents and spacing are in the file. A page break starts a new page when the file is printed. A checklist shows a checkbox for each item, ticked or not.
+In a doc, select **File**, then **Download as web page (.html)**. The download is one file. The pictures are in the file itself, so the file works without the server. The file uses the page size, the orientation and the margins of the doc. A doc with no setting keeps the earlier Letter layout. The file carries the named styles of the doc. Direct formatting still wins. Paragraph and heading indents and spacing are in the file. A page break starts a new page when the file is printed. A stretch in 2 or 3 columns keeps those columns. A checklist shows a checkbox for each item, ticked or not.
 
 TellOffice does not open `.html` files.
 

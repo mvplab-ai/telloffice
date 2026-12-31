@@ -10,6 +10,7 @@ import { ALIGNMENTS, type Look, applyLook, colour, contentWidth, fontAround, for
 import { replaceInBlock } from './find.ts';
 import { readStylesTool, setStyleTool } from './styles.ts';
 import { readPageTool, setPageTool } from './page.ts';
+import { readColumnsTool, setColumnsTool } from './columns.ts';
 
 import { applyTool as apply, fail, type FormatTool, type ToolResult } from '@telloffice/kernel/kit';
 export type { ToolResult };
@@ -114,11 +115,11 @@ export const replaceBlock: DocTool<{ id: string; block: BlockInput }> = {
     if (wrong) return fail(wrong);
     const asked = lookFor(input);
     if (typeof asked === 'string') return fail(asked);
-    const look = { ...lookOf(hit.node), ...asked }; // what the block had throughout, unless this call asks for something else
+    const look = { ...lookOf(hit.node), ...asked }, held = { cols: hit.node.getAttribute('cols'), line: hit.node.getAttribute('colLine') }; // look and columns the block already had
     fragment(doc).insert(hit.index, [buildBlock(input, id)]);
     fragment(doc).delete(hit.index + 1, 1);
     const fresh = fragment(doc).get(hit.index);
-    if (fresh instanceof Y.XmlElement) applyLook(fresh, look); // a rewrite keeps the font, size, colour and alignment the block had throughout
+    if (fresh instanceof Y.XmlElement) { applyLook(fresh, look); if (held.cols === '2' || held.cols === '3') { fresh.setAttribute('cols', held.cols); if (held.line === 'on') fresh.setAttribute('colLine', 'on'); } }
     return { ok: true, message: `Replaced block ${id}`, changed: [id] };
   },
 };
@@ -321,7 +322,7 @@ export const editImage: DocTool<ImageEdit> = {
   },
 };
 
-export const DOC_TOOLS: DocTool[] = [readDocument, insertBlocks, replaceBlock, editText, editTable, editImage, format, deleteBlocks, moveBlock, readStylesTool, setStyleTool, readPageTool, setPageTool];
+export const DOC_TOOLS: DocTool[] = [readDocument, insertBlocks, replaceBlock, editText, editTable, editImage, format, deleteBlocks, moveBlock, readStylesTool, setStyleTool, readPageTool, setPageTool, readColumnsTool, setColumnsTool];
 
 /** Check the input, then run the tool as one transaction tagged with `origin`, so a whole run can be undone as one step. */
 export const applyTool = (doc: Y.Doc, name: string, input: unknown, origin: unknown): ToolResult => apply(DOC_TOOLS, doc, name, input, origin);
@@ -337,6 +338,7 @@ How to work:
 - For how text looks (font, size, colour, highlight, underline, strikethrough, alignment, line spacing, indents and paragraph spacing) use the format tool. It never changes the words, so prefer it over rewriting when only the look should change. Use ["all"] for the whole document. In the document listing, braces after a block's type show the formatting it already has. Indents and spacing are in inches and apply to a paragraph or heading, not to a list or a table.
 - To change how every Title, Heading, Subheading, Normal text or Quote looks, use read_styles and set_style. Direct formatting on text still wins over the named style.
 - To change page size, orientation or margins, use read_page and set_page. Margins are in inches.
+- To set 2 or 3 columns on a stretch, or to return it to 1 column, use read_columns and set_columns.
 - Figures that go together (a budget, a schedule, a comparison, a list of people with dates) belong in a table block, not a list of sentences. In the listing a table shows its rows and columns counted from 1. To change a table that exists, use edit_table for the one cell, row or column; do not rewrite the whole table.
 - A checklist is a list with boxes. Use type checklist. In the listing each item starts with [ ] or [x]. To tick or untick, replace_block the checklist with the same items and the new marks.
 - A picture is an image block. You can place one only when you have its address (one that starts with /api/assets/, or an https address the person gave); never invent one. Give it alt text. Use edit_image to change its size, position, caption or alt text.

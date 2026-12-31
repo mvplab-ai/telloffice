@@ -1,0 +1,25 @@
+# Doc columns
+
+A person sets two or three columns on a stretch from the Format menu, with an optional line between, and can return the stretch to one column. The agent stores the same attributes. The editor, print, HTML and Word show the column boxes. Reload keeps them.
+
+Recipe: docs-columns
+Covers: apps/web/src/DocEditor.tsx, apps/web/src/doc/parts.tsx, apps/web/src/doc/doc.css, packages/format-doc/src/columns.ts, packages/format-doc/src/tools.ts, packages/format-doc/src/docx.ts, packages/format-doc/src/model.ts
+
+## How to get to it (user POV)
+
+- Select the blocks, or click in a block, then choose **Format** > **Two columns**, **Three columns**, or **One column**. Ask the agent to call `set_columns`.
+
+## Driving it with Playwright
+
+Preconditions: doctor reports a healthy demo server.
+
+- **Hand.** Select the stretch. Format > Two columns with a line. The editor shows a `.colset` with `column-count` 2, gap 48 px, `column-fill` balance, a solid column rule, the first block narrower than the wrap, and the last block to the right of the first.
+- **Undo.** Undo removes the column box.
+- **Three.** Format > Three columns. `column-count` is 3 and the last block sits to the right of the first.
+- **Agent.** `set_columns` with count 2 and line true. `read_columns` and `read_document` name `2 columns, line between`. A second editor shows `data-cols="2"`.
+- **Print, HTML, Word.** Print media keeps the two-column boxes. The HTML download wraps the stretch and shows the same boxes. Word export has `w:num="2"` and `w:val="continuous"`.
+- **Reload, paste, clear.** Reload keeps two columns. Pasted HTML with CSS `column-count` and no `data-cols` stays one column. `set_columns` count 1 removes the wrap. Count 4 returns 400.
+
+## Gotchas
+
+- Assert computed `column-count`, gap, fill and the first and last block boxes. Leave 600 ms between the hand change and Undo.

@@ -6,7 +6,7 @@
 // editor has no block for comes in as plain paragraphs, so a file never fails for being unusual.
 import * as Y from 'yjs';
 import { strFromU8, unzipSync } from 'fflate';
-import { AlignmentType, BorderStyle, Document, ExternalHyperlink, HeadingLevel, ImageRun, LevelFormat, LineRuleType, Packer, PageBreak, PageOrientation, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType, type IParagraphOptions, type IRunOptions, type ParagraphChild } from 'docx';
+import { AlignmentType, BorderStyle, Document, ExternalHyperlink, HeadingLevel, ImageRun, LevelFormat, LineRuleType, Packer, PageBreak, PageOrientation, Paragraph, SectionType, ShadingType, Table, TableCell, TableRow, TextRun, WidthType, type IParagraphOptions, type IRunOptions, type ParagraphChild } from 'docx';
 import type { FileContext } from '@telloffice/kernel/kit';
 import { fontCss, fontName } from '@telloffice/kernel/look';
 import type { DeltaOp } from './inline.ts';
@@ -16,6 +16,7 @@ import { readStyles, type StyleDef } from './styles.ts';
 import { pageIsDefault, pageTwips, readPage } from './page.ts';
 import { paraBoxFromTwips, paraBoxTwips, readParaBox, PARA_BOX, type ParaBox } from './format.ts';
 import { grid } from './table.ts';
+import { colRuns } from './columns.ts';
 
 /** The text width of a letter page with 1 inch margins, in CSS pixels (96 to the inch). Pictures and columns are measured against it. */
 const PAGE_PX = 624;
@@ -172,8 +173,14 @@ function wordPage(doc: Y.Doc) {
 
 /** The document as a Word file. A doc with no setting keeps a letter page with 1 inch margins. */
 export async function toDocx(doc: Y.Doc, ctx: FileContext): Promise<Uint8Array> {
-  const env: Env = { ctx, lists: 0 }, children: Block[] = [], sheet = readStyles(doc);
-  for (const node of topLevel(doc)) children.push(...await blocks(node, env));
+  const env: Env = { ctx, lists: 0 }, sheet = readStyles(doc);
+  const runs = colRuns(doc), sections = [];
+  for (const run of runs) {
+    const children: Block[] = [];
+    for (const id of run.ids) { const node = topLevel(doc).find(n => n.getAttribute('id') === id); if (node) children.push(...await blocks(node, env)); }
+    sections.push({ properties: { page: wordPage(doc), ...(runs.length > 1 || run.count > 1 ? { type: SectionType.CONTINUOUS, column: { count: run.count, space: 720, separate: run.line } } : {}) }, children: children.length ? children : [new Paragraph({})] });
+  }
+  if (!sections.length) sections.push({ properties: { page: wordPage(doc) }, children: [new Paragraph({})] });
   const heading = (size: number, bold: boolean, before: number, line: number) => ({ run: { size, bold, color: '141413', font: 'Georgia' }, paragraph: { spacing: { before, after: 180, line, lineRule: LineRuleType.AUTO } } });
   const overlay = (base: { size: number; bold: boolean; color: string; font: string }, def?: StyleDef) => ({
     size: def?.size ? Math.round(def.size * 2) : base.size,
@@ -223,7 +230,7 @@ export async function toDocx(doc: Y.Doc, ctx: FileContext): Promise<Uint8Array> 
       { reference: 'bullets', levels: levels(() => LevelFormat.BULLET, l => ['•', '◦', '▪'][l % 3]!) },
       { reference: 'numbers', levels: levels(l => [LevelFormat.DECIMAL, LevelFormat.LOWER_LETTER, LevelFormat.LOWER_ROMAN][l % 3]!, l => `%${l + 1}.`) },
     ] },
-    sections: [{ properties: { page: wordPage(doc) }, children: children.length ? children : [new Paragraph({})] }],
+    sections,
   });
   return new Uint8Array(await Packer.toBuffer(file));
 }
@@ -474,8 +481,9 @@ export async function fromDocx(bytes: Uint8Array, doc: Y.Doc, ctx: FileContext):
   for (const a of all(numbering, 'w:abstractNum')) abstract[a.attrs['w:abstractNumId'] ?? ''] = Object.fromEntries(all(a, 'w:lvl').map(l => [Number(l.attrs['w:ilvl'] ?? 0), !/^(bullet|none)$/.test(val(l, 'w:numFmt') ?? 'decimal')]));
   for (const n of all(numbering, 'w:num')) { const levels = abstract[val(n, 'w:abstractNumId') ?? '']; if (n.attrs['w:numId'] && levels) pack.nums[n.attrs['w:numId']] = levels; }
 
-  const out: Y.XmlElement[] = [], items = flow(body).map(x => (x.name === 'w:tbl' ? x : paraOf(x, pack)));
+  const out: Y.XmlElement[] = [];
   const isPara = (v: X | Para | undefined): v is Para => !!v && 'segs' in v;
+  const take = async (items: (X | Para)[]) => {
   for (let i = 0; i < items.length;) {
     const it = items[i]!;
     if (!isPara(it)) { out.push(await tableEl(it, pack)); i++; continue; }
@@ -519,5 +527,15 @@ export async function fromDocx(bytes: Uint8Array, doc: Y.Doc, ctx: FileContext):
     if (words(it).trim()) out.push(it.kind === 'h' ? paraEl(it, 'heading', { level: it.level }) : paraEl(it));
     i++;
   }
+  };
+  let chunk: X[] = [];
+  const flush = async (sect?: X) => {
+    const start = out.length, cols = kid(sect, 'w:cols'), n = Number(cols?.attrs['w:num'] ?? 1), count = n === 2 || n === 3 ? n : 1, line = /^(1|true|on)$/i.test(cols?.attrs['w:sep'] ?? '');
+    await take(flow({ name: '#s', attrs: {}, kids: chunk, text: '' }).map(x => (x.name === 'w:tbl' ? x : paraOf(x, pack))));
+    if (count > 1) for (let i = start; i < out.length; i++) { out[i]!.setAttribute('cols', String(count)); if (line) out[i]!.setAttribute('colLine', 'on'); }
+    chunk = [];
+  };
+  for (const k of body.kids) { if (k.name === 'w:sectPr') { await flush(k); continue; } chunk.push(k); const sect = k.name === 'w:p' ? kid(kid(k, 'w:pPr'), 'w:sectPr') : undefined; if (sect) await flush(sect); }
+  if (chunk.length) await flush(undefined);
   doc.transact(() => { if (out.length) fragment(doc).insert(fragment(doc).length, out); ensureIds(doc); });
 }
