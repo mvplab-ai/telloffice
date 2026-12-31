@@ -1,6 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { inflateSync } from 'node:zlib';
 import {
   PNG, api, armSaveWatch, assertGridValue, assertWorkbook, blankFile, downloadNamed, openHome, putCell,
   setBasicAuth, startIsolated, statusOf, stopIsolated, stubPrint, unzipText, waitSaved, waitSavedAfterEdit,
@@ -1109,6 +1110,106 @@ export const moreRecipes = {
     await page.getByLabel('Replace', { exact: true }).fill('hi');
     await page.getByRole('button', { name: 'Replace', exact: true }).click();
     if (!(await editor.innerHTML()).includes('<strong>hi</strong>')) throw new Error(`Bold was lost after replace: ${await editor.innerHTML()}`);
+  },
+
+  async 'docs-page'({ page, state, caption }) {
+    const box = target => target.locator('article.doc').evaluate(el => {
+      const s = getComputedStyle(el), body = el.querySelector('.ProseMirror');
+      return { width: parseFloat(s.width), padT: parseFloat(s.paddingTop), padR: parseFloat(s.paddingRight), padB: parseFloat(s.paddingBottom), padL: parseFloat(s.paddingLeft), content: body ? parseFloat(getComputedStyle(body).width) : 0 };
+    });
+    const assertBox = async (width, pad, label, target = page) => {
+      const got = await box(target);
+      for (const [k, want] of [['width', width], ['padT', pad], ['padR', pad], ['padB', pad], ['padL', pad], ['content', width - pad * 2]]) {
+        if (Math.abs(got[k] - want) > 1) throw new Error(`${label} ${k} was ${got[k]}, expected ${want}`);
+      }
+    };
+    const firstLine = target => target.evaluate(() => {
+      const p = document.querySelector('[aria-label="Document"] p'), text = p?.textContent ?? '', node = p?.firstChild;
+      if (!p || !node || node.nodeType !== Node.TEXT_NODE) return '';
+      const r = document.createRange(); r.setStart(node, 0);
+      let end = 0;
+      for (let i = 1; i <= text.length; i++) { r.setEnd(node, i); if (r.getClientRects().length > 1) break; end = i; }
+      return text.slice(0, end);
+    });
+    await caption('Create a doc and confirm the default Letter page');
+    await page.goto(state.url, { waitUntil: 'domcontentloaded' });
+    const made = await api(state, '/files', { json: { name: 'Page setup', format: 'doc' } });
+    if (made.status !== 201) throw new Error(`Create file status ${made.status}`);
+    const tab = made.body.tabs[0].id;
+    const line = 'The quarterly plan is ready for the board and this longer sentence must wrap at the same word on the page and on paper even when the sheet is landscape with unequal margins on the left and the right.';
+    const wrote = await api(state, `/tabs/${tab}/parts`, { json: { parts: [{ type: 'paragraph', text: line }] } });
+    if (wrote.status !== 200) throw new Error(`Write parts status ${wrote.status} ${JSON.stringify(wrote.body)}`);
+    await page.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
+    const editor = page.getByLabel('Document');
+    await editor.getByText(line, { exact: true }).waitFor();
+    await assertBox(816, 96, 'Default Letter page');
+    const defaultLine = await firstLine(page);
+    if (!defaultLine || defaultLine === line || !line.startsWith(defaultLine)) throw new Error(`Default first line was ${JSON.stringify(defaultLine)}`);
+    await caption('Change page setup by hand to A4 portrait with 0.75 inch margins');
+    await page.getByRole('button', { name: 'File', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Page setup', exact: true }).click();
+    await page.getByRole('heading', { name: 'Page setup', exact: true }).waitFor();
+    await page.locator('#page-size').selectOption('a4');
+    await page.locator('#page-orient').selectOption('portrait');
+    for (const id of ['#page-top', '#page-bottom', '#page-left', '#page-right']) await page.locator(id).fill('0.75');
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: 'Apply', exact: true }).click();
+    await waitSavedAfterEdit(page);
+    const a4w = 594.96 * 96 / 72, a4h = 841.92 * 96 / 72;
+    const pdfFirst = async () => {
+      const raw = Buffer.from(await page.pdf({ preferCSSPageSize: true })).toString('latin1');
+      const streams = [...raw.matchAll(/stream\r?\n([\s\S]*?)endstream/g)].map(m => { try { return inflateSync(Buffer.from(m[1], 'latin1')).toString('latin1'); } catch { return m[1]; } });
+      const map = new Map();
+      for (const cmap of streams.filter(s => s.includes('begincmap'))) {
+        for (const block of cmap.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) for (let i = parseInt(m[1], 16); i <= parseInt(m[2], 16); i++) map.set(i.toString(16).toUpperCase().padStart(m[1].length, '0'), String.fromCharCode(parseInt(m[3], 16) + i - parseInt(m[1], 16)));
+        for (const block of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) map.set(m[1].toUpperCase(), String.fromCharCode(parseInt(m[2], 16)));
+      }
+      const block = /BT([\s\S]*?)ET/.exec(streams.find(s => s.includes('BT') && s.includes('Tj')) ?? '')?.[1] ?? '';
+      return [...block.matchAll(/<([0-9A-Fa-f]+)>/g)].map(m => map.get(m[1].toUpperCase()) ?? '').join('').trimEnd();
+    };
+    await assertBox(a4w, 72, 'Hand A4 portrait');
+    const handLine = await firstLine(page);
+    if (!handLine || handLine === defaultLine) throw new Error(`Hand A4 first line stayed ${JSON.stringify(handLine)}`);
+    await caption('Change page setup through the agent path to A4 landscape with 0.5 inch margins');
+    const agent = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'set_page', input: { orientation: 'landscape', margin: 0.5 } }] } });
+    if (agent.status !== 200) throw new Error(`set_page status ${agent.status} ${JSON.stringify(agent.body)}`);
+    await page.waitForFunction(want => Math.abs(parseFloat(getComputedStyle(document.querySelector('article.doc')).width) - want) < 1, a4h);
+    await assertBox(a4h, 48, 'Agent A4 landscape');
+    const agentLine = await firstLine(page);
+    if (!agentLine || agentLine === handLine) throw new Error(`Agent landscape first line stayed ${JSON.stringify(agentLine)}`);
+    await caption('A second editor shows the same page width and margins');
+    const other = await page.context().newPage();
+    await other.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
+    await other.getByLabel('Document').getByText(line, { exact: true }).waitFor();
+    await assertBox(a4h, 48, 'Second editor', other);
+    await other.close();
+    await caption('Print A4 landscape to PDF and match the first screen line');
+    const landScreen = await firstLine(page), landPdf = await pdfFirst();
+    if (!landScreen || landPdf !== landScreen.trimEnd()) throw new Error(`A4 landscape wrap screen ${JSON.stringify(landScreen)} PDF ${JSON.stringify(landPdf)}`);
+    const portrait = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'set_page', input: { orientation: 'portrait', top: 0.5, right: 1.75, bottom: 1.25, left: 0.35 } }] } });
+    if (portrait.status !== 200) throw new Error(`portrait set_page status ${portrait.status}`);
+    await page.waitForFunction(want => Math.abs(parseFloat(getComputedStyle(document.querySelector('article.doc')).width) - want) < 1, a4w);
+    const portScreen = await firstLine(page), portPdf = await pdfFirst();
+    if (!portScreen || portPdf !== portScreen.trimEnd()) throw new Error(`A4 portrait wrap screen ${JSON.stringify(portScreen)} PDF ${JSON.stringify(portPdf)}`);
+    await caption('Undo the agent change and confirm the hand page setup returns');
+    await page.waitForTimeout(600);
+    const activity = await openActivity(page);
+    await armSaveWatch(page);
+    await activity.getByRole('button', { name: 'Undo', exact: true }).first().click();
+    await page.waitForFunction(want => Math.abs(parseFloat(getComputedStyle(document.querySelector('article.doc')).width) - want) < 1, a4h);
+    await activity.getByRole('button', { name: 'Undo', exact: true }).first().click();
+    await page.waitForFunction(want => Math.abs(parseFloat(getComputedStyle(document.querySelector('article.doc')).width) - want) < 1, a4w);
+    await statusOf(page).filter({ hasText: /^Saved$/ }).waitFor({ timeout: 15000 });
+    await assertBox(a4w, 72, 'Undo A4 portrait');
+    await page.reload({ waitUntil: 'networkidle' });
+    await editor.getByText(line, { exact: true }).waitFor();
+    await assertBox(a4w, 72, 'Reload A4 portrait');
+    const read = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'read_page', input: {} }] } });
+    if (read.status !== 200) throw new Error(`read_page status ${read.status} ${JSON.stringify(read.body)}`);
+    const message = read.body.results?.[0]?.message ?? '';
+    if (message !== 'A4, portrait, margins 0.75 in top, 0.75 in right, 0.75 in bottom, 0.75 in left') throw new Error(`read_page after reload was ${JSON.stringify(message)}`);
+    const bad = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'set_page', input: { size: 'Legal' } }] } });
+    if (bad.status !== 400) throw new Error(`Invalid set_page status ${bad.status}`);
   },
 
   async password({ page, context, caption }) {

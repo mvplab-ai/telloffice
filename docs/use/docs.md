@@ -27,7 +27,7 @@ In an open doc, **File** > **New doc** makes a new empty doc.
 | Header | Top | Shows **Files**, the file name, the save status, the menu bar and the tabs of the file. |
 | Toolbar | Below the header | Has the controls for text, tables and pictures. |
 | Outline | Left | Lists the headings. Click a heading to go to it. |
-| Page | Centre | Shows the doc on a letter-size page. |
+| Page | Centre | Shows the doc on the page of that doc. A new doc uses Letter, portrait, with margins of 1 inch. |
 | Word count | Bottom left of the page area | Shows the number of words in the doc. |
 | Instruction box | Bottom | Sends an instruction to the agent. |
 | Side panel | Right | Shows **Activity** or **Comments**. |
@@ -59,6 +59,7 @@ The zoom control in the toolbar has these steps: 50%, 75%, 90%, 100%, 125%, 150%
 | **Download as Markdown (.md)** | Saves the doc as a Markdown file. |
 | **Download as web page (.html)** | Saves the doc as 1 HTML file with its pictures inside. The named styles of the doc are in the file. |
 | **Download as plain text (.txt)** | Saves only the text. |
+| **Page setup** | Sets the page size, the orientation and the margins of this doc. |
 | **Print or save as PDF** | Opens the print window of the browser. |
 
 ### Edit
@@ -316,13 +317,25 @@ Select text, and click **Comment on the selection** in the toolbar. Refer to [Co
 
 The Home screen has 8 doc templates, for example **Project proposal** and **Meeting notes**. Refer to [Templates](templates.md).
 
+## Page setup
+
+Each doc keeps its own page size, orientation and margins. A doc with no setting uses Letter, portrait, and margins of 1 inch.
+
+1. Click **File** > **Page setup**.
+2. Select **Letter** or **A4**.
+3. Select **Portrait** or **Landscape**.
+4. Type each margin in inches, from 0.25 to 2.
+5. Click **Apply**.
+
+The page on screen takes the new width and margins. One **Undo** reverts the change. A person who can only read the doc cannot change the page setup. The agent uses the same setting.
+
 ## Print and PDF
 
 1. Click **File** > **Print or save as PDF**. As an alternative, press Ctrl+P (⌘P on a Mac).
 2. In the print window of the browser, select your printer. For a PDF, select the option of your browser that saves a PDF.
 3. Start the print.
 
-The print shows only the doc, with margins of 1 inch. It does not show the menus, the toolbar or the side panel.
+The print shows only the doc. It uses the page size, the orientation and the margins of that doc. It does not show the menus, the toolbar or the side panel.
 
 ## Find and replace
 
@@ -341,7 +354,6 @@ The agent uses the same matching. Ask it to replace text, and say if the case or
 
 These items are not built:
 
-- Page size and margins
 - Page breaks
 - Headers, footers and page numbers
 - Footnotes

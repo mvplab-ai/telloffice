@@ -35,7 +35,7 @@ export function docThumb(doc: Y.Doc, max = 16): DocThumbLine[] {
 
 export const docKit: FormatKit = {
   format: 'doc',
-  roots: [{ name: 'default', kind: 'xml' }, { name: 'styles', kind: 'map' }],
+  roots: [{ name: 'default', kind: 'xml' }, { name: 'styles', kind: 'map' }, { name: 'page', kind: 'map' }],
   tools: DOC_TOOLS,
   system: DOC_SYSTEM_PROMPT,
   outline,
