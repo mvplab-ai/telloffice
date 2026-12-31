@@ -7,6 +7,7 @@ import type * as Y from 'yjs';
 import { readPage, type PageSetup } from '@telloffice/format-doc';
 
 export const PAGE_GAP = 28;
+const TOL = 2, FIT = 0.5;
 const pageKey = new PluginKey<DecorationSet>('pageBoxes');
 export interface PageStorage { count: number; here: number }
 export interface Frag { pos: number; top: number; bot: number; br?: boolean; block?: number; row?: boolean; tall?: boolean }
@@ -22,29 +23,37 @@ export function paperPx(setup: PageSetup): PaperBox & { w: number; right: number
 
 export function planPages(frags: Frag[], box: PaperBox, gap = PAGE_GAP): { gaps: Gap[]; pages: number } {
   const content = box.h - box.top - box.bottom;
-  let pages = 1, limit = box.h - box.bottom;
+  let pages = 1, pageTop = box.top, limit = box.h - box.bottom, fresh = true;
   const gaps: Gap[] = [];
   const open = (pos: number, flow: number) => {
     gaps.push({ pos, h: Math.max(0, limit - flow) + box.bottom + gap + box.top });
     pages++;
+    pageTop = flow;
     limit = flow + content;
+    fresh = true;
   };
+  const atStart = (top: number) => fresh || top <= pageTop + TOL;
   for (let i = 0; i < frags.length; i++) {
     const f = frags[i]!;
-    if (f.br) { open(f.pos, f.bot); continue; }
-    if (f.tall && f.row && f.top > limit - content + 0.5 && limit - f.top < content - 0.5) open(f.pos, f.top);
-    if (!(f.bot > limit + 0.5 && f.top > limit - content + 0.5)) continue;
+    if (f.br) { if (i < frags.length - 1) open(f.pos, f.bot); continue; }
+    if (f.tall && f.row) {
+      let end = i;
+      while (end + 1 < frags.length && frags[end + 1]!.block === f.block) end++;
+      if (frags[end]!.bot > limit + FIT && !atStart(f.top)) open(f.pos, f.top);
+    }
+    if (f.bot <= limit + FIT) { fresh = false; continue; }
     let start = i;
     while (start > 0 && frags[start - 1]!.block === f.block && !frags[start - 1]!.br) start--;
     let end = i + 1;
     while (end < frags.length && frags[end]!.block === f.block && !frags[end]!.br) end++;
-    const kept = i - start, rest = end - i;
-    const startedHere = frags[start]!.top > limit - content - 0.5;
+    const kept = i - start, rest = end - i, startedHere = frags[start]!.top >= pageTop - TOL;
     let at = f;
-    if (!f.row && startedHere && kept > 0 && kept < 2) at = frags[start]!;
-    else if (!f.row && rest < 2 && kept >= 2) at = frags[Math.max(start, end - 2)]!;
-    if (at.top > limit - content + 0.5) open(at.pos, at.top);
-    if (f.bot > limit + 0.5 && at !== f) i--;
+    if (!f.row && !f.tall && startedHere && kept > 0 && kept < 2) at = frags[start]!;
+    else if (!f.row && !f.tall && rest < 2 && kept >= 2) at = frags[Math.max(start, end - 2)]!;
+    if (at !== f && atStart(at.top)) at = f;
+    if (!atStart(at.top)) open(at.pos, at.top);
+    fresh = false;
+    if (f.bot > limit + FIT && at !== f) i--;
   }
   return { gaps, pages };
 }
@@ -96,7 +105,7 @@ function collect(view: EditorView, article: HTMLElement, content: number): Frag[
         if (rowDom instanceof HTMLElement) {
           const r = rowDom.getBoundingClientRect();
           const top = flowY(article, r.top), bot = flowY(article, r.bottom);
-          if (bot - top <= content + 0.5) out.push({ pos: rowPos, top, bot, block: id, row: true });
+          if (bot - top <= content + FIT) out.push({ pos: rowPos, top, bot, block: id, row: true });
           else linesOf(rowDom).forEach((line, n) => {
             const p = [...rowDom.querySelectorAll('p')].find(el => line.top >= el.getBoundingClientRect().top - 1 && line.top < el.getBoundingClientRect().bottom + 1);
             out.push({ pos: n ? (p ? view.posAtDOM(p, 0) : rowPos + 1) : rowPos, ...lineBox(rowDom, line, article), block: rowPos, row: !n, tall: true });
@@ -108,7 +117,7 @@ function collect(view: EditorView, article: HTMLElement, content: number): Frag[
     }
     if (node.type.name === 'image' || node.type.name === 'horizontalRule') {
       const r = dom.getBoundingClientRect();
-      out.push({ pos: offset, top: flowY(article, r.top), bot: flowY(article, r.bottom), block: id });
+      out.push({ pos: offset, top: flowY(article, r.top), bot: flowY(article, r.bottom), block: id, row: true });
       return;
     }
     const lines = linesOf(dom);
@@ -139,9 +148,7 @@ function hereOf(view: EditorView, pages: number): number {
   const article = view.dom.closest('article.doc');
   if (!(article instanceof HTMLElement)) return 1;
   const y = view.coordsAtPos(view.state.selection.head).top;
-  let here = 1;
-  for (const gap of article.querySelectorAll('.pgap')) if ((gap as HTMLElement).getBoundingClientRect().bottom <= y + 1) here++;
-  return Math.min(Math.max(here, 1), pages);
+  return Math.min(pages, 1 + [...article.querySelectorAll('.pgap')].filter(gap => (gap as HTMLElement).getBoundingClientRect().bottom <= y + 1).length);
 }
 
 function layout(view: EditorView, ydoc: Y.Doc, storage: PageStorage) {

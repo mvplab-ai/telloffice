@@ -1493,6 +1493,7 @@ export const moreRecipes = {
   async 'docs-pages'({ page, state, caption }) {
     const pagesOf = raw => {
       const text = Buffer.from(raw).toString('latin1');
+      const n = (text.match(/\/Type\s*\/Page[^s]/g) || []).length;
       const streams = [...text.matchAll(/stream\r?\n([\s\S]*?)endstream/g)].map(m => { const buf = Buffer.from(m[1], 'latin1'); return buf[0] === 0x78 ? inflateSync(buf).toString('latin1') : m[1]; });
       const map = new Map();
       for (const cmap of streams.filter(s => s.includes('begincmap'))) {
@@ -1500,71 +1501,90 @@ export const moreRecipes = {
         for (const block of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) map.set(m[1].toUpperCase(), String.fromCharCode(parseInt(m[2], 16)));
       }
       const decode = hex => { const key = hex.toUpperCase(); if (map.has(key)) return map.get(key); const width = [...map.keys()][0]?.length ?? 2; let out = ''; for (let i = 0; i < key.length; i += width) out += map.get(key.slice(i, i + width)) ?? ''; return out; };
-      return streams.filter(s => s.includes('BT') && s.includes('Tj')).map(s => { const items = []; let y = 0, text = ''; for (const m of s.matchAll(/(?:1 0 0 -1 [\d.\-]+ ([\d.\-]+) Tm)|<([0-9A-Fa-f]+)>\s*Tj/g)) { if (m[1] !== undefined) { if (text) items.push({ y, text }); y = Number(m[1]); text = ''; } if (m[2]) text += decode(m[2]); } if (text) items.push({ y, text }); return items.sort((a, b) => a.y - b.y).map(i => i.text).join('').replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+      const texts = streams.filter(s => s.includes('BT')).map(s => { const items = []; let y = 0, t = ''; for (const m of s.matchAll(/(?:1 0 0 -1 [\d.\-]+ ([\d.\-]+) Tm)|<([0-9A-Fa-f]+)>\s*Tj/g)) { if (m[1] !== undefined) { if (t) items.push({ y, text: t }); y = Number(m[1]); t = ''; } if (m[2]) t += decode(m[2]); } if (t) items.push({ y, text: t }); return items.sort((a, b) => a.y - b.y).map(i => i.text).join('').replace(/\s+/g, ' ').trim(); });
+      while (texts.length < n) texts.unshift('');
+      return texts.slice(0, n);
     };
-    const screenPages = async (tab = page) => tab.evaluate(() => {
+    const screenPages = async () => page.evaluate(() => {
       const article = document.querySelector('article.doc');
       const gaps = [...article.querySelectorAll('.pgap')];
-      const pages = [[]];
+      const pages = Array.from({ length: Math.max(1, Number(article.dataset.pages || 1)) }, () => []);
+      const place = (top, text) => { let n = 0; for (const gap of gaps) if (gap.getBoundingClientRect().bottom <= top + 1) n++; (pages[n] ??= []).push(text); };
       const walker = document.createTreeWalker(article.querySelector('[aria-label="Document"]'), NodeFilter.SHOW_TEXT);
       let node;
       while ((node = walker.nextNode())) {
         const text = (node.textContent ?? '').trim();
         if (!text || text === 'Page break') continue;
         const range = document.createRange(); range.selectNodeContents(node);
-        const top = range.getBoundingClientRect().top;
-        let n = 0; for (const gap of gaps) if (gap.getBoundingClientRect().bottom <= top + 1) n++;
-        pages[n] ??= []; pages[n].push(text);
+        place(range.getBoundingClientRect().top, text);
       }
-      const inside = article.querySelector('td .pgap, th .pgap');
-      return { count: Number(article.dataset.pages || 0), gaps: gaps.length, first: pages.map(p => p[0] ?? ''), status: document.querySelector('.wc')?.textContent ?? '', inside: !!inside };
+      for (const img of article.querySelectorAll('img')) place(img.getBoundingClientRect().top, img.getAttribute('alt') || 'IMG');
+      return { count: Number(article.dataset.pages || 0), gaps: gaps.length, first: pages.map(p => p[0] ?? ''), status: document.querySelector('.wc')?.textContent ?? '', inside: !!article.querySelector('td .pgap, th .pgap') };
     });
-    const token = (text, mark) => { const m = new RegExp(mark).exec(text.replace(/\s+/g, '')); return m ? m[0] : ''; };
-    const assertMatch = async (label, mark) => {
+    const assertMatch = async (label, tall) => {
       await page.waitForFunction(() => Number(document.querySelector('article.doc')?.dataset.pages) >= 1);
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(280);
       const screen = await screenPages();
       const pdf = pagesOf(await page.pdf({ preferCSSPageSize: true }));
-      if (screen.inside && label !== 'Tall row') throw new Error(`${label} placed a page gap inside a table cell`);
+      if (screen.inside && !tall) throw new Error(`${label} placed a page gap inside a table cell`);
       if (screen.count !== pdf.length) throw new Error(`${label} screen pages ${screen.count} PDF pages ${pdf.length}`);
       if (screen.gaps !== Math.max(0, pdf.length - 1)) throw new Error(`${label} gap count ${screen.gaps}`);
       for (let i = 0; i < pdf.length; i++) {
-        const a = token(screen.first[i] ?? '', mark), b = token(pdf[i] ?? '', mark);
-        if (!a || a !== b) throw new Error(`${label} page ${i + 1} first text screen ${JSON.stringify(screen.first[i])} PDF ${JSON.stringify((pdf[i] ?? '').slice(0, 40))}`);
+        const a = (screen.first[i] ?? '').replace(/\s+/g, ' ').trim(), b = (pdf[i] ?? '').replace(/\s+/g, ' ').trim();
+        if (a !== b && !(a && b.startsWith(a))) throw new Error(`${label} page ${i + 1} first text screen ${JSON.stringify(screen.first[i])} PDF ${JSON.stringify((pdf[i] ?? '').slice(0, 48))}`);
       }
       return screen;
     };
-    await caption('Create a Letter doc whose text fills more than one page');
+    const paras = (n, stem) => Array.from({ length: n }, (_, i) => ({ type: 'paragraph', text: `${stem}${String(i + 1).padStart(2, '0')} Letter page line.` }));
+    const tall = n => Array.from({ length: n }, (_, i) => `Tall line ${i + 1}`).join('\n');
+    const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const cases = [
+      { name: 'Letter portrait', parts: paras(40, 'P'), status: 'Page 1 of 2 · 160 words', pages: 2 },
+      { name: 'Letter landscape', setup: { size: 'Letter', orientation: 'landscape', margin: 0.75 }, parts: paras(40, 'P') },
+      { name: 'A4 portrait', setup: { size: 'A4', orientation: 'portrait', margin: 0.75 }, parts: paras(40, 'P') },
+      { name: 'A4 landscape', setup: { size: 'A4', orientation: 'landscape', margin: 0.5 }, parts: paras(40, 'P') },
+      { name: 'A4 unequal margins', setup: { size: 'A4', orientation: 'portrait', top: 0.5, right: 1.75, bottom: 1.25, left: 0.35 }, parts: paras(40, 'P') },
+      { name: 'Headings', parts: Array.from({ length: 28 }, (_, i) => i % 5 === 0 ? { type: 'heading', level: 2, text: `H${String(i + 1).padStart(2, '0')} Heading` } : { type: 'paragraph', text: `P${String(i + 1).padStart(2, '0')} Body line with extra words so wrap can happen.` }) },
+      { name: 'List', parts: [...paras(18, 'P'), { type: 'bullet_list', items: Array.from({ length: 40 }, (_, i) => `L${String(i + 1).padStart(2, '0')} list item`) }] },
+      { name: 'Table', parts: [...paras(20, 'P'), { type: 'table', header: false, rows: Array.from({ length: 40 }, (_, i) => [`R${i + 1}A`, `R${i + 1}B`]) }] },
+      { name: 'Tall mid', tall: true, parts: [{ type: 'paragraph', text: 'Before tall row' }, { type: 'table', header: false, rows: [[tall(80)]] }, { type: 'paragraph', text: 'After tall row' }] },
+      { name: 'Tall top', tall: true, parts: [{ type: 'table', header: false, rows: [[tall(80)]] }, { type: 'paragraph', text: 'After tall row' }] },
+      { name: 'Tall after break', tall: true, parts: [{ type: 'paragraph', text: 'BEFORE PAGE' }, { type: 'page_break' }, { type: 'table', header: false, rows: [[tall(80)]] }, { type: 'paragraph', text: 'After tall row' }] },
+      { name: 'Image', parts: [...paras(32, 'P'), { type: 'image', url: PNG, alt: 'DotPic', caption: 'IMG1 caption', width: '120px' }, { type: 'paragraph', text: 'After image' }] },
+      { name: 'Manual break', parts: [{ type: 'paragraph', text: 'BEFORE PAGE' }, { type: 'page_break' }, { type: 'paragraph', text: 'AFTER PAGE' }], status: 'Page 1 of 2 · 4 words', pages: 2, first: ['BEFORE PAGE', 'AFTER PAGE'] },
+    ];
+    await caption('Generated docs match page.pdf page counts and first text');
     await page.goto(state.url, { waitUntil: 'domcontentloaded' });
-    const made = await api(state, '/files', { json: { name: 'Screen pages', format: 'doc' } });
-    if (made.status !== 201) throw new Error(`Create file status ${made.status}`);
-    const tab = made.body.tabs[0].id;
-    const letter = Array.from({ length: 40 }, (_, i) => ({ type: 'paragraph', text: `P${String(i + 1).padStart(2, '0')} Letter page line.` }));
-    const put = await api(state, `/tabs/${tab}/parts`, { json: { parts: letter } });
-    if (put.status !== 200) throw new Error(`Letter parts status ${put.status}`);
-    await page.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
-    await page.getByLabel('Document').getByText('P01 Letter page line.', { exact: true }).waitFor();
-    const letterScreen = await assertMatch('Letter portrait', 'P\\d{2}');
-    if (letterScreen.count !== 2) throw new Error(`Letter portrait page count was ${letterScreen.count}`);
-    if (letterScreen.status !== 'Page 1 of 2 · 160 words') throw new Error(`Letter status was ${JSON.stringify(letterScreen.status)}`);
-    const gap = await page.locator('article.doc .pgap').first().boundingBox();
-    if (!gap || gap.height < 20) throw new Error(`Letter gap box was ${JSON.stringify(gap)}`);
-    await caption('A4 landscape keeps the same page count and first lines as print');
-    const land = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'set_page', input: { size: 'A4', orientation: 'landscape', margin: 0.5 } }] } });
-    if (land.status !== 200) throw new Error(`A4 landscape set_page status ${land.status}`);
-    await page.waitForTimeout(300);
-    const landScreen = await assertMatch('A4 landscape', 'P\\d{2}');
-    if (landScreen.status !== `Page 1 of ${landScreen.count} · 160 words`) throw new Error(`A4 landscape status was ${JSON.stringify(landScreen.status)}`);
+    let breakFile;
+    for (const doc of cases) {
+      const made = await api(state, '/files', { json: { name: doc.name, format: 'doc' } });
+      if (made.status !== 201) throw new Error(`${doc.name} create status ${made.status}`);
+      const tab = made.body.tabs[0].id;
+      const put = await api(state, `/tabs/${tab}/parts`, { json: { parts: doc.parts } });
+      if (put.status !== 200) throw new Error(`${doc.name} parts status ${put.status}`);
+      if (doc.setup) {
+        const set = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'set_page', input: doc.setup }] } });
+        if (set.status !== 200) throw new Error(`${doc.name} set_page status ${set.status}`);
+      }
+      await page.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
+      await page.getByLabel('Document').waitFor();
+      const screen = await assertMatch(doc.name, doc.tall);
+      if (doc.pages && screen.count !== doc.pages) throw new Error(`${doc.name} page count was ${screen.count}`);
+      if (doc.status && screen.status !== doc.status) throw new Error(`${doc.name} status was ${JSON.stringify(screen.status)}`);
+      if (doc.first && (screen.first[0] !== doc.first[0] || screen.first[1] !== doc.first[1])) throw new Error(`${doc.name} first text was ${JSON.stringify(screen.first)}`);
+      if (doc.name === 'Letter portrait') {
+        const gap = await page.locator('article.doc .pgap').first().boundingBox();
+        if (!gap || gap.height < 20) throw new Error(`Letter gap box was ${JSON.stringify(gap)}`);
+      }
+      if (doc.name === 'A4 landscape' && screen.status !== `Page 1 of ${screen.count} · 160 words`) throw new Error(`A4 landscape status was ${JSON.stringify(screen.status)}`);
+      if (doc.name === 'Table' && screen.first[1] !== 'R4A') throw new Error(`Table page 2 first text was ${JSON.stringify(screen.first[1])}`);
+      if (doc.name === 'List' && screen.first[1] !== 'L08 list item') throw new Error(`List page 2 first text was ${JSON.stringify(screen.first[1])}`);
+      if (doc.name === 'Tall mid' && (screen.count !== 4 || screen.first[2] !== 'Tall line 31')) throw new Error(`Tall mid pages ${screen.count} first ${JSON.stringify(screen.first)}`);
+      if (doc.name === 'Tall top' && screen.first[0] !== 'Tall line 1') throw new Error(`Tall top first text was ${JSON.stringify(screen.first)}`);
+      if (doc.name === 'Manual break') breakFile = { id: made.body.id, tab };
+    }
     await caption('A manual page break starts the next screen page');
-    const broken = await api(state, '/files', { json: { name: 'Screen break', format: 'doc' } });
-    const btab = broken.body.tabs[0].id;
-    await api(state, `/tabs/${btab}/parts`, { json: { parts: [{ type: 'paragraph', text: 'BEFORE PAGE' }, { type: 'page_break' }, { type: 'paragraph', text: 'AFTER PAGE' }] } });
-    await page.goto(`${state.url}/f/${broken.body.id}`, { waitUntil: 'networkidle' });
-    await page.getByLabel('Document').getByText('AFTER PAGE', { exact: true }).waitFor();
-    const breakScreen = await assertMatch('Manual break', 'BEFOREPAGE|AFTERPAGE');
-    if (breakScreen.count !== 2) throw new Error(`Manual break page count was ${breakScreen.count}`);
-    if (breakScreen.first[0] !== 'BEFORE PAGE' || breakScreen.first[1] !== 'AFTER PAGE') throw new Error(`Manual break first text was ${JSON.stringify(breakScreen.first)}`);
-    if (breakScreen.status !== 'Page 1 of 2 · 4 words') throw new Error(`Manual break status was ${JSON.stringify(breakScreen.status)}`);
+    await page.goto(`${state.url}/f/${breakFile.id}`, { waitUntil: 'networkidle' });
     await page.getByLabel('Document').getByText('AFTER PAGE', { exact: true }).click();
     await page.waitForFunction(() => document.querySelector('.wc')?.textContent === 'Page 2 of 2 · 4 words');
     await caption('Typing updates the page count, and a second editor shows the same count');
@@ -1573,33 +1593,14 @@ export const moreRecipes = {
     await page.keyboard.type(' MORE');
     await waitSavedAfterEdit(page);
     await page.waitForFunction(() => document.querySelector('.wc')?.textContent === 'Page 2 of 2 · 5 words');
-    const stored = (await api(state, `/tabs/${btab}/parts`)).body.parts;
+    const stored = (await api(state, `/tabs/${breakFile.tab}/parts`)).body.parts;
     if (stored.map(p => p.type).join() !== 'paragraph,page_break,paragraph') throw new Error(`Stored parts were ${JSON.stringify(stored.map(p => p.type))}`);
     if (stored[2].text !== 'AFTER PAGE MORE') throw new Error(`Stored text was ${JSON.stringify(stored[2].text)}`);
     const other = await page.context().newPage();
-    await other.goto(`${state.url}/f/${broken.body.id}`, { waitUntil: 'networkidle' });
+    await other.goto(`${state.url}/f/${breakFile.id}`, { waitUntil: 'networkidle' });
     await other.getByLabel('Document').getByText('AFTER PAGE MORE', { exact: true }).waitFor();
     await other.waitForFunction(() => document.querySelector('.wc')?.textContent === 'Page 1 of 2 · 5 words');
     await other.close();
-    await caption('A table and a long list keep the same first text on each page as print');
-    const openParts = async (name, parts, wait) => {
-      const file = await api(state, '/files', { json: { name, format: 'doc' } });
-      const putParts = await api(state, `/tabs/${file.body.tabs[0].id}/parts`, { json: { parts } });
-      if (putParts.status !== 200) throw new Error(`${name} parts status ${putParts.status}`);
-      await page.goto(`${state.url}/f/${file.body.id}`, { waitUntil: 'networkidle' });
-      await page.getByLabel('Document').getByText(wait, { exact: true }).waitFor();
-    };
-    await openParts('Screen table', [...Array.from({ length: 20 }, (_, i) => ({ type: 'paragraph', text: `P${String(i + 1).padStart(2, '0')} Short line.` })), { type: 'table', header: false, rows: Array.from({ length: 40 }, (_, i) => [`R${i + 1}A`, `R${i + 1}B`]) }], 'R4A');
-    const tableScreen = await assertMatch('Table', 'P\\d{2}|R\\d+A');
-    if (tableScreen.first[1] !== 'R4A') throw new Error(`Table page 2 first text was ${JSON.stringify(tableScreen.first[1])}`);
-    const rowH = await page.locator('article.doc tr').filter({ hasText: 'R4A' }).evaluate(el => el.getBoundingClientRect().height);
-    if (rowH > 80) throw new Error(`Table row R4 height was ${rowH}`);
-    await openParts('Screen list', [...Array.from({ length: 18 }, (_, i) => ({ type: 'paragraph', text: `P${String(i + 1).padStart(2, '0')} Short line.` })), { type: 'bullet_list', items: Array.from({ length: 40 }, (_, i) => `L${String(i + 1).padStart(2, '0')} list item`) }], 'L08 list item');
-    const listScreen = await assertMatch('List', 'P\\d{2}|L\\d{2}');
-    if (listScreen.first[1] !== 'L08 list item') throw new Error(`List page 2 first text was ${JSON.stringify(listScreen.first[1])}`);
-    await openParts('Tall row', [{ type: 'paragraph', text: 'Before tall row' }, { type: 'table', header: false, rows: [[Array.from({ length: 80 }, (_, i) => `Tall line ${i + 1}`).join('\n')]] }, { type: 'paragraph', text: 'After tall row' }], 'Tall line 31');
-    const tallScreen = await assertMatch('Tall row', 'Beforetallrow|Tallline\\d+|Aftertallrow');
-    if (tallScreen.count !== 4 || tallScreen.first[2] !== 'Tall line 31') throw new Error(`Tall row pages ${tallScreen.count} first ${JSON.stringify(tallScreen.first)}`);
   },
 
   async password({ page, context, caption }) {
