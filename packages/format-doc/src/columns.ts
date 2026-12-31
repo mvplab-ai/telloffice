@@ -1,4 +1,4 @@
-// Columns for a stretch of a doc. Each top-level block may store cols="2"|"3" and colLine="on". Absent means one column.
+// Columns for a stretch of a doc. One doc uses one count. Each top-level block may store cols="2"|"3" and colLine="on". Absent means one column.
 import * as Y from 'yjs';
 import { z } from 'zod';
 import { fail, type FormatTool, type ToolResult } from '@telloffice/kernel/kit';
