@@ -78,6 +78,8 @@ TellOffice keeps these items:
 - Tables, with their header row and cell colours
 - Pictures, with their size
 
+When you open a Word file, TellOffice keeps a page break as a page break.
+
 When you open a Word file, TellOffice does not keep these items:
 
 - Headers and footers
@@ -86,7 +88,7 @@ When you open a Word file, TellOffice does not keep these items:
 - Tracked changes
 - Text boxes
 - The comments of Word
-- Page size, margins and page breaks
+- Page size and margins
 
 Content that the Doc editor has no block for comes in as plain paragraphs. Thus a file with unusual content opens, but some of its layout is not kept.
 

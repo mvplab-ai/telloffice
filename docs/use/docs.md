@@ -86,6 +86,7 @@ The zoom control in the toolbar has these steps: 50%, 75%, 90%, 100%, 125%, 150%
 | **Comment** | Starts a comment on the selected text. It is available only when text is selected. |
 | **Link** | Makes the selected web address a link. |
 | **Divider** | Adds a horizontal line. |
+| **Page break** | Starts a new page. Ctrl+Enter (⌘Enter on a Mac) does the same. |
 | **Bulleted list** | Changes the block to a list with bullets, or back. |
 | **Numbered list** | Changes the block to a list with numbers, or back. |
 | **Quote** | Changes the block to a quote, or back. |
@@ -214,6 +215,7 @@ With a selection: `Highlight this in yellow`.
 - For a quote, click **Quote**.
 - For code inside a line, select the text and click **Code**. For a block of code, click **Insert** > **Code block**.
 - For a horizontal line, click **Divider**.
+- For a new page, click **Insert** > **Page break**, or press Ctrl+Enter (⌘Enter on a Mac). The editor shows a **Page break** marker. Select the marker and press Delete to remove it. One **Undo** puts it back or takes it away.
 
 ## Links
 
@@ -335,7 +337,7 @@ The page on screen takes the new width and margins. The Word download, the web p
 2. In the print window of the browser, select your printer. For a PDF, select the option of your browser that saves a PDF.
 3. Start the print.
 
-The print shows only the doc. It uses the page size, the orientation and the margins of that doc. It does not show the menus, the toolbar or the side panel.
+The print shows only the doc. It uses the page size, the orientation and the margins of that doc. It does not show the menus, the toolbar or the side panel. A page break starts a new printed page.
 
 ## Find and replace
 

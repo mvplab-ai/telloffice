@@ -52,6 +52,7 @@ TellOffice reads the main text of the document.
 | Font, size, text colour and highlight | |
 | Links to web, email and telephone addresses | Other types of link |
 | Alignment and line spacing | |
+| Page breaks | |
 
 For a document with tracked changes, TellOffice keeps the inserted text and leaves out the deleted text.
 
@@ -66,7 +67,7 @@ In a doc, select **File**, then **Download as Word (.docx)**.
 | Headings of levels 1 to 3 | Comments |
 | Paragraphs | SVG and WebP pictures. The text "[Picture: ...]" replaces each one. |
 | Bullet lists and numbered lists, with their levels | |
-| Quotes, code blocks and dividers | |
+| Quotes, code blocks, dividers and page breaks | |
 | Tables, with merged cells, the header row, cell fill and column widths that you set | |
 | Pictures of the types PNG, JPEG, GIF and BMP, with size, alignment, alternative text and caption | |
 | Bold, italic, underline, strikethrough, subscript and superscript | |
@@ -88,6 +89,7 @@ The Word file uses the page size, the orientation and the margins of the doc. A 
 | Quotes | |
 | Code blocks | |
 | Dividers | |
+| Page breaks, written as `<!-- page-break -->` | |
 | Tables | |
 | Pictures that are in the file itself as `data:` addresses. TellOffice stores them. | |
 | Pictures with a web address. TellOffice keeps the address, not the picture. | |
@@ -103,11 +105,11 @@ Markdown has no fonts, sizes or colours. The download leaves them out. A picture
 
 When you open a text file, each empty line starts a new paragraph. The file has no formatting, so the doc has none.
 
-When you download a doc as text (**File**, then **Download as plain text (.txt)**), the file has only the text. An empty line is between the parts of the doc. All formatting, tables as tables, and pictures are not kept.
+When you download a doc as text (**File**, then **Download as plain text (.txt)**), the file has only the text. An empty line is between the parts of the doc. A page break is the line `[page break]`. All formatting, tables as tables, and pictures are not kept.
 
 ## Web page (`.html`)
 
-In a doc, select **File**, then **Download as web page (.html)**. The download is one file. The pictures are in the file itself, so the file works without the server. The file uses the page size, the orientation and the margins of the doc. A doc with no setting keeps the earlier Letter layout. The file carries the named styles of the doc. Direct formatting still wins.
+In a doc, select **File**, then **Download as web page (.html)**. The download is one file. The pictures are in the file itself, so the file works without the server. The file uses the page size, the orientation and the margins of the doc. A doc with no setting keeps the earlier Letter layout. The file carries the named styles of the doc. Direct formatting still wins. A page break starts a new page when the file is printed.
 
 TellOffice does not open `.html` files.
 

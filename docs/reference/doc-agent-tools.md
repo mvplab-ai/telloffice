@@ -58,7 +58,7 @@ Add one or more new blocks, in order, after an existing block or at the start or
 | --- | --- | --- | --- |
 | `after` | text | Yes | Where to put it: the id of the block it should follow, or "start", or "end" |
 | `blocks` | list (minimum 1) of: object | Yes |  |
-| `blocks[].type` | one of `"paragraph"`, `"heading"`, `"bullet_list"`, `"numbered_list"`, `"quote"`, `"code"`, `"divider"`, `"table"`, `"image"` | Yes | Kind of block |
+| `blocks[].type` | one of `"paragraph"`, `"heading"`, `"bullet_list"`, `"numbered_list"`, `"quote"`, `"code"`, `"divider"`, `"page_break"`, `"table"`, `"image"` | Yes | Kind of block |
 | `blocks[].text` | text | No | Text for paragraph, heading, quote or code. Light Markdown is allowed inline: \*\*bold\*\*, \*italic\*, \~\~struck through\~\~, &lt;u&gt;underlined&lt;/u&gt;, \`code\`, \[label\](url). Do not put a leading # on headings |
 | `blocks[].level` | whole number (1 to 3) | No | Heading level 1 to 3. Only for headings |
 | `blocks[].items` | list of: text | No | List items, one string per item. Only for bullet\_list and numbered\_list. Start an item with two spaces to put it one level under the item before it |
@@ -81,7 +81,7 @@ Replace the whole content of one block, keeping its id and position. Use this to
 | --- | --- | --- | --- |
 | `id` | text | Yes |  |
 | `block` | object | Yes |  |
-| `block.type` | one of `"paragraph"`, `"heading"`, `"bullet_list"`, `"numbered_list"`, `"quote"`, `"code"`, `"divider"`, `"table"`, `"image"` | Yes | Kind of block |
+| `block.type` | one of `"paragraph"`, `"heading"`, `"bullet_list"`, `"numbered_list"`, `"quote"`, `"code"`, `"divider"`, `"page_break"`, `"table"`, `"image"` | Yes | Kind of block |
 | `block.text` | text | No | Text for paragraph, heading, quote or code. Light Markdown is allowed inline: \*\*bold\*\*, \*italic\*, \~\~struck through\~\~, &lt;u&gt;underlined&lt;/u&gt;, \`code\`, \[label\](url). Do not put a leading # on headings |
 | `block.level` | whole number (1 to 3) | No | Heading level 1 to 3. Only for headings |
 | `block.items` | list of: text | No | List items, one string per item. Only for bullet\_list and numbered\_list. Start an item with two spaces to put it one level under the item before it |
