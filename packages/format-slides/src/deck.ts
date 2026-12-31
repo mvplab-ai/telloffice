@@ -43,7 +43,7 @@ export function getSlide(doc: Y.Doc, id: string): Slide | null {
   return { id, layout: String(s.get('layout') ?? 'blank'), notes: String(s.get('notes') ?? ''), background: (s.get('background') as string | null) ?? null, parts: list, transition: transitionOf(s.get('transition')), steps: stepsOf(s.get('steps'), new Set(list.map(p => p.id))) };
 }
 /** A stored transition. Missing keeps the fade that present mode already used. Anything else unknown is none. */
-export function transitionOf(v: unknown): Transition { return v === 'none' || v === 'fade' || v === 'slide' ? v : v == null || v === '' ? 'fade' : 'none'; }
+export function transitionOf(v: unknown): Transition { return v === 'none' || v === 'fade' || v === 'slide' ? v : v == null ? 'fade' : 'none'; }
 /** Step ids that still name a part of this slide, in stored order, with repeats dropped. */
 export function stepsOf(v: unknown, ids: Set<string>): string[] {
   if (!Array.isArray(v)) return [];

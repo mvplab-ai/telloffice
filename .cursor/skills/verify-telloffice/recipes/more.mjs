@@ -757,8 +757,13 @@ export const moreRecipes = {
     await page.locator('.sl-stage').getByText('Later point', { exact: true }).waitFor();
     const bgAgain = await page.locator('.sl-page').first().evaluate(el => getComputedStyle(el).backgroundColor);
     if (bgAgain !== 'rgb(14, 22, 40)') throw new Error(`Midnight background after reload was ${bgAgain}`);
+    await page.getByRole('option', { name: 'Slide 1: Opening talk' }).click();
     await page.getByRole('button', { name: 'Present' }).click();
+    await page.getByRole('dialog', { name: 'Slide 1 of 2' }).waitFor();
+    await page.keyboard.press('ArrowRight');
     await page.getByRole('dialog', { name: 'Slide 2 of 2' }).waitFor();
+    const stored = await page.locator('.sl-show [data-transition]').getAttribute('data-transition');
+    if (stored !== 'slide') throw new Error(`Stored transition after reload was ${stored}`);
     if (await page.getByRole('dialog', { name: 'Slide 2 of 2' }).getByText('Later point', { exact: true }).count()) throw new Error('The step was lost after reload');
     await page.keyboard.press('Escape');
     await page.getByRole('dialog', { name: 'Slide 2 of 2' }).waitFor({ state: 'detached' });

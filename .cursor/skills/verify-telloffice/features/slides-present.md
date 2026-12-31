@@ -25,7 +25,7 @@ Preconditions: a blank deck is open.
 - **Step and transition.** Add a text box `Later point` on slide 2. Mark it as a step. Set Transition: slide.
 - **Present.** Choose Present. The dialog is `Slide 2 of 2`. The show is fullscreen. The slide frame is 1280 by 720. `Later point` is hidden, then ArrowRight shows it, ArrowLeft hides it. ArrowLeft opens slide 1. ArrowRight returns to slide 2 with transition `slide` and animation `sl-slide`. With reduced motion the animation is `none`. Escape closes the show on slide 2. F5 starts at slide 1. Ctrl+Enter starts at slide 2.
 - **Print.** Choose Print, or save as PDF. Frame 1 shows `Opening talk` and `Subtitle`. Frame 2 shows `Agenda items` and `First point`. Each frame breaks after the page.
-- **Reload.** The body `First point`, the text `Later point` and the Midnight background remain. Present on slide 2 still hides `Later point` until the step is revealed.
+- **Reload.** The body `First point`, the text `Later point` and the Midnight background remain. Present from slide 1, then ArrowRight, shows transition `slide`. `Later point` stays hidden until the step is revealed.
 
 ## Gotchas
 

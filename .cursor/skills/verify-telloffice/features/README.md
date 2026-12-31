@@ -50,7 +50,7 @@ Each feature file starts with an H1 and one paragraph. It then uses `Sub-feature
 - [Doc page break](./docs-break.md) inserts a manual page break by hand and through the agent, then checks print, Word, HTML, undo and reload.
 - [Sheet tools](./sheets-tools.md) adds a sheet, a filter, a rule and a chart.
 - [Sheet formats](./sheets-format.md) formats currency, merges, freezes, sorts, fills, copies, wraps and fits a column.
-- [Slides present](./slides-present.md) changes layout and theme, presents with a step and a transition, and prints each distinct slide in order.
+- [Slides present](./slides-present.md) changes layout and theme, presents, and prints each distinct slide in order.
 - [Slides edit](./slides-edit.md) writes notes, duplicates a slide, edits a table, and adds, orders, moves and deletes parts and slides.
 - [Comments that ask the agent](./comments-agent.md) starts a run from a comment.
 - [Comment threads](./comments-thread.md) replies, resolves and reopens a note.

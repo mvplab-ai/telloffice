@@ -9,7 +9,7 @@ export function Present({ slides, theme, start, onClose }: { slides: Slide[]; th
   const first = slides[Math.min(start, slides.length - 1)];
   const [id, setId] = useState(first?.id ?? '');
   const [shown, setShown] = useState(0);
-  const [moved, setMoved] = useState(false);
+  const [moved, setMoved] = useState(true);
   const [past, setPast] = useState(false);
   const [aside, setAside] = useState(false);
   const [began] = useState(() => Date.now()), [now, setNow] = useState(() => Date.now());
@@ -55,7 +55,7 @@ export function Present({ slides, theme, start, onClose }: { slides: Slide[]; th
     else if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || k === ' ' || k === 'Enter') forward();
     else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') back();
     else if (k === 'Home') goSlide(0, 0);
-    else if (k === 'End') goSlide(slides.length - 1, 0);
+    else if (k === 'End') goSlide(slides.length - 1, (slides[slides.length - 1]?.steps ?? []).length);
     else if (k === 's' || k === 'S' || k === 'n' || k === 'N') setAside(a => !a);
     else return;
     e.preventDefault();

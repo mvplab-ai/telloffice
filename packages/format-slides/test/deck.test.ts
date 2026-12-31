@@ -92,6 +92,8 @@ describe('the deck', () => {
     raw.set('transition', 'zoom');
     raw.set('steps', 'nope');
     expect(getSlide(doc, s.id)).toMatchObject({ transition: 'none', steps: [] });
+    raw.set('transition', '');
+    expect(getSlide(doc, s.id)!.transition).toBe('none');
     expect(shownParts(getSlide(doc, s.id)!, 0).map(p => p.id)).toEqual(slide.parts.map(p => p.id));
     raw.set('steps', [slide.parts[1]!.id]);
     expect(shownParts(getSlide(doc, s.id)!, 0).map(p => p.role)).toEqual(['title']);
@@ -173,8 +175,9 @@ describe('the tools', () => {
     expect(run(doc, 'read_slides', { slides: [2] }).message).toContain(`steps: ${bodyId}`);
     const copy2 = run(doc, 'duplicate_slide', { slide: 2 });
     expect(copy2.ok).toBe(true);
-    expect(getSlides(doc)[2]).toMatchObject({ transition: 'slide' });
-    expect(getSlides(doc)[2]!.steps).toHaveLength(1);
+    const copySlide = getSlides(doc)[2]!, copyTitle = copySlide.parts.find(p => p.role === 'title')!.id;
+    expect(copySlide).toMatchObject({ transition: 'slide', steps: [copyTitle] });
+    expect(copyTitle).not.toBe(bodyId);
     expect(run(doc, 'delete_slides', { slides: [3] }).ok).toBe(true);
 
     const text = run(doc, 'add_element', { slide: 3, kind: 'text', x: 600, y: 440, w: 300, h: 50, text: 'A note', color: 'red', size: 14 });
