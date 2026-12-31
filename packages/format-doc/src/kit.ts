@@ -18,7 +18,7 @@ const styleOf = (node: Y.XmlElement): StyleName | null => {
 export function docThumb(doc: Y.Doc, max = 16): DocThumbLine[] {
   const sheet = readStyles(doc);
   return topLevel(doc).slice(0, max).map(node => {
-    const b = describe(node), look = lookOf(node), named = styleOf(node) ? sheet[styleOf(node)!] : undefined;
+    const b = describe(node), look = lookOf(node), name = styleOf(node), named = name ? sheet[name] : undefined;
     const bare = (t: string) => t.replace(/[*_`~]|<\/?u>/g, '');
     const line: DocThumbLine = { t: b.type, text: bare(b.rows ? '' : b.items ? b.items.slice(0, 4).join('\n') : b.text).slice(0, 160) };
     if (b.rows) line.rows = b.rows.slice(0, 4).map(r => r.slice(0, 4).map(c => bare(c).slice(0, 16)));
