@@ -195,8 +195,8 @@ TellOffice cannot open a PowerPoint file. See [File formats](../reference/file-f
 
 ## Download as PDF, or as pictures
 
-Select **File > Download as PDF (.pdf)**. The file has one page for each slide. Each page is 960 by 540 points. The words are text that you can select.
-Select **File > Download pictures (.zip)**. The zip has the name of the deck and one PNG for each slide, numbered `01.png`, `02.png`, and so on. Each picture is 1920 by 1080 pixels.
+Select **File > Download as PDF (.pdf)**. The browser draws each slide as the editor draws it. The file has one page for each slide. Each page is 960 by 540 points. Latin words are text that you can select. Other writing and emoji are in the picture of the slide.
+Select **File > Download pictures (.zip)**. The zip has the name of the deck and one PNG for each slide, numbered `01.png`, `02.png`, and so on. A deck with 100 slides or more uses three digits, such as `001.png`. Each picture is 1920 by 1080 pixels.
 
 ## Print, or save as PDF
 

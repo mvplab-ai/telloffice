@@ -13,6 +13,7 @@ import { pickImage, uploadImage } from '../doc/parts.tsx';
 import { Mini, PartBody, SlideFrame, textStyle, themeVars, useFit } from './Slide.tsx';
 import { TextEdit, type TextEditHandle } from './TextEdit.tsx';
 import { Present } from './Present.tsx';
+import { downloadDeck } from './export.ts';
 import './icons.ts';
 import './slides.css';
 
@@ -198,6 +199,10 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) { say(e instanceof Error ? e.message : fail); }
   };
+  const downloadHere = async (kind: 'pdf' | 'zip', fail: string) => {
+    try { await downloadDeck(getSlides(doc), theme, fileName(), kind); }
+    catch (e) { say(e instanceof Error ? e.message : fail); }
+  };
   // Printing gives each slide a page of its own. "Save as PDF" in the print dialog makes the PDF.
   useEffect(() => {
     if (!printing) return;
@@ -249,8 +254,8 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
   ];
   const fileMenu: MenuItem[] = [
     { label: 'Download as PowerPoint (.pptx)', icon: 'sl-dl', disabled: empty, run: () => { void downloadAs('pptx', 'The PowerPoint file could not be made.'); } },
-    { label: 'Download as PDF (.pdf)', icon: 'sl-dl', disabled: empty, run: () => { void downloadAs('pdf', 'The PDF file could not be made.'); } },
-    { label: 'Download pictures (.zip)', icon: 'sl-dl', disabled: empty, run: () => { void downloadAs('zip', 'The pictures could not be made.'); } },
+    { label: 'Download as PDF (.pdf)', icon: 'sl-dl', disabled: empty, run: () => { void downloadHere('pdf', 'The PDF file could not be made.'); } },
+    { label: 'Download pictures (.zip)', icon: 'sl-dl', disabled: empty, run: () => { void downloadHere('zip', 'The pictures could not be made.'); } },
     { label: 'Print, or save as PDF', icon: 'print', hint: key('P'), disabled: empty, run: () => setPrinting(true) },
   ];
   const viewMenu: MenuItem[] = [

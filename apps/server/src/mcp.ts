@@ -73,12 +73,12 @@ export function createMcp({ version, fetch: send }: McpDeps) {
         const bytes = body !== undefined ? new TextEncoder().encode(body) : new Uint8Array(Buffer.from(base64!, 'base64'));
         return give(await api('POST', '/import', bytes, { 'x-file-name': encodeURIComponent(file_name) }), fileOut);
       });
-    server.registerTool('export_tab', { title: 'Get a tab as a file', description: 'Gives a tab as Markdown, text or CSV in the answer. For a Word, Excel, PowerPoint, PDF or pictures file it gives the address to download from, because the bytes do not fit in an answer.', inputSchema: { tab_id: tab, as: z.enum(['md', 'txt', 'csv', 'docx', 'xlsx', 'pptx', 'pdf', 'zip']).describe('md, txt and docx are for a doc. csv and xlsx are for a sheet. pptx, pdf and zip are for a deck of slides.'), sheet: sheet.describe('For csv: the sheet to give. The default is the first sheet.') }, annotations: reads },
+    server.registerTool('export_tab', { title: 'Get a tab as a file', description: 'Gives a tab as Markdown, text or CSV in the answer. For a Word, Excel or PowerPoint file it gives the address to download from, because the bytes do not fit in an answer.', inputSchema: { tab_id: tab, as: z.enum(['md', 'txt', 'csv', 'docx', 'xlsx', 'pptx']).describe('md, txt and docx are for a doc. csv and xlsx are for a sheet. pptx is for a deck of slides.'), sheet: sheet.describe('For csv: the sheet to give. The default is the first sheet.') }, annotations: reads },
       async ({ tab_id, as, sheet: which }) => {
         const path = `/tabs/${id(tab_id)}/export/${as}${q({ sheet: which })}`;
-        if (as === 'docx' || as === 'xlsx' || as === 'pptx' || as === 'pdf' || as === 'zip') {
+        if (as === 'docx' || as === 'xlsx' || as === 'pptx') {
           // Only to learn that the tab exists, has that format, and is open to the caller.
-          const there = await api('GET', `/tabs/${id(tab_id)}/${as === 'xlsx' ? 'sheets' : as === 'pptx' || as === 'pdf' || as === 'zip' ? 'slides' : 'parts'}`);
+          const there = await api('GET', `/tabs/${id(tab_id)}/${as === 'xlsx' ? 'sheets' : as === 'pptx' ? 'slides' : 'parts'}`);
           return there.ok ? text({ download: `${origin}/api${path}`, how: 'GET this address. Send the same Authorization header as for this MCP server, if the server needs one.' }) : give(there);
         }
         return give(await api('GET', path));
