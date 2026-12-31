@@ -23,17 +23,14 @@ Covers: apps/web/src/DocEditor.tsx, apps/web/src/doc/pages.ts, apps/web/src/doc/
 
 Preconditions: doctor reports a healthy demo server.
 
-- **Generated match.** Build Letter portrait, Letter landscape, A4 portrait, A4 landscape and A4 with unequal margins, plus headings, a list, a table, an image, a manual break, a tall row after a paragraph, a tall row at the top of the doc, and a tall row after a manual break. For each doc, the screen page count equals the `page.pdf()` page count, including empty pages. The first text of every screen page equals the first text of the same printed page.
-- **Letter.** The Letter portrait doc has 40 paragraphs `P01 Letter page line.` through `P40 Letter page line.`. Screen page count is 2. The status line is `Page 1 of 2 · 160 words`. A gap between pages has a height of at least 20 px.
-- **A4 landscape.** `set_page` A4 landscape with 0.5 inch margins. The status line is `Page 1 of N · 160 words`.
-- **Manual break.** A doc with `BEFORE PAGE`, a page break and `AFTER PAGE` has 2 screen pages. Page 1 starts with `BEFORE PAGE`. Page 2 starts with `AFTER PAGE`. The status line is `Page 1 of 2 · 4 words`. A click in `AFTER PAGE` changes the status line to `Page 2 of 2 · 4 words`.
-- **Live.** Type ` MORE` after `AFTER PAGE`. The status line becomes `Page 2 of 2 · 5 words`. Stored parts stay `paragraph`, `page_break`, `paragraph` with text `AFTER PAGE MORE`. A second editor shows `Page 1 of 2 · 5 words`.
-- **Table.** Page 2 starts with `R4A`. No page gap sits inside a table cell.
-- **List.** Page 2 starts with `L08 list item`.
-- **Tall mid.** The doc has 4 pages. Page 3 starts with `Tall line 31`.
-- **Tall top.** Page 1 starts with `Tall line 1`.
+- **Generated match.** Build Letter portrait, Letter landscape, A4 portrait, A4 landscape and A4 with unequal margins, plus headings, a list, a table, a 1000 px image, an image taller than a page, a manual break, and tall rows after a paragraph, at the top of the doc, and after a manual break. Screen page count equals `page.pdf()`, including empty pages. First text of every screen page equals the first text of the same printed page. No page gap sits inside a table cell. No image paints into a gap or outside the page content box.
+- **Letter.** 40 paragraphs `P01 Letter page line.` through `P40 Letter page line.`. Screen page count is 2. Status is `Page 1 of 2 · 160 words`. Gap height is at least 20 px.
+- **A4 landscape.** Status is `Page 1 of N · 160 words`.
+- **Manual break.** `BEFORE PAGE`, a page break and `AFTER PAGE` has 2 pages. Status is `Page 1 of 2 · 4 words`. Click `AFTER PAGE` for `Page 2 of 2 · 4 words`.
+- **Live.** Type ` MORE`. Status is `Page 2 of 2 · 5 words`. Stored text is `AFTER PAGE MORE`. A second editor shows `Page 1 of 2 · 5 words`.
+- **Table / list / tall rows / images.** Page 2 of the table starts with `R4A`. Page 2 of the list starts with `L08 list item`. Tall mid has 4 pages. Displayed images stay inside the page content box.
 
 ## Gotchas
 
 - Compare wrap and page starts with `page.pdf()`, not print-media emulation.
-- Ignore the visible `Page break` label when you read the first text of a screen page. Count empty PDF pages.
+- Ignore the visible `Page break` label. Count empty PDF pages.

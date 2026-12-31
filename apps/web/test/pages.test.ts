@@ -6,6 +6,8 @@ describe('screen pages', () => {
   it('uses Letter and A4 paper sizes that match print', () => {
     expect(paperPx(PAGE_DEFAULT)).toMatchObject({ w: 816, h: 1056, top: 96, bottom: 96 });
     expect(paperPx({ size: 'a4', orientation: 'landscape', top: 0.5, right: 0.5, bottom: 0.5, left: 0.5 }).h).toBe(594.96 * 96 / 72);
+    const letter = paperPx(PAGE_DEFAULT), content = letter.h - letter.top - letter.bottom;
+    expect([content, planPages([{ pos: 2, top: 96, bot: 96 + content, row: true }], letter).pages, planPages([{ pos: 1, top: 96, bot: 200 }, { pos: 2, top: 212, bot: 1212, row: true }], letter).gaps[0]?.pos]).toEqual([864, 1, 2]);
   });
 
   it('moves overflow to the next page, keeps a tall row that starts the page, and honours a manual break', () => {

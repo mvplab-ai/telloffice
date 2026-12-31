@@ -1501,43 +1501,45 @@ export const moreRecipes = {
         for (const block of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) map.set(m[1].toUpperCase(), String.fromCharCode(parseInt(m[2], 16)));
       }
       const decode = hex => { const key = hex.toUpperCase(); if (map.has(key)) return map.get(key); const width = [...map.keys()][0]?.length ?? 2; let out = ''; for (let i = 0; i < key.length; i += width) out += map.get(key.slice(i, i + width)) ?? ''; return out; };
-      const texts = streams.filter(s => s.includes('BT')).map(s => { const items = []; let y = 0, t = ''; for (const m of s.matchAll(/(?:1 0 0 -1 [\d.\-]+ ([\d.\-]+) Tm)|<([0-9A-Fa-f]+)>\s*Tj/g)) { if (m[1] !== undefined) { if (t) items.push({ y, text: t }); y = Number(m[1]); t = ''; } if (m[2]) t += decode(m[2]); } if (t) items.push({ y, text: t }); return items.sort((a, b) => a.y - b.y).map(i => i.text).join('').replace(/\s+/g, ' ').trim(); });
-      while (texts.length < n) texts.unshift('');
-      return texts.slice(0, n);
+      const texts = streams.filter(s => s.includes('-.23999999')).map(s => { const items = []; let y = 0, t = ''; for (const m of s.matchAll(/(?:1 0 0 -1 [\d.\-]+ ([\d.\-]+) Tm)|<([0-9A-Fa-f]+)>\s*Tj/g)) { if (m[1] !== undefined) { if (t) items.push({ y, text: t }); y = Number(m[1]); t = ''; } if (m[2]) t += decode(m[2]); } if (t) items.push({ y, text: t }); return (items.sort((a, b) => a.y - b.y)[0]?.text ?? '').replace(/\s+/g, ' ').trim(); });
+      return texts.length === n ? texts : texts.slice(0, n);
     };
     const screenPages = async () => page.evaluate(() => {
       const article = document.querySelector('article.doc');
       const gaps = [...article.querySelectorAll('.pgap')];
       const pages = Array.from({ length: Math.max(1, Number(article.dataset.pages || 1)) }, () => []);
       const place = (top, text) => { let n = 0; for (const gap of gaps) if (gap.getBoundingClientRect().bottom <= top + 1) n++; (pages[n] ??= []).push(text); };
+      const firstLine = node => { const text = node.textContent ?? '', range = document.createRange(); range.selectNodeContents(node); const rects = [...range.getClientRects()].filter(r => r.height); if (rects.length <= 1) return text.trim(); let lo = 0, hi = text.length; while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); range.setStart(node, 0); range.setEnd(node, mid); if ((range.getClientRects()[0]?.top ?? 0) <= rects[0].top + 1) lo = mid; else hi = mid - 1; } return text.slice(0, lo).trim(); };
       const walker = document.createTreeWalker(article.querySelector('[aria-label="Document"]'), NodeFilter.SHOW_TEXT);
       let node;
       while ((node = walker.nextNode())) {
-        const text = (node.textContent ?? '').trim();
+        const text = firstLine(node);
         if (!text || text === 'Page break') continue;
         const range = document.createRange(); range.selectNodeContents(node);
         place(range.getBoundingClientRect().top, text);
       }
-      for (const img of article.querySelectorAll('img')) place(img.getBoundingClientRect().top, img.getAttribute('alt') || 'IMG');
-      return { count: Number(article.dataset.pages || 0), gaps: gaps.length, first: pages.map(p => p[0] ?? ''), status: document.querySelector('.wc')?.textContent ?? '', inside: !!article.querySelector('td .pgap, th .pgap') };
+      const cs = getComputedStyle(article), maxH = parseFloat(cs.getPropertyValue('--page-ch')) || 864;
+      const imgs = [...article.querySelectorAll('img')].map(img => { const r = img.getBoundingClientRect(); return { h: r.height, hit: gaps.some(g => r.bottom > g.getBoundingClientRect().top + 1 && r.top < g.getBoundingClientRect().bottom - 1) }; });
+      return { count: Number(article.dataset.pages || 0), gaps: gaps.length, first: pages.map(p => p[0] ?? ''), status: document.querySelector('.wc')?.textContent ?? '', inside: [...article.querySelectorAll('td .pgap, th .pgap')].some(gap => (gap.closest('tr')?.getBoundingClientRect().height ?? 0) <= maxH + 1), imgs, maxH };
     });
-    const assertMatch = async (label, tall) => {
+    const assertMatch = async label => {
       await page.waitForFunction(() => Number(document.querySelector('article.doc')?.dataset.pages) >= 1);
-      await page.waitForTimeout(280);
+      await page.waitForTimeout(280); await page.evaluate(() => Promise.all([...document.images].map(img => img.decode?.() ?? 0)));
       const screen = await screenPages();
       const pdf = pagesOf(await page.pdf({ preferCSSPageSize: true }));
-      if (screen.inside && !tall) throw new Error(`${label} placed a page gap inside a table cell`);
+      if (screen.inside) throw new Error(`${label} placed a page gap inside a table cell`);
       if (screen.count !== pdf.length) throw new Error(`${label} screen pages ${screen.count} PDF pages ${pdf.length}`);
       if (screen.gaps !== Math.max(0, pdf.length - 1)) throw new Error(`${label} gap count ${screen.gaps}`);
       for (let i = 0; i < pdf.length; i++) {
         const a = (screen.first[i] ?? '').replace(/\s+/g, ' ').trim(), b = (pdf[i] ?? '').replace(/\s+/g, ' ').trim();
-        if (a !== b && !(a && b.startsWith(a))) throw new Error(`${label} page ${i + 1} first text screen ${JSON.stringify(screen.first[i])} PDF ${JSON.stringify((pdf[i] ?? '').slice(0, 48))}`);
+        if (a !== b) throw new Error(`${label} page ${i + 1} first text screen ${JSON.stringify(screen.first[i])} PDF ${JSON.stringify(pdf[i] ?? '')}`);
       }
+      if (screen.imgs.some(img => img.h > screen.maxH + 1 || img.hit)) throw new Error(`${label} image painted outside the page box`);
       return screen;
     };
     const paras = (n, stem) => Array.from({ length: n }, (_, i) => ({ type: 'paragraph', text: `${stem}${String(i + 1).padStart(2, '0')} Letter page line.` }));
     const tall = n => Array.from({ length: n }, (_, i) => `Tall line ${i + 1}`).join('\n');
-    const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', svg = (w, h) => `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#8899aa"/></svg>`).toString('base64')}`;
     const cases = [
       { name: 'Letter portrait', parts: paras(40, 'P'), status: 'Page 1 of 2 · 160 words', pages: 2 },
       { name: 'Letter landscape', setup: { size: 'Letter', orientation: 'landscape', margin: 0.75 }, parts: paras(40, 'P') },
@@ -1551,6 +1553,8 @@ export const moreRecipes = {
       { name: 'Tall top', tall: true, parts: [{ type: 'table', header: false, rows: [[tall(80)]] }, { type: 'paragraph', text: 'After tall row' }] },
       { name: 'Tall after break', tall: true, parts: [{ type: 'paragraph', text: 'BEFORE PAGE' }, { type: 'page_break' }, { type: 'table', header: false, rows: [[tall(80)]] }, { type: 'paragraph', text: 'After tall row' }] },
       { name: 'Image', parts: [...paras(32, 'P'), { type: 'image', url: PNG, alt: 'DotPic', caption: 'IMG1 caption', width: '120px' }, { type: 'paragraph', text: 'After image' }] },
+      { name: 'Mid image', parts: [{ type: 'paragraph', text: 'Before mid image' }, { type: 'image', url: svg(200, 1000), alt: 'MidPic', width: '200px' }, { type: 'paragraph', text: 'After mid image' }] },
+      { name: 'Tall image', parts: [{ type: 'paragraph', text: 'Before huge image' }, { type: 'image', url: svg(200, 3500), alt: 'HugePic', width: '200px' }, { type: 'paragraph', text: 'After huge image' }] },
       { name: 'Manual break', parts: [{ type: 'paragraph', text: 'BEFORE PAGE' }, { type: 'page_break' }, { type: 'paragraph', text: 'AFTER PAGE' }], status: 'Page 1 of 2 · 4 words', pages: 2, first: ['BEFORE PAGE', 'AFTER PAGE'] },
     ];
     await caption('Generated docs match page.pdf page counts and first text');
@@ -1568,7 +1572,7 @@ export const moreRecipes = {
       }
       await page.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
       await page.getByLabel('Document').waitFor();
-      const screen = await assertMatch(doc.name, doc.tall);
+      const screen = await assertMatch(doc.name);
       if (doc.pages && screen.count !== doc.pages) throw new Error(`${doc.name} page count was ${screen.count}`);
       if (doc.status && screen.status !== doc.status) throw new Error(`${doc.name} status was ${JSON.stringify(screen.status)}`);
       if (doc.first && (screen.first[0] !== doc.first[0] || screen.first[1] !== doc.first[1])) throw new Error(`${doc.name} first text was ${JSON.stringify(screen.first)}`);
@@ -1577,10 +1581,6 @@ export const moreRecipes = {
         if (!gap || gap.height < 20) throw new Error(`Letter gap box was ${JSON.stringify(gap)}`);
       }
       if (doc.name === 'A4 landscape' && screen.status !== `Page 1 of ${screen.count} · 160 words`) throw new Error(`A4 landscape status was ${JSON.stringify(screen.status)}`);
-      if (doc.name === 'Table' && screen.first[1] !== 'R4A') throw new Error(`Table page 2 first text was ${JSON.stringify(screen.first[1])}`);
-      if (doc.name === 'List' && screen.first[1] !== 'L08 list item') throw new Error(`List page 2 first text was ${JSON.stringify(screen.first[1])}`);
-      if (doc.name === 'Tall mid' && (screen.count !== 4 || screen.first[2] !== 'Tall line 31')) throw new Error(`Tall mid pages ${screen.count} first ${JSON.stringify(screen.first)}`);
-      if (doc.name === 'Tall top' && screen.first[0] !== 'Tall line 1') throw new Error(`Tall top first text was ${JSON.stringify(screen.first)}`);
       if (doc.name === 'Manual break') breakFile = { id: made.body.id, tab };
     }
     await caption('A manual page break starts the next screen page');

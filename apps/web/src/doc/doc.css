@@ -32,6 +32,7 @@
 .fig .frame{position:relative;max-width:100%;line-height:0}
 .fig img{display:block;width:100%;max-width:100%;height:auto;border-radius:2px}
 .fig .frame:not([style*="width"]) img{width:auto}
+.fig img,.fig .frame{max-width:min(100%,var(--page-cw,624px));max-height:var(--page-ch,864px);width:auto;height:auto;object-fit:contain}
 .fig .noimg{padding:28px 40px;border-radius:6px;background:var(--hover);color:var(--muted);font:13px/1.4 var(--sans)}
 .fig.sel .frame{outline:2px solid var(--sel-line);outline-offset:2px}
 .fig .grip{position:absolute;z-index:2;width:11px;height:11px;padding:0;border:1.5px solid #fff;border-radius:50%;background:var(--acc);box-shadow:0 0 0 1px rgba(var(--sh),.25)}

@@ -160,7 +160,7 @@ function layout(view: EditorView, ydoc: Y.Doc, storage: PageStorage) {
   const plan = planPages(frags, box);
   storage.count = plan.pages;
   storage.here = hereOf(view, plan.pages);
-  article.dataset.pages = String(plan.pages);
+  article.dataset.pages = String(plan.pages); article.style.setProperty('--page-cw', `${box.w - box.left - box.right}px`); article.style.setProperty('--page-ch', `${box.h - box.top - box.bottom}px`);
   article.style.minHeight = `${plan.pages * box.h + (plan.pages - 1) * PAGE_GAP}px`;
   const now = [...article.querySelectorAll('.pgap')].map(el => (el as HTMLElement).style.height).join();
   const want = plan.gaps.map(g => `${g.h}px`).join();
