@@ -314,20 +314,9 @@ The agent can change the size, position, caption and alt text of a picture that 
 
 ## Suggesting mode
 
-Suggesting mode records typed insertions and deletions as suggestions. The accepted text does not change until you accept a suggestion.
+Click **Suggesting mode** in the toolbar or **Edit** > **Suggesting mode**. Type to suggest an insertion. Delete to suggest a deletion. Each suggestion shows the author and the time. **Accept** keeps an insertion or removes a deletion. **Reject** does the opposite. **Accept all** and **Reject all** decide every suggestion. One **Undo** reverts one decision.
 
-1. Click **Suggesting mode** in the toolbar, or click **Edit** > **Suggesting mode**. The bar under the toolbar shows **Suggesting**.
-2. Type to insert suggested text. The insertion is blue and underlined.
-3. Delete text to mark a suggested deletion. The deletion is red and struck through.
-4. Each suggestion shows the author and the time.
-5. Click **Accept** or **Reject** on one suggestion, or click **Accept all** or **Reject all**.
-6. Click **Suggesting mode** again to turn the mode off. Later typing changes the accepted text.
-
-Accepting an insertion keeps that text. Accepting a deletion removes that text. Rejecting does the opposite. One **Undo** reverts one accept or reject.
-
-A Markdown download, a plain text download and a Word download show the accepted text. Pending insertions are left out. Pending deletions stay in those files. An older TellOffice that does not know suggestions still shows every character.
-
-The agent cannot yet propose, list, accept or reject suggestions.
+Markdown, plain text, Word and web page downloads show the accepted text. An older TellOffice shows every character and keeps it when it saves. While Suggesting mode is on, Enter, paragraph joins, tables, lists, styles, formatting, Replace and multiline paste are blocked with a notice. Cut copies the text and marks a deletion. The agent cannot yet propose or decide suggestions.
 
 ## Comments
 

@@ -1,94 +1,116 @@
-// Suggesting mode: typed insertions and deletions become marks. Accepted text stays until a suggestion is accepted.
-import { Mark, Extension, mergeAttributes, type Editor } from '@tiptap/core';
-import { Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state';
-import type { EditorView } from '@tiptap/pm/view';
-import type * as Y from 'yjs';
+// Suggesting mode writes ordinary text and records ranges in the suggestions map. Decorations show the ranges.
+import { Extension, type Editor } from '@tiptap/core';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
+import { DOMSerializer, type Node as PMNode } from '@tiptap/pm/model';
+import * as Y from 'yjs';
+import { isChangeOrigin } from '@tiptap/extension-collaboration';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { newId } from '@telloffice/kernel';
-import { acceptAllSuggestions, acceptSuggestion, listSuggestions, rejectAllSuggestions, rejectSuggestion, SUGGEST_ORIGIN } from '@telloffice/format-doc';
+import { acceptAllSuggestions, acceptSuggestion, listSuggestions, putSuggestion, rejectAllSuggestions, rejectSuggestion, SUGGEST_ORIGIN, SUGGEST_ROOT, type Suggestion } from '@telloffice/format-doc';
 import { ago } from '../lib.ts';
 import { myName } from '../Comments.tsx';
+import { notices } from './parts.tsx';
 
-export interface SuggestStore { on: boolean; insertId: string | null; insertAt: number; deleteId: string | null; deleteAt: number }
+export interface SuggestStore { on: boolean; insertId: string | null; deleteId: string | null }
 const key = new PluginKey('suggesting');
-const known = (el: HTMLElement) => { const id = el.getAttribute('data-sid') ?? '', at = Number(el.getAttribute('data-at')); return id && Number.isFinite(at) ? { id, author: el.getAttribute('data-author') ?? '', at } : false; };
-function SuggestMark(name: 'suggestInsert' | 'suggestDelete', tag: 'ins' | 'del', cls: string) {
-  return Mark.create({
-    name, inclusive: false, excludes: 'suggestInsert suggestDelete',
-    addAttributes() { return { id: { default: null }, author: { default: '' }, at: { default: 0 } }; },
-    parseHTML() { return [{ tag: `${tag}[data-sid]`, getAttrs: known }]; },
-    renderHTML({ HTMLAttributes: a }) {
-      const id = String(a.id ?? ''), author = String(a.author ?? ''), at = Number(a.at);
-      return id && Number.isFinite(at) ? [tag, mergeAttributes({ class: cls, 'data-sid': id, 'data-author': author, 'data-at': String(at), title: `${author}, ${ago(at)}` }), 0] : ['span', { class: cls }, 0];
+const say = (message: string) => notices.dispatchEvent(new CustomEvent('note', { detail: message }));
+const storeOf = (editor: Editor) => (editor.storage as unknown as { suggesting: SuggestStore }).suggesting;
+export function setSuggesting(editor: Editor, on: boolean) { const s = storeOf(editor); s.on = on; s.insertId = null; s.deleteId = null; editor.view.dispatch(editor.state.tr.setMeta(key, 'mode').setMeta('addToHistory', false)); }
+export const suggestingOn = (editor: Editor) => !!storeOf(editor)?.on;
+
+function posOf(doc: PMNode, block: string, start: number): number | null {
+  let found: number | null = null;
+  doc.descendants((node, pos) => { if (found !== null) return false; if (node.isTextblock && String(node.attrs.id ?? '') === block) { found = pos + 1 + start; return false; } return true; });
+  return found;
+}
+function draw(doc: PMNode, rows: Suggestion[]): DecorationSet {
+  const out: Decoration[] = [];
+  for (const s of rows) {
+    const from = posOf(doc, s.blockId, s.start); if (from === null) continue;
+    out.push(Decoration.inline(from, from + s.text.length, { class: s.kind === 'insert' ? 'sg-in' : 'sg-out', 'data-sid': s.id, 'data-author': s.author, 'data-at': String(s.at), title: `${s.author}, ${ago(s.at)}` }));
+  }
+  return DecorationSet.create(doc, out);
+}
+
+function insertText(view: EditorView, ydoc: Y.Doc, text: string, storage: SuggestStore) {
+  const { from, to } = view.state.selection, id = String(view.state.selection.$from.parent.attrs.id ?? ''); if (!id) return false;
+  if (from !== to) markDelete(view, ydoc, from, to, storage);
+  const start = view.state.selection.$from.parentOffset;
+  let block: Y.XmlElement | null = null; const walk = (n: Y.XmlElement | Y.XmlFragment) => { for (const c of n.toArray()) if (c instanceof Y.XmlElement) { if (c.getAttribute('id') === id) block = c; else walk(c); } }; walk(ydoc.getXmlFragment('default'));
+  if (!block) return false;
+  ydoc.transact(() => { let at = 0, placed = false; for (const c of block!.toArray()) if (c instanceof Y.XmlText) { if (!placed && start <= at + c.length) { c.insert(start - at, text); placed = true; } at += c.length; } if (!placed) { const t = new Y.XmlText(); t.insert(0, text); block!.insert(block!.length, [t]); } });
+  const sid = storage.insertId ?? newId('s', 8); storage.insertId = sid; const prev = listSuggestions(ydoc).find(s => s.id === sid);
+  putSuggestion(ydoc, { id: sid, kind: 'insert', text: (prev?.text ?? '') + text, author: myName(), at: prev?.at ?? Date.now(), blockId: id, start: prev?.start ?? start }, null);
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, Math.min(view.state.doc.content.size, view.state.selection.from + text.length))).setMeta(key, 'draw').setMeta('addToHistory', false));
+  storage.deleteId = null; return true;
+}
+function markDelete(view: EditorView, ydoc: Y.Doc, from: number, to: number, storage: SuggestStore) {
+  const $from = view.state.doc.resolve(from), id = String($from.parent.attrs.id ?? ''); if (!id || from === to) return;
+  const start = $from.parentOffset, text = view.state.doc.textBetween(from, to, '');
+  const own = listSuggestions(ydoc).find(s => s.kind === 'insert' && s.blockId === id && start >= s.start && start + text.length <= s.start + s.text.length);
+  if (own) { view.dispatch(view.state.tr.delete(from, to).setMeta(key, 'edit')); const next = own.text.slice(0, start - own.start) + own.text.slice(start - own.start + text.length); ydoc.transact(() => { const m = ydoc.getMap(SUGGEST_ROOT); if (next) m.set(own.id, { ...own, text: next }); else m.delete(own.id); }); return; }
+  const sid = storage.deleteId ?? newId('s', 8); storage.deleteId = sid; const prev = listSuggestions(ydoc).find(s => s.id === sid);
+  if (prev && prev.start + prev.text.length === start) putSuggestion(ydoc, { ...prev, text: prev.text + text }, null);
+  else if (prev && start + text.length === prev.start) putSuggestion(ydoc, { ...prev, start, text: text + prev.text }, null);
+  else putSuggestion(ydoc, { id: sid, kind: 'delete', text, author: myName(), at: Date.now(), blockId: id, start }, null);
+  view.dispatch(view.state.tr.setMeta(key, 'draw').setMeta('addToHistory', false)); storage.insertId = null;
+}
+function wordRange(view: EditorView, dir: -1 | 1): { from: number; to: number } | null {
+  const { $from, empty } = view.state.selection; if (!empty) return { from: view.state.selection.from, to: view.state.selection.to };
+  const text = $from.parent.textContent, off = $from.parentOffset, start = $from.start();
+  if (dir < 0) { if (off === 0) return null; let i = off; while (i > 0 && /\s/.test(text[i - 1]!)) i--; while (i > 0 && !/\s/.test(text[i - 1]!)) i--; return { from: start + i, to: start + off }; }
+  if (off === text.length) return null; let i = off; while (i < text.length && /\s/.test(text[i]!)) i++; while (i < text.length && !/\s/.test(text[i]!)) i++; return { from: start + off, to: start + i };
+}
+
+export function Suggesting(ydoc: Y.Doc) {
+  return Extension.create<Record<string, never>, SuggestStore>({
+    name: 'suggesting', addStorage() { return { on: false, insertId: null, deleteId: null }; },
+    addProseMirrorPlugins() {
+      const storage = this.storage;
+      return [new Plugin({
+        key,
+        filterTransaction(tr) {
+          if (!storage.on || !tr.docChanged || tr.getMeta(key) || isChangeOrigin(tr) || tr.getMeta(yUndoPluginKey)) return true;
+          say('Turn Suggesting mode off to change formatting, lists, tables or paragraphs.'); return false;
+        },
+        state: { init: (_, state) => draw(state.doc, listSuggestions(ydoc)), apply(tr, old, _, state) { return tr.docChanged || tr.getMeta(key) ? draw(state.doc, listSuggestions(ydoc)) : old.map(tr.mapping, tr.doc); } },
+        props: {
+          decorations: state => key.getState(state),
+          handleTextInput(view, _from, _to, text) { return storage.on ? insertText(view, ydoc, text, storage) : false; },
+          handlePaste(view, event) {
+            if (!storage.on) return false; const text = event.clipboardData?.getData('text/plain') ?? ''; if (!text) return false;
+            event.preventDefault(); if (/\n/.test(text)) { say('Turn Suggesting mode off to paste more than one paragraph.'); return true; }
+            insertText(view, ydoc, text, storage); return true;
+          },
+          handleKeyDown(view, event) {
+            if (!storage.on) return false;
+            if (event.key === 'Enter') { event.preventDefault(); say('Turn Suggesting mode off to add a paragraph.'); return true; }
+            if (event.key !== 'Backspace' && event.key !== 'Delete') return false;
+            const dir = event.key === 'Backspace' ? -1 : 1, { empty, $from } = view.state.selection;
+            if (empty && ((dir < 0 && $from.parentOffset === 0) || (dir > 0 && $from.parentOffset === $from.parent.content.size))) { event.preventDefault(); say('Turn Suggesting mode off to join or split paragraphs.'); return true; }
+            event.preventDefault();
+            const word = event.ctrlKey || event.altKey || event.metaKey ? wordRange(view, dir) : null;
+            if (word) markDelete(view, ydoc, word.from, word.to, storage);
+            else if (!empty) markDelete(view, ydoc, view.state.selection.from, view.state.selection.to, storage);
+            else { const from = dir < 0 ? $from.pos - 1 : $from.pos; if (from >= $from.start() && from < $from.end()) markDelete(view, ydoc, from, from + 1, storage); if (dir < 0) view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, Math.max($from.start(), from))).setMeta(key, 'draw').setMeta('addToHistory', false)); }
+            return true;
+          },
+          handleDOMEvents: { cut(view, event) { if (!storage.on || view.state.selection.empty) return false; const { from, to } = view.state.selection; event.clipboardData?.setData('text/plain', view.state.doc.textBetween(from, to, '\n')); event.preventDefault(); markDelete(view, ydoc, from, to, storage); return true; } },
+        },
+        view: editorView => { const redraw = () => { if (!editorView.isDestroyed) editorView.dispatch(editorView.state.tr.setMeta(key, 'draw').setMeta('addToHistory', false)); }; ydoc.getMap(SUGGEST_ROOT).observe(redraw); return { destroy() { ydoc.getMap(SUGGEST_ROOT).unobserve(redraw); } }; },
+      })];
     },
   });
 }
-export const SuggestInsert = SuggestMark('suggestInsert', 'ins', 'sg-in');
-export const SuggestDelete = SuggestMark('suggestDelete', 'del', 'sg-out');
-const storeOf = (editor: Editor) => (editor.storage as unknown as { suggesting: SuggestStore }).suggesting;
-export function setSuggesting(editor: Editor, on: boolean) { const s = storeOf(editor); s.on = on; if (!on) { s.insertId = null; s.insertAt = 0; s.deleteId = null; s.deleteAt = 0; } editor.view.dispatch(editor.state.tr.setMeta(key, on).setMeta('addToHistory', false)); }
-export const suggestingOn = (editor: Editor) => !!storeOf(editor)?.on;
 
-function markRange(tr: Transaction, from: number, to: number, delId: string, at: number) {
-  const author = myName(), ins = tr.doc.type.schema.marks.suggestInsert!, del = tr.doc.type.schema.marks.suggestDelete!, cuts: [number, number][] = [];
-  tr.doc.nodesBetween(from, to, (node, pos) => {
-    if (!node.isText) return;
-    const a = Math.max(pos, from), b = Math.min(pos + node.nodeSize, to); if (b <= a) return;
-    if (node.marks.some(m => m.type === ins)) cuts.push([a, b]);
-    else if (!node.marks.some(m => m.type === del)) tr = tr.addMark(a, b, del.create({ id: delId, author, at }));
-  });
-  for (const [a, b] of cuts.reverse()) tr = tr.delete(tr.mapping.map(a), tr.mapping.map(b));
-  return tr;
-}
-function applyType(view: EditorView, from: number, to: number, text: string, storage: SuggestStore) {
-  storage.deleteId = null; storage.deleteAt = 0;
-  let tr = view.state.tr; if (from !== to) tr = markRange(tr, from, to, newId('s', 8), Date.now());
-  const atPos = tr.mapping.map(to), id = storage.insertId ?? newId('s', 8); storage.insertId = id;
-  if (!storage.insertAt) storage.insertAt = Date.now();
-  const insert = view.state.schema.marks.suggestInsert!.create({ id, author: myName(), at: storage.insertAt });
-  const keep = (tr.storedMarks ?? view.state.selection.$from.marks()).filter(m => m.type.name !== 'suggestInsert' && m.type.name !== 'suggestDelete');
-  tr = tr.insertText(text, atPos); for (const m of keep) tr = tr.addMark(atPos, atPos + text.length, m);
-  view.dispatch(tr.addMark(atPos, atPos + text.length, insert).setSelection(TextSelection.create(tr.doc, atPos + text.length)).scrollIntoView());
-  return true;
-}
-function applyDelete(view: EditorView, dir: -1 | 1, storage: SuggestStore) {
-  const { from, to, empty, $from } = view.state.selection;
-    if (!empty) { view.dispatch(markRange(view.state.tr, from, to, newId('s', 8), Date.now()).scrollIntoView()); storage.insertId = null; storage.insertAt = 0; storage.deleteId = null; return true; }
-  if (dir < 0 && $from.parentOffset === 0 || dir > 0 && $from.parentOffset === $from.parent.content.size) return false;
-  const a = dir < 0 ? from - 1 : from, id = storage.deleteId ?? newId('s', 8); storage.deleteId = id; if (!storage.deleteAt) storage.deleteAt = Date.now();
-  view.dispatch(markRange(view.state.tr, a, dir < 0 ? from : from + 1, id, storage.deleteAt).setSelection(TextSelection.create(view.state.doc, dir < 0 ? a : from)).scrollIntoView());
-  storage.insertId = null; storage.insertAt = 0; return true;
-}
-
-export const Suggesting = Extension.create<Record<string, never>, SuggestStore>({
-  name: 'suggesting', addStorage() { return { on: false, insertId: null, insertAt: 0, deleteId: null, deleteAt: 0 }; },
-  addProseMirrorPlugins() {
-    const storage = this.storage;
-    return [new Plugin({ key, props: {
-      handleTextInput(view, from, to, text) { return storage.on ? applyType(view, from, to, text, storage) : false; },
-      handlePaste(view, event) {
-        if (!storage.on) return false;
-        const text = event.clipboardData?.getData('text/plain') ?? ''; if (!text) return false;
-        event.preventDefault(); applyType(view, view.state.selection.from, view.state.selection.to, text.replace(/\r\n?/g, '\n'), storage); return true;
-      },
-      handleKeyDown(view, event) {
-        if (!storage.on) return false;
-        if (event.key === 'Backspace' || event.key === 'Delete') { const handled = applyDelete(view, event.key === 'Backspace' ? -1 : 1, storage); if (handled) event.preventDefault(); return handled; }
-        if (event.key === 'Enter') { storage.insertId = null; storage.insertAt = 0; storage.deleteId = null; storage.deleteAt = 0; } return false;
-      },
-    } })];
-  },
-});
-
-export function trackSuggest(editor: Editor, doc: Y.Doc) { yUndoPluginKey.getState(editor.state)?.undoManager?.addTrackedOrigin(SUGGEST_ORIGIN); }
+export function trackSuggest(editor: Editor, doc: Y.Doc) { const um = yUndoPluginKey.getState(editor.state)?.undoManager; um?.addTrackedOrigin(null); um?.addTrackedOrigin(SUGGEST_ORIGIN); um?.addToScope(doc.getMap(SUGGEST_ROOT)); }
 export function decideSuggestion(editor: Editor, doc: Y.Doc, id: string | 'all', accept: boolean) {
   if (!editor.isEditable) return;
   trackSuggest(editor, doc); const um = yUndoPluginKey.getState(editor.state)?.undoManager; um?.stopCapturing();
-  if (id === 'all') { if (accept) acceptAllSuggestions(doc); else rejectAllSuggestions(doc); }
-  else if (accept) acceptSuggestion(doc, id); else rejectSuggestion(doc, id);
-  um?.stopCapturing();
+  if (id === 'all') { if (accept) acceptAllSuggestions(doc); else rejectAllSuggestions(doc); } else if (accept) acceptSuggestion(doc, id); else rejectSuggestion(doc, id);
+  um?.stopCapturing(); editor.view.dispatch(editor.state.tr.setMeta(key, 'draw').setMeta('addToHistory', false));
 }
-
 export function SuggestBar({ editor, doc }: { editor: Editor; doc: Y.Doc }) {
   const rows = listSuggestions(doc); if (!rows.length && !suggestingOn(editor)) return null;
   const act = (id: string | 'all', accept: boolean) => decideSuggestion(editor, doc, id, accept);
@@ -98,14 +120,22 @@ export function SuggestBar({ editor, doc }: { editor: Editor; doc: Y.Doc }) {
     {rows.length > 0 && <><button type="button" className="btn sm" onClick={() => act('all', true)}>Accept all</button><button type="button" className="btn sm" onClick={() => act('all', false)}>Reject all</button></>}
   </div>;
 }
-
-export function acceptedPlainDownload(editor: Editor, fallback: string) {
-  let marked = false; editor.state.doc.descendants(n => { if (n.marks.some(m => m.type.name === 'suggestInsert' || m.type.name === 'suggestDelete')) marked = true; });
-  if (!marked) return fallback;
+export function acceptedPlainDownload(editor: Editor, ydoc: Y.Doc, fallback: string) {
+  if (!listSuggestions(ydoc).length) return fallback;
   const bits: string[] = [];
   editor.state.doc.forEach(n => {
     if (n.type.name === 'horizontalRule' && n.attrs.break === 'page') { bits.push('[page break]'); return; }
-    let out = ''; n.descendants(c => { if (c.isText && !c.marks.some(m => m.type.name === 'suggestInsert')) out += c.text ?? ''; }); bits.push(out);
+    let i = 0, out = ''; const id = String(n.attrs.id ?? ''), rows = listSuggestions(ydoc);
+    n.descendants(c => { if (!c.isText || !c.text) return; for (const ch of c.text) { if (!rows.some(s => s.kind === 'insert' && s.blockId === id && i >= s.start && i < s.start + s.text.length)) out += ch; i++; } });
+    bits.push(out);
   });
   return bits.join('\n\n');
+}
+export function acceptedHtml(editor: Editor, ydoc: Y.Doc) {
+  if (!listSuggestions(ydoc).length) return editor.getHTML();
+  let tr = editor.state.tr;
+  const ranges = listSuggestions(ydoc).filter(s => s.kind === 'insert').map(s => { const from = posOf(editor.state.doc, s.blockId, s.start); return from === null ? null : { from, to: from + s.text.length }; }).filter((r): r is { from: number; to: number } => !!r).sort((a, b) => b.from - a.from);
+  for (const r of ranges) tr = tr.delete(r.from, r.to);
+  const host = document.createElement('div'); host.append(DOMSerializer.fromSchema(editor.schema).serializeFragment(tr.doc.content));
+  return host.innerHTML;
 }

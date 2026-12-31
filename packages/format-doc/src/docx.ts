@@ -10,8 +10,8 @@ import { AlignmentType, BorderStyle, Document, ExternalHyperlink, HeadingLevel, 
 import type { FileContext } from '@telloffice/kernel/kit';
 import { fontCss, fontName } from '@telloffice/kernel/look';
 import type { DeltaOp } from './inline.ts';
-import { acceptedPlain, blockId, el, kids, texts } from './nodes.ts';
-import { pendingInsert } from './suggest.ts';
+import { blockId, el, kids, plain, texts } from './nodes.ts';
+import { acceptedPlainOf, skipInsert } from './suggest.ts';
 import { ensureIds, fragment, topLevel } from './model.ts';
 import { readStyles, type StyleDef } from './styles.ts';
 import { pageIsDefault, pageTwips, readPage } from './page.ts';
@@ -55,7 +55,14 @@ function textRuns(text: string, a: Record<string, unknown>, env: Env): Paragraph
 function runs(node: Y.XmlElement, env: Env): ParagraphChild[] {
   const out: ParagraphChild[] = [];
   for (const c of node.toArray()) {
-    if (c instanceof Y.XmlText) { for (const op of c.toDelta() as DeltaOp[]) if (typeof op.insert === 'string' && op.insert && !pendingInsert(op.attributes)) out.push(...textRuns(op.insert, op.attributes ?? {}, env)); }
+    if (c instanceof Y.XmlText) {
+      const blockId = String(node.getAttribute('id') ?? '');
+      let at = 0; for (const prev of texts(node)) { if (prev === c) break; at += prev.length; }
+      for (const op of c.toDelta() as DeltaOp[]) if (typeof op.insert === 'string' && op.insert) {
+        let piece = ''; for (let i = 0; i < op.insert.length; i++) if (!skipInsert(node.doc, blockId, at + i)) piece += op.insert[i];
+        at += op.insert.length; if (piece) out.push(...textRuns(piece, op.attributes ?? {}, env));
+      }
+    }
     else if (c instanceof Y.XmlElement && c.nodeName === 'hardBreak') out.push(new TextRun({ text: '', break: 1 }));
     else if (c instanceof Y.XmlElement) out.push(...runs(c, env));
   }
@@ -86,7 +93,7 @@ async function blocks(node: Y.XmlElement, env: Env, extra: Extra = {}, level = 0
       return out;
     }
     case 'blockquote': { const out: Block[] = []; for (const c of kids(node)) out.push(...await blocks(c, env, { style: 'Quote' }, level)); return out; }
-    case 'codeBlock': return texts(node).map(acceptedPlain).join('').split('\n').map(line => new Paragraph({ ...extra, style: 'Code', children: [new TextRun({ text: line })] }));
+    case 'codeBlock': return (node.doc ? acceptedPlainOf(node.doc, node) : texts(node).map(plain).join('')).split('\n').map(line => new Paragraph({ ...extra, style: 'Code', children: [new TextRun({ text: line })] }));
     case 'horizontalRule': return [node.getAttribute('break') === 'page' ? new Paragraph({ children: [new PageBreak()] }) : new Paragraph({ thematicBreak: true })];
     case 'table': return [await table(node, env)];
     case 'image': return picture(node, env, extra);

@@ -22,7 +22,7 @@ import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, t
 import type { ViewProps } from './views.tsx';
 import { DocImage, DocRule, NoteMarks, TableParts, TablePicker, insertImages, insertPageBreak, insertTable, notices, pickImage, plainDownload, showNotes } from './doc/parts.tsx';
 import { FindBar, FindMarks } from './doc/find.tsx';
-import { SuggestBar, SuggestDelete, SuggestInsert, Suggesting, acceptedPlainDownload, setSuggesting, suggestingOn, trackSuggest } from './doc/suggest.tsx';
+import { SuggestBar, Suggesting, acceptedHtml, acceptedPlainDownload, setSuggesting, suggestingOn, trackSuggest } from './doc/suggest.tsx';
 import './doc/doc.css';
 
 const ZOOMS = [50, 75, 90, 100, 125, 150, 200];
@@ -241,7 +241,7 @@ function Menus({ editor, doc, view, tabId, onComment, onFind, onPage, suggesting
   const say = (message: string) => notices.dispatchEvent(new CustomEvent('note', { detail: message }));
   // The web page download carries its pictures inside it, so the one file can be sent to anyone.
   const html = async () => {
-    const page = new DOMParser().parseFromString(editor.getHTML(), 'text/html');
+    const page = new DOMParser().parseFromString(acceptedHtml(editor, doc), 'text/html');
     await Promise.all([...page.querySelectorAll('img')].map(async img => {
       const src = img.getAttribute('src') ?? '';
       if (!src.startsWith('/api/assets/')) return;
@@ -287,7 +287,7 @@ function Menus({ editor, doc, view, tabId, onComment, onFind, onPage, suggesting
     { label: 'Download as Word (.docx)', run: () => { void word(); } },
     { label: 'Download as Markdown (.md)', run: () => download(`${fileName()}.md`, toMarkdown(doc).replaceAll('](/api/assets/', `](${location.origin}/api/assets/`), 'text/markdown') },
     { label: 'Download as web page (.html)', run: () => { void html().then(page => download(`${fileName()}.html`, page, 'text/html')); } },
-    { label: 'Download as plain text (.txt)', run: () => download(`${fileName()}.txt`, acceptedPlainDownload(editor, plainDownload(editor)), 'text/plain') },
+    { label: 'Download as plain text (.txt)', run: () => download(`${fileName()}.txt`, acceptedPlainDownload(editor, doc, plainDownload(editor)), 'text/plain') },
     sep,
     { label: 'Page setup', disabled: !editor.isEditable, run: () => { if (editor.isEditable) onPage(); } },
     { label: 'Print or save as PDF', icon: 'print', hint: key('P'), run: () => print() },
@@ -453,7 +453,7 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
       TextStyleKit.configure({ lineHeight: false }), // line spacing belongs to the paragraph, as in Word; see LineSpacing
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       LineSpacing, LookOff, LookKeys(doc), LinkKey, Subscript, Superscript,
-      ...TableParts, DocImage, NoteMarks, FindMarks, SuggestInsert, SuggestDelete, Suggesting,
+      ...TableParts, DocImage, NoteMarks, FindMarks, Suggesting(doc),
       Placeholder.configure({ placeholder: 'Write here, or tell the agent what to make in the box below' }),
     ],
     editorProps: { attributes: { 'aria-label': 'Document', spellcheck: 'true' } },

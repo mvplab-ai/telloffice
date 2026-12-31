@@ -2,7 +2,7 @@
 // (table > tableRow > tableHeader | tableCell > paragraphs). A merged cell is one element with a
 // colspan or rowspan; the places it covers have no element of their own.
 import type * as Y from 'yjs';
-import { acceptedMd, blockId, el, kids, para, retyped, texts } from './nodes.ts';
+import { blockId, el, kids, md, para, retyped, texts } from './nodes.ts';
 import { applyLook, formatBlock, lookOf, type Alignment, type Look } from './format.ts';
 
 export const MAX_ROWS = 200, MAX_COLS = 26;
@@ -28,7 +28,7 @@ export function grid(table: Y.XmlElement): Grid {
   return { rows: rowEls.length, cols: Math.max(0, ...at.map(r => r.length)), cells, at, rowEls };
 }
 
-export const cellText = (cell: Y.XmlElement): string => texts(cell).map(acceptedMd).join('\n');
+export const cellText = (cell: Y.XmlElement): string => texts(cell).map(md).join('\n');
 const isHeader = (g: Grid) => g.rows > 0 && g.cells.some(c => c.row === 0) && g.cells.filter(c => c.row === 0).every(c => c.el.nodeName === 'tableHeader');
 const headerColumn = (g: Grid) => g.rows > 1 && g.rowEls.every((_, r) => g.at[r]![0]?.el.nodeName === 'tableHeader');
 
