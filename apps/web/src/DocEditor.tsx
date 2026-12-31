@@ -2,7 +2,7 @@
 // a menu bar, a toolbar docked across the top, an outline at the side and a real page on a canvas.
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type * as Y from 'yjs';
+import * as Y from 'yjs';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Collaboration, { isChangeOrigin } from '@tiptap/extension-collaboration';
@@ -15,7 +15,7 @@ import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import type { FileSummary } from '@telloffice/kernel';
 import { ID_NODES, blockId, toMarkdown } from '@telloffice/format-doc/model';
-import { htmlStylesCss, MARGIN_MAX, MARGIN_MIN, PAGE_DEFAULT, PAGE_ROOT, pageCss, pageHtmlCss, pageIsDefault, pageProblem, paperInches, putPage, putStyle, readPage, readPageValue, readStyles, STYLE_DEFAULT, STYLE_TITLE, STYLES_ROOT, styleFromLook, stylesCss, type PageSetup, type StyleName } from '@telloffice/format-doc';
+import { cleanParaBox, contentWidth, htmlStylesCss, MARGIN_MAX, MARGIN_MIN, PAGE_DEFAULT, PAGE_ROOT, PARA_BOX, paraBoxProblem, paraBoxStyle, pageCss, pageHtmlCss, pageIsDefault, pageProblem, paperInches, putPage, putStyle, readPage, readPageValue, readParaBox, readStyles, STYLE_DEFAULT, STYLE_TITLE, STYLES_ROOT, styleFromLook, stylesCss, type PageSetup, type ParaBox, type StyleName } from '@telloffice/format-doc';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { api, download, go } from './lib.ts';
 import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, type MenuItem } from './ui.tsx';
@@ -59,6 +59,7 @@ export function DocView(props: ViewProps) {
   const [rail, setRail] = useState(() => localStorage.getItem('telloffice.outline') !== 'off');
   const [findOpen, setFindOpen] = useState(false);
   const [pageOpen, setPageOpen] = useState(false);
+  const [paraOpen, setParaOpen] = useState(false);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); setFindOpen(true); }
@@ -83,8 +84,9 @@ export function DocView(props: ViewProps) {
   const view = { zoom, setZoom, rail, setRail: (on: boolean) => { setRail(on); localStorage.setItem('telloffice.outline', on ? 'on' : 'off'); } };
   return (
     <div className="work">
-      {editor && menus && createPortal(<Menus editor={editor} doc={doc} view={view} tabId={tabId} onComment={onComment} onFind={() => setFindOpen(true)} onPage={() => setPageOpen(true)} />, menus)}
+      {editor && menus && createPortal(<Menus editor={editor} doc={doc} view={view} tabId={tabId} onComment={onComment} onFind={() => setFindOpen(true)} onPage={() => setPageOpen(true)} onPara={() => setParaOpen(true)} />, menus)}
       {editor && pageOpen && <PageDialog editor={editor} doc={doc} onClose={() => setPageOpen(false)} />}
+      {editor && paraOpen && <ParaDialog editor={editor} doc={doc} onClose={() => setParaOpen(false)} />}
       {editor && <div className="toolrow"><Toolbar editor={editor} doc={doc} view={view} onComment={onComment} onFind={() => setFindOpen(true)} /></div>}
       {editor && findOpen && <FindBar editor={editor} onClose={() => setFindOpen(false)} />}
       <div className="cols">
@@ -161,6 +163,20 @@ function applyPage(editor: Editor, doc: Y.Doc, setup: PageSetup) {
   const um = trackPage(editor, doc); um?.stopCapturing();
   putPage(doc, setup, PAGE_ORIGIN); um?.stopCapturing();
 }
+function paraTargets(editor: Editor): string[] {
+  const { from, to } = editor.state.selection, ids: string[] = [];
+  editor.state.doc.forEach((node, offset) => { if (offset < to && offset + node.nodeSize > from && (node.type.name === 'paragraph' || node.type.name === 'heading') && node.attrs.id) ids.push(node.attrs.id as string); });
+  if (!ids.length) { const n = editor.state.selection.$from.node(1); if (n && (n.type.name === 'paragraph' || n.type.name === 'heading') && n.attrs.id) ids.push(n.attrs.id as string); }
+  return ids;
+}
+function applyPara(editor: Editor, doc: Y.Doc, box: ParaBox) {
+  if (!editor.isEditable) return;
+  const ids = paraTargets(editor); if (!ids.length) { notices.dispatchEvent(new CustomEvent('note', { detail: 'Select a paragraph or a heading.' })); return; }
+  const width = contentWidth(doc), problem = paraBoxProblem(box, width);
+  if (problem) { notices.dispatchEvent(new CustomEvent('note', { detail: problem })); return; }
+  const attrs = { indentLeft: box.left ? String(box.left) : null, indentRight: box.right ? String(box.right) : null, indentFirst: box.first ? String(box.first) : null, indentHang: box.hang ? String(box.hang) : null, spaceBefore: box.before !== undefined ? String(box.before) : null, spaceAfter: box.after !== undefined ? String(box.after) : null };
+  editor.chain().focus().updateAttributes('paragraph', attrs).updateAttributes('heading', attrs).run();
+}
 function stripAbsorbed(editor: Editor, look: NonNullable<ReturnType<typeof lookAt>>) {
   const { state } = editor, mark = state.schema.marks.textStyle, tr = state.tr;
   const start = state.selection.$from.start(), end = state.selection.$from.end();
@@ -230,7 +246,7 @@ async function setLink(editor: Editor) {
 const LinkKey = Extension.create({ name: 'linkKey', addKeyboardShortcuts() { return { 'Mod-Shift-k': () => { void setLink(this.editor as Editor); return true; } }; } });
 
 /** File, Edit, View, Insert, Format. Every command here also has a toolbar button, a shortcut, or can be asked of the agent. */
-function Menus({ editor, doc, view, tabId, onComment, onFind, onPage }: { editor: Editor; doc: Y.Doc; view: ViewState; tabId: string; onComment(): void; onFind(): void; onPage(): void }) {
+function Menus({ editor, doc, view, tabId, onComment, onFind, onPage, onPara }: { editor: Editor; doc: Y.Doc; view: ViewState; tabId: string; onComment(): void; onFind(): void; onPage(): void; onPara(): void }) {
   const c = () => editor.chain().focus();
   const align = (['center', 'right', 'justify'] as const).find(a => editor.isActive({ textAlign: a })) ?? 'left';
   const spacing = String(editor.getAttributes('paragraph').lineHeight ?? editor.getAttributes('heading').lineHeight ?? '');
@@ -332,6 +348,7 @@ function Menus({ editor, doc, view, tabId, onComment, onFind, onPage }: { editor
     { label: 'Justify', on: align === 'justify', run: () => c().setTextAlign('justify').run() },
     sep,
     ...['', ...SPACINGS].map(v => ({ label: v ? `Line spacing ${v}` : 'Line spacing normal', on: spacing === v, run: () => setSpacing(editor, v) })),
+    { label: 'Paragraph', disabled: !editor.isEditable, run: () => { if (editor.isEditable) onPara(); } },
     sep,
     { label: 'Checklist', icon: 'check', on: inChecklist(editor), hint: key('9', true), run: () => toggleChecklist(editor) },
     { label: 'Tick item', disabled: !inChecklist(editor), hint: key('Enter', true), run: () => tickCurrent(editor) },
@@ -360,6 +377,31 @@ function Menus({ editor, doc, view, tabId, onComment, onFind, onPage }: { editor
     cell('Header column', () => c().toggleHeaderColumn().run(), !inTable, { on: inTable && headerColumn(editor) }),
   ];
   return <><Menu label="File" items={file} width={268} /><Menu label="Edit" items={edit} /><Menu label="View" items={see} /><Menu label="Insert" items={insert} width={252} /><Menu label="Format" items={format} width={260} /><Menu label="Table" items={table} /></>;
+}
+
+function ParaDialog({ editor, doc, onClose }: { editor: Editor; doc: Y.Doc; onClose(): void }) {
+  const ids = paraTargets(editor), start = ids[0] ? readParaBox((() => { let hit: Y.XmlElement | null = null; doc.getXmlFragment('default').forEach(n => { if (n instanceof Y.XmlElement && n.getAttribute('id') === ids[0]) hit = n; }); return hit ?? new Y.XmlElement('paragraph'); })(), contentWidth(doc)) : {};
+  const box = useRef<HTMLDialogElement>(null);
+  const [left, setLeft] = useState(start.left !== undefined ? String(start.left) : ''), [right, setRight] = useState(start.right !== undefined ? String(start.right) : ''), [first, setFirst] = useState(start.first !== undefined ? String(start.first) : ''), [hang, setHang] = useState(start.hang !== undefined ? String(start.hang) : ''), [before, setBefore] = useState(start.before !== undefined ? String(start.before) : ''), [after, setAfter] = useState(start.after !== undefined ? String(start.after) : '');
+  useEffect(() => { if (box.current && !box.current.open) box.current.showModal(); }, []);
+  const n = (v: string) => (v.trim() === '' ? null : Math.round(Number(v) * 100) / 100);
+  const next = (): ParaBox => ({ ...(n(left) ? { left: n(left)! } : {}), ...(n(right) ? { right: n(right)! } : {}), ...(n(first) ? { first: n(first)! } : {}), ...(n(hang) ? { hang: n(hang)! } : {}), ...(before.trim() === '' ? {} : { before: n(before)! }), ...(after.trim() === '' ? {} : { after: n(after)! }) });
+  const apply = () => { const got = next(); applyPara(editor, doc, got); if (!paraBoxProblem(got, contentWidth(doc)) && paraTargets(editor).length) { box.current?.close(); onClose(); } };
+  const shut = () => { box.current?.close(); onClose(); };
+  const field = (id: string, label: string, value: string, set: (v: string) => void, min: number, max: number) => (
+    <div className="fld"><label htmlFor={id}>{label} (inches)</label><input className="inp" id={id} type="number" min={min} max={max} step={0.05} value={value} onChange={e => set(e.target.value)} /></div>
+  );
+  return (
+    <dialog ref={box} className="ask" aria-labelledby="para-t" onCancel={e => { e.preventDefault(); shut(); }}>
+      <form noValidate onSubmit={e => { e.preventDefault(); apply(); }}>
+        <h2 id="para-t">Paragraph</h2>
+        {field('para-left', 'Left indent', left, setLeft, 0, 10)}{field('para-right', 'Right indent', right, setRight, 0, 10)}
+        {field('para-first', 'First-line indent', first, v => { setFirst(v); if (v.trim()) setHang(''); }, 0, 10)}{field('para-hang', 'Hanging indent', hang, v => { setHang(v); if (v.trim()) setFirst(''); }, 0, 10)}
+        {field('para-before', 'Space before', before, setBefore, 0, 2)}{field('para-after', 'Space after', after, setAfter, 0, 2)}
+        <div className="row ask-b"><button type="button" className="btn" onClick={() => { setLeft(''); setRight(''); setFirst(''); setHang(''); setBefore(''); setAfter(''); }}>Clear</button><button type="button" className="btn" onClick={shut}>Cancel</button><button type="submit" className="btn pri">Apply</button></div>
+      </form>
+    </dialog>
+  );
 }
 
 function PageDialog({ editor, doc, onClose }: { editor: Editor; doc: Y.Doc; onClose(): void }) {
@@ -470,11 +512,20 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
   );
 }
 
-/** Line spacing as a paragraph setting. Stored as the `lineHeight` attribute, the same one the agent's format tool writes. */
+/** Line spacing, indents and paragraph spacing. Stored as the same attributes the agent's format tool writes. Paste reads only these data attributes, not ordinary CSS. */
 const LineSpacing = Extension.create({
   name: 'lineSpacing',
   addGlobalAttributes() {
-    return [{ types: ['paragraph', 'heading'], attributes: { lineHeight: { default: null, parseHTML: (el: HTMLElement) => el.style.lineHeight || null, renderHTML: (a: { lineHeight?: string | null }) => (a.lineHeight ? { style: `line-height:${a.lineHeight}` } : {}) } } }];
+    const boxAttr = (attr: string, key: keyof ParaBox) => ({ default: null, parseHTML: (el: HTMLElement) => { const n = Number(el.getAttribute(`data-${attr}`)), max = key === 'before' || key === 'after' ? 2 : 12, min = key === 'before' || key === 'after' ? 0 : 0.01; return Number.isFinite(n) && n >= min && n <= max ? String(Math.round(n * 100) / 100) : null; }, renderHTML: () => ({}) });
+    return [{ types: ['paragraph', 'heading'], attributes: {
+      lineHeight: { default: null, parseHTML: (el: HTMLElement) => el.style.lineHeight || null, renderHTML: (a: Record<string, string | null>) => {
+        const box = cleanParaBox({ left: a.indentLeft ?? undefined, right: a.indentRight ?? undefined, first: a.indentFirst ?? undefined, hang: a.indentHang ?? undefined, before: a.spaceBefore ?? undefined, after: a.spaceAfter ?? undefined } as ParaBox);
+        const data = Object.fromEntries(PARA_BOX.flatMap(([attr, key]) => (box[key] !== undefined ? [[`data-${attr.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`)}`, String(box[key])]] : [])));
+        const style = [a.lineHeight ? `line-height:${a.lineHeight}` : '', paraBoxStyle(box)].filter(Boolean).join(';');
+        return { ...data, ...(style ? { style } : {}) };
+      } },
+      indentLeft: boxAttr('indent-left', 'left'), indentRight: boxAttr('indent-right', 'right'), indentFirst: boxAttr('indent-first', 'first'), indentHang: boxAttr('indent-hang', 'hang'), spaceBefore: boxAttr('space-before', 'before'), spaceAfter: boxAttr('space-after', 'after'),
+    } }];
   },
 });
 

@@ -1,14 +1,67 @@
 // Character and paragraph formatting for docs: fonts, sizes, colours, highlight, underline, strikethrough,
-// alignment and line spacing. The editor's controls and the agent's tool both end up here or store the same shape.
+// alignment, line spacing, indents and paragraph spacing. The editor's controls and the agent's tool both end up here or store the same shape.
 import * as Y from 'yjs';
 import type { DeltaOp } from './inline.ts';
+import { paperInches, readPage } from './page.ts';
 
 import { fontCss, fontName, type Alignment } from '@telloffice/kernel/look';
 export { ALIGNMENTS, FONTS, FONT_SIZES, colour, fontCss, fontName, type Alignment, type FontChoice } from '@telloffice/kernel/look';
 
 /** What to change. A field left out is not touched; `false` or `null` takes that formatting away. */
 export interface TextFormat { bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; superscript?: boolean; subscript?: boolean; font?: string | null; size?: number | null; color?: string | null; highlight?: string | null; clear?: boolean }
-export interface BlockFormat { align?: Alignment; lineSpacing?: number | null }
+export interface BlockFormat { align?: Alignment; lineSpacing?: number | null; left?: number | null; right?: number | null; first?: number | null; hang?: number | null; before?: number | null; after?: number | null }
+export interface ParaBox { left?: number; right?: number; first?: number; hang?: number; before?: number; after?: number }
+export const PARA_BOX = [['indentLeft', 'left'], ['indentRight', 'right'], ['indentFirst', 'first'], ['indentHang', 'hang'], ['spaceBefore', 'before'], ['spaceAfter', 'after']] as const;
+const inch2 = (n: number) => Math.round(n * 100) / 100;
+const asInch = (v: unknown) => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN; return Number.isFinite(n) ? inch2(n) : undefined; };
+export function contentWidth(doc: Y.Doc): number { const s = readPage(doc), p = paperInches(s); return inch2(p.w - s.left - s.right); }
+/** Keep only known inch values. Spacing may be 0. First-line and hanging cannot both stay. Page width is enforced on write. */
+export function cleanParaBox(raw: ParaBox, width = 12): ParaBox {
+  const out: ParaBox = {};
+  const take = (k: keyof ParaBox, min: number, max: number) => { const n = asInch(raw[k]); if (n !== undefined && n >= min && n <= max) out[k] = n; };
+  take('left', 0.01, width); take('right', 0.01, width); take('first', 0.01, width); take('hang', 0.01, width); take('before', 0, 2); take('after', 0, 2);
+  if (out.first && out.hang) delete out.hang;
+  if (out.hang && out.left !== undefined && out.hang > out.left) delete out.hang;
+  return out;
+}
+export function readParaBox(node: Y.XmlElement, width = 12): ParaBox {
+  const raw: ParaBox = {};
+  for (const [attr, key] of PARA_BOX) { const n = asInch(node.getAttribute(attr)); if (n !== undefined) raw[key] = n; }
+  return cleanParaBox(raw, width);
+}
+export function paraBoxProblem(box: ParaBox, width: number): string | null {
+  for (const k of ['left', 'right', 'first', 'hang', 'before', 'after'] as const) if (box[k] !== undefined && box[k] !== null && !(typeof box[k] === 'number' && Number.isFinite(box[k]!))) return 'Each indent and spacing value must be a number of inches.';
+  if ((box.before ?? 0) < 0 || (box.after ?? 0) < 0) return 'Spacing before and after cannot be negative.';
+  if ((box.before ?? 0) > 2 || (box.after ?? 0) > 2) return 'Spacing before and after must be from 0 to 2 inches.';
+  for (const k of ['left', 'right', 'first', 'hang'] as const) if ((box[k] ?? 0) < 0) return 'Indents cannot be negative.';
+  if (box.first && box.hang) return 'First-line indent and hanging indent cannot both be set.';
+  if ((box.hang ?? 0) > (box.left ?? 0)) return 'A hanging indent cannot be larger than the left indent.';
+  if ((box.left ?? 0) + (box.right ?? 0) + (box.first ?? 0) > width - 0.5) return `Those indents leave less than 0.5 inch of text on a ${width} inch line.`;
+  return null;
+}
+export function putParaBox(node: Y.XmlElement, f: BlockFormat): void {
+  const next = { ...readParaBox(node) };
+  const set = (key: keyof ParaBox, v: number | null | undefined, zeroClears: boolean) => { if (v === undefined) return; if (v === null || (zeroClears && !v)) delete next[key]; else next[key] = inch2(v); };
+  set('left', f.left, true); set('right', f.right, true); set('first', f.first, true); set('hang', f.hang, true); set('before', f.before, false); set('after', f.after, false);
+  if (f.first) delete next.hang; if (f.hang) delete next.first;
+  for (const [attr, key] of PARA_BOX) { if (next[key] === undefined) node.removeAttribute(attr); else node.setAttribute(attr, String(next[key])); }
+}
+export function paraBoxStyle(box: ParaBox): string {
+  return [box.left ? `margin-left:${box.left}in` : '', box.right ? `margin-right:${box.right}in` : '', box.hang ? `text-indent:-${box.hang}in` : box.first ? `text-indent:${box.first}in` : '', box.before !== undefined ? `margin-top:${box.before}in` : '', box.after !== undefined ? `margin-bottom:${box.after}in` : ''].filter(Boolean).join(';');
+}
+export function paraBoxTwips(box: ParaBox): { indent?: { left?: number; right?: number; firstLine?: number; hanging?: number }; spacing?: { before?: number; after?: number } } {
+  const tw = (n: number) => Math.round(n * 1440);
+  const indent = { ...(box.left ? { left: tw(box.left) } : {}), ...(box.right ? { right: tw(box.right) } : {}), ...(box.first ? { firstLine: tw(box.first) } : {}), ...(box.hang ? { hanging: tw(box.hang) } : {}) };
+  const spacing = { ...(box.before !== undefined ? { before: tw(box.before) } : {}), ...(box.after !== undefined ? { after: tw(box.after) } : {}) };
+  return { ...(Object.keys(indent).length ? { indent } : {}), ...(Object.keys(spacing).length ? { spacing } : {}) };
+}
+export function paraBoxFromTwips(left?: number, right?: number, first?: number, hang?: number, before?: number, after?: number): ParaBox {
+  const n = (v?: number) => (v !== undefined && Number.isFinite(v) ? inch2(v / 1440) : undefined);
+  const box: ParaBox = { left: n(left), right: n(right), first: n(first), hang: n(hang), before: before !== undefined && Number.isFinite(before) ? inch2(Math.max(0, before) / 1440) : undefined, after: after !== undefined && Number.isFinite(after) ? inch2(Math.max(0, after) / 1440) : undefined };
+  if (box.hang && !box.left) box.left = box.hang;
+  return cleanParaBox(box);
+}
+const boxNote = (b: ParaBox) => [b.left ? `left indent ${b.left} in` : '', b.right ? `right indent ${b.right} in` : '', b.first ? `first-line indent ${b.first} in` : '', b.hang ? `hanging indent ${b.hang} in` : '', b.before !== undefined ? `space before ${b.before} in` : '', b.after !== undefined ? `space after ${b.after} in` : ''].filter(Boolean).join(', ');
 
 const TOGGLES = ['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript'] as const;
 const CLEARED = ['bold', 'italic', 'underline', 'strike', 'code', 'subscript', 'superscript', 'textStyle'];
@@ -62,16 +115,17 @@ function walk(node: Y.XmlElement, out: { paras: Y.XmlElement[]; texts: Y.XmlText
   return out;
 }
 
-/** Alignment and line spacing for every paragraph inside a block. */
+/** Alignment and line spacing for every paragraph inside a block. Indents and paragraph spacing apply only to a top-level paragraph or heading. */
 export function formatBlock(node: Y.XmlElement, f: BlockFormat): void {
   if (node.nodeName === 'image') { if (f.align !== undefined) node.setAttribute('align', f.align === 'justify' ? 'center' : f.align); return; } // a picture sits left, centre or right
   for (const p of walk(node).paras) {
     if (f.align !== undefined) { if (f.align === 'left') p.removeAttribute('textAlign'); else p.setAttribute('textAlign', f.align); }
     if (f.lineSpacing !== undefined) { if (f.lineSpacing) p.setAttribute('lineHeight', String(f.lineSpacing)); else p.removeAttribute('lineHeight'); }
   }
+  if ((node.nodeName === 'paragraph' || node.nodeName === 'heading') && (f.left !== undefined || f.right !== undefined || f.first !== undefined || f.hang !== undefined || f.before !== undefined || f.after !== undefined)) putParaBox(node, f);
 }
 
-export interface Look { align?: string; lineSpacing?: string; font?: string; size?: string; color?: string; highlight?: string; mixed?: boolean }
+export interface Look { align?: string; lineSpacing?: string; font?: string; size?: string; color?: string; highlight?: string; mixed?: boolean; left?: number; right?: number; first?: number; hang?: number; before?: number; after?: number }
 /** The formatting a whole block shares. A value appears only when every part of the block has it. */
 export function lookOf(node: Y.XmlElement): Look {
   const { paras, texts } = walk(node);
@@ -79,6 +133,7 @@ export function lookOf(node: Y.XmlElement): Look {
   const look: Look = {};
   const align = same(paras.map(p => p.getAttribute('textAlign') as string | undefined)); if (align) look.align = align;
   const spacing = same(paras.map(p => p.getAttribute('lineHeight') as string | undefined)); if (spacing) look.lineSpacing = String(spacing);
+  if (node.nodeName === 'paragraph' || node.nodeName === 'heading') Object.assign(look, readParaBox(node));
   const styles = texts.flatMap(t => (t.toDelta() as DeltaOp[]).filter(op => typeof op.insert === 'string' && op.insert.length).map(op => (op.attributes?.textStyle ?? {}) as Style));
   const pick = (k: string) => same(styles.map(s => s[k] as string | undefined));
   const font = pick('fontFamily'), size = pick('fontSize'), color = pick('color'), highlight = pick('backgroundColor');
@@ -90,6 +145,7 @@ export function lookOf(node: Y.XmlElement): Look {
 export function applyLook(node: Y.XmlElement, look: Look): void {
   const { paras, texts } = walk(node);
   for (const p of paras) { if (look.align) p.setAttribute('textAlign', look.align); if (look.lineSpacing) p.setAttribute('lineHeight', look.lineSpacing); }
+  if (node.nodeName === 'paragraph' || node.nodeName === 'heading') putParaBox(node, { left: look.left ?? null, right: look.right ?? null, first: look.first ?? null, hang: look.hang ?? null, before: look.before ?? null, after: look.after ?? null });
   const style = tidy({ fontFamily: look.font, fontSize: look.size, color: look.color, backgroundColor: look.highlight });
   if (!Object.keys(style).length) return;
   for (const t of texts) {
@@ -130,6 +186,6 @@ export function takeDocFont(table: Y.XmlElement, font: string | undefined): void
 /** A short note for the model, such as "centered, Georgia, 14pt, #1D4ED8". Empty when the block has no special formatting. */
 export function lookNote(node: Y.XmlElement): string {
   const l = lookOf(node);
-  const bits = [l.align === 'center' ? 'centered' : l.align === 'right' ? 'right-aligned' : l.align === 'justify' ? 'justified' : '', fontName(l.font) ?? '', l.size ?? '', l.color ?? '', l.highlight ? `highlight ${l.highlight}` : '', l.lineSpacing ? `line spacing ${l.lineSpacing}` : '', l.mixed ? 'mixed formatting' : ''];
+  const bits = [l.align === 'center' ? 'centered' : l.align === 'right' ? 'right-aligned' : l.align === 'justify' ? 'justified' : '', fontName(l.font) ?? '', l.size ?? '', l.color ?? '', l.highlight ? `highlight ${l.highlight}` : '', l.lineSpacing ? `line spacing ${l.lineSpacing}` : '', boxNote(l), l.mixed ? 'mixed formatting' : ''];
   return bits.filter(Boolean).join(', ');
 }

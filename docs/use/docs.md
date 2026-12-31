@@ -99,6 +99,7 @@ The zoom control in the toolbar has these steps: 50%, 75%, 90%, 100%, 125%, 150%
 - **Strikethrough**, **Superscript**, **Subscript**
 - **Align left**, **Centre**, **Align right**, **Justify**
 - **Line spacing normal**, **Line spacing 1**, **Line spacing 1.15**, **Line spacing 1.5**, **Line spacing 2**
+- **Paragraph**
 - **Checklist** (Ctrl+Shift+9, ⇧⌘9), **Tick item** (Ctrl+Shift+Enter, ⇧⌘Enter)
 - **Clear formatting**
 
@@ -193,6 +194,17 @@ To remove the colour, click **Automatic**. To remove the highlight, click **No h
 
 Alignment and line spacing apply to the full paragraph or heading. Click in the block, then click an alignment button, or select a value in **Line spacing**: **Normal**, 1, 1.15, 1.5 or 2.
 
+### Indents and paragraph spacing
+
+Indents and paragraph spacing apply to a paragraph or a heading. They do not change lists, tables or checklists.
+
+1. Click in the paragraph or heading.
+2. Click **Format** > **Paragraph**.
+3. Set **Left indent**, **Right indent**, **First-line indent** or **Hanging indent**, **Space before** and **Space after**. Each value is in inches.
+4. Click **Apply**.
+
+First-line indent and hanging indent cannot both be set. A hanging indent needs a left indent that is at least as large. The indents cannot leave less than 0.5 inch of text on the line. Spacing cannot be negative. Click **Clear**, then **Apply**, to put the values back to the default.
+
 ### Remove formats
 
 Select the text, and click **Clear formatting**. This removes bold, italic, underline, strikethrough, code, superscript, subscript, font, size, colour and highlight. It does not change the text style, the alignment or links.
@@ -203,6 +215,10 @@ The agent can set all these formats. Examples:
 
 ```text
 Set the whole doc in Lora, 11 points, with line spacing 1.5
+```
+
+```text
+Indent this paragraph by 0.5 inches on the left and add 0.2 inches of space before it
 ```
 
 ```text
