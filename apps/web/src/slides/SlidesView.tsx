@@ -3,9 +3,13 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import * as Y from 'yjs';
+import { HocuspocusProvider } from '@hocuspocus/provider';
 import { SOFT_COLOURS, fontCss, fontName } from '@telloffice/kernel/look';
-import { H, LAYOUTS, PAD, SHAPES, THEMES, TRANSITIONS, W, addPart, addSlide, applyContent, deckOf, deleteSlide, drawSlide, duplicateSlide, getSlide, getSlides, moveSlide, orderPart, plainText, removePart, setNotes, setSteps, setTheme, setTransition, slideIds, themeId, themeOf, updatePart, type Content, type Drawn, type Part, type Shape, type Slide, type Transition } from '@telloffice/format-slides/model';
+import { H, LAYOUTS, LINK_COLS, LINK_ROWS, PAD, SHAPES, THEMES, TRANSITIONS, W, addPart, addSlide, applyContent, bindRangeReader, bindTabCheck, deckOf, deleteSlide, drawSlide, duplicateSlide, fromOf, getSlide, getSlides, moveSlide, orderPart, plainText, readLinked, removePart, setNotes, setSteps, setTheme, setTransition, slideIds, themeId, themeOf, updatePart, type Content, type Drawn, type Part, type Shape, type Slide, type Transition } from '@telloffice/format-slides/model';
+import { calcFor, findSheet, parseRange, sheetIds as bookSheets, sheetName, shown } from '@telloffice/format-sheet/model';
+import type { FileSummary, Tab } from '@telloffice/kernel';
 import type { ViewProps } from '../views.tsx';
+import { api } from '../lib.ts';
 import { useYjs } from '../live.ts';
 import { I } from '../icons.tsx';
 import { B, ColourPick, FontPick, Menu, Pop, SizePick, key, type MenuItem } from '../ui.tsx';
@@ -33,6 +37,37 @@ const SNAP_X = [0, 56, W / 2, W - 56, W], SNAP_Y = [0, 44, H / 2, H - 44, H];
 /** A part that was copied, to paste on any slide of any deck in this browser tab. */
 let copied: Part | null = null;
 const nameOf = (p: Part) => (p.role ? p.role.replace(/_/g, ' ').replace(/^item(\d) /, 'item $1 ') : p.kind === 'shape' ? SHAPE_NAMES[p.shape ?? 'rectangle'].toLowerCase() : p.kind === 'image' ? 'picture' : p.kind === 'table' ? 'table' : 'text box');
+function readSheetTable(book: Y.Doc | null | undefined, from: NonNullable<Part['from']>): string[][] {
+  if (!book) return [['This sheet tab is missing.']];
+  const id = findSheet(book, from.sheet || null);
+  if (!id) return [['This sheet is missing.']];
+  const rect = parseRange(from.range);
+  if (!rect || !Number.isFinite(rect.r1) || !Number.isFinite(rect.c1)) return [['This range is not valid.']];
+  const calc = calcFor(book), rows: string[][] = [], r1 = Math.min(rect.r1, rect.r0 + LINK_ROWS - 1), c1 = Math.min(rect.c1, rect.c0 + LINK_COLS - 1);
+  for (let r = rect.r0; r <= r1; r++) { const row: string[] = []; for (let c = rect.c0; c <= c1; c++) row.push(shown(book, id, c, r, calc)); rows.push(row); }
+  if (rows.every(r => r.every(c => c === ''))) return [['This range is empty.']];
+  if (rect.r1 > r1 || rect.c1 > c1) rows.push([`A table shows ${LINK_ROWS} rows and ${LINK_COLS} columns at most.`]);
+  return rows;
+}
+function LinkForm({ tabs, docs, initial, onInsert, onClose }: { tabs: Tab[]; docs: Record<string, Y.Doc>; initial?: Part['from']; onInsert(from: NonNullable<Part['from']>): void; onClose(): void }) {
+  const sheets = tabs.filter(t => t.format === 'sheet');
+  const [tab, setTab] = useState(initial?.tab ?? sheets[0]?.id ?? '');
+  const book = docs[tab], ids = book ? bookSheets(book) : [];
+  const [sheet, setSheet] = useState(initial?.sheet || ids[0] || '');
+  const [range, setRange] = useState(initial?.range ?? 'A1:B2');
+  const pick = fromOf({ tab, sheet: sheet || ids[0] || '', range });
+  return (
+    <div className="menu" role="dialog" aria-label="Table from a sheet" style={{ position: 'fixed', left: '50%', top: 120, transform: 'translateX(-50%)', width: 280, zIndex: 20, padding: 12 }}>
+      {!sheets.length ? <p>Add a sheet tab to this file first.</p> : <>
+        <label className="fld">Sheet tab<select className="inp" aria-label="Sheet tab" value={tab} onChange={e => { setTab(e.target.value); setSheet(''); }}>{sheets.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
+        <label className="fld">Sheet<select className="inp" aria-label="Sheet in the tab" value={sheet || ids[0] || ''} onChange={e => setSheet(e.target.value)}>{ids.map(id => <option key={id} value={id}>{book ? sheetName(book, id) : id}</option>)}</select></label>
+        <label className="fld">Range<input className="inp" aria-label="Sheet range" value={range} onChange={e => setRange(e.target.value)} /></label>
+        <button type="button" className="btn sm pri" disabled={!pick} onClick={() => { if (pick) { onInsert(pick); onClose(); } }}>Insert the table</button>
+      </>}
+      <button type="button" className="btn sm" onClick={onClose}>Cancel</button>
+    </div>
+  );
+}
 
 export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, onWhere, notes, onNote, onComment }: ViewProps) {
   const deck = deckOf(doc);
@@ -40,6 +75,12 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const ids = slideIds(doc), theme = themeId(doc), T = themeOf(theme);
   const [want, setWant] = useState<string | null>(null);
+  const [sheetDocs, setSheetDocs] = useState<Record<string, Y.Doc>>({});
+  const [fileTabs, setFileTabs] = useState<Tab[]>([]);
+  const [linkPick, setLinkPick] = useState(false);
+  const sameFile = (tab: string) => fileTabs.some(t => t.id === tab && t.format === 'sheet');
+  bindTabCheck(tab => sameFile(tab));
+  bindRangeReader(from => sameFile(from.tab) ? readSheetTable(sheetDocs[from.tab], from) : [['This sheet tab is missing.']]);
   const cur = want && ids.includes(want) ? want : ids[0] ?? null, at = cur ? ids.indexOf(cur) : -1;
   const slide = cur ? getSlide(doc, cur) : null;
   const [selId, setSel] = useState<string | null>(null);
@@ -59,6 +100,23 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
   const hand = (fn: () => void) => doc.transact(fn, 'hand');
   const say = (text: string) => { setSaid(text); clearTimeout(sayTimer.current); sayTimer.current = window.setTimeout(() => setSaid(null), 6000); };
   const focus = () => stage.current?.focus({ preventScroll: true });
+  const sheetKey = fileTabs.filter(t => t.format === 'sheet').map(t => t.id).join(',');
+  useYjs(...Object.values(sheetDocs).map(d => d.getMap('book')));
+
+  useEffect(() => {
+    const fileId = location.pathname.split('/')[2];
+    if (fileId) api<FileSummary>(`/files/${fileId}`).then(f => setFileTabs(f.tabs)).catch(() => setFileTabs([]));
+  }, [tabId]);
+  useEffect(() => {
+    const ids = sheetKey ? sheetKey.split(',') : [];
+    const lives = ids.map(id => {
+      const next = new Y.Doc();
+      const provider = new HocuspocusProvider({ url: `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/sync`, name: id, document: next, onSynced: () => { setSheetDocs(d => ({ ...d, [id]: next })); redraw(); } });
+      next.getMap('book').observeDeep(() => redraw());
+      return { id, next, provider };
+    });
+    return () => { for (const l of lives) { l.provider.destroy(); l.next.destroy(); } setSheetDocs({}); };
+  }, [sheetKey]);
 
   // Hand edits get their own undo history. The agent's runs are kept or undone as a whole from the run panel.
   useEffect(() => {
@@ -117,6 +175,9 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
   const addText = () => add({ kind: 'text', x: W / 2 - 180, y: H / 2 - 30, w: 360, h: 60, text: 'Text', size: 20, shrink: false }, true);
   const addShape = (shape: Shape) => add(shape === 'line' || shape === 'arrow' ? { kind: 'shape', shape, x: W / 2 - 100, y: H / 2, w: 200, h: 1, line: 'ink', lineWidth: 2 } : { kind: 'shape', shape, x: W / 2 - 90, y: H / 2 - 60, w: 180, h: 120, fill: 'accent' });
   const addTable = () => add({ kind: 'table', x: 120, y: 170, w: W - 240, h: 150, rows: STARTER.rows!, header: true, size: 17 });
+  const linkBox = (from: NonNullable<Part['from']>) => { const rows = readLinked(from, doc), h = Math.min(H - 72, Math.max(80, rows.length * 22)); return { rows, h, y: Math.max(36, H - 28 - h) }; };
+  const addLinked = (from: NonNullable<Part['from']>) => add({ kind: 'table', x: 120, w: W - 240, header: true, size: 17, from, ...linkBox(from) });
+  const linked = !!fromOf(part?.from);
   const putPicture = (file: File, into = part?.kind === 'image' ? part.id : null) => {
     uploadImage(file).then(async url => {
       if (into) { change({ url }, into); return; }
@@ -233,7 +294,7 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
   const k = scale > 0 ? 1 / scale : 1;
   const textual = !!part && (part.kind === 'text' || (part.kind === 'shape' && part.shape !== 'line' && part.shape !== 'arrow') || part.kind === 'table');
   const inEdit = !!editing && editing === part?.id;
-  const setRows = (fn: (rows: string[][]) => string[][]) => { if (part?.kind === 'table') change({ rows: fn((part.rows ?? []).map(r => [...r])) }); };
+  const setRows = (fn: (rows: string[][]) => string[][]) => { if (part?.kind === 'table' && !linked) change({ rows: fn((part.rows ?? []).map(r => [...r])) }); };
   const cols = part?.kind === 'table' ? Math.max(1, ...(part.rows ?? []).map(r => r.length)) : 0;
 
   const slideMenu: MenuItem[] = [
@@ -252,6 +313,7 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
     ...SHAPES.map(s => ({ label: SHAPE_NAMES[s], icon: 'sl-shape', disabled: !cur, run: () => addShape(s) })),
     { label: 'Picture', icon: 'sl-picture', disabled: !cur, run: () => pickImage(f => putPicture(f)) },
     { label: 'Table', icon: 'sl-table', disabled: !cur, run: addTable },
+    { label: 'Table from a sheet', icon: 'sl-table', disabled: !cur, run: () => setLinkPick(true) },
     { sep: true },
     { label: 'Comment', icon: 'comment', disabled: !cur || !onComment, run: () => onComment?.(part ? undefined : { chip: `Slide ${at + 1}`, label: `slide ${at + 1}`, blockIds: [cur!] }) },
   ];
@@ -316,10 +378,12 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
           <B n="sl-bottom" label="Text at the bottom of its box" disabled={!textual} on={dPart?.valign === 'bottom' && textual} run={() => change({ valign: 'bottom' })} />
           {part?.kind === 'table' && <>
             <span className="sep" />
-            <B text="+R" label="Add a row" run={() => setRows(r => [...r, Array.from({ length: cols }, () => '')])} />
-            <B text="−R" label="Remove the last row" disabled={(part.rows?.length ?? 0) <= 1} run={() => setRows(r => r.slice(0, -1))} />
-            <B text="+C" label="Add a column" disabled={cols >= 8} run={() => setRows(r => r.map(x => [...x, ...Array.from({ length: cols + 1 - x.length }, () => '')]))} />
-            <B text="−C" label="Remove the last column" disabled={cols <= 1} run={() => setRows(r => r.map(x => x.slice(0, cols - 1)))} />
+            <B text="+R" label="Add a row" disabled={linked} run={() => setRows(r => [...r, Array.from({ length: cols }, () => '')])} />
+            <B text="−R" label="Remove the last row" disabled={linked || (part.rows?.length ?? 0) <= 1} run={() => setRows(r => r.slice(0, -1))} />
+            <B text="+C" label="Add a column" disabled={linked || cols >= 8} run={() => setRows(r => r.map(x => [...x, ...Array.from({ length: cols + 1 - x.length }, () => '')]))} />
+            <B text="−C" label="Remove the last column" disabled={linked || cols <= 1} run={() => setRows(r => r.map(x => x.slice(0, cols - 1)))} />
+            {linked && <B text="Link" label="Change the sheet link" run={() => setLinkPick(true)} />}
+            {linked && <B text="Unlink" label="Keep this table without the sheet" run={() => { if (part) change({ from: null, rows: part.rows ?? [] }); }} />}
           </>}
           <span className="sep" />
           <B n="sl-front" label="Bring to front" disabled={!part} run={() => part && hand(() => orderPart(doc, part.id, 'front'))} />
@@ -354,7 +418,7 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
                   parts={d => d.role === 'deco'
                     ? <div key={d.id} className="sl-part" style={{ left: d.x, top: d.y, width: d.w, height: d.h, pointerEvents: 'none' }}><PartBody d={d} line="var(--sl-line)" /></div>
                     : <div key={d.id} className={`sl-part can${tinted.includes(d.id) ? ' tint' : ''}`} style={{ left: d.x, top: d.y, width: d.w, height: d.h, visibility: editing === d.id ? 'hidden' : undefined }} onPointerDown={e => drag(e, d, 'move')}
-                        onDoubleClick={e => { const p = slide!.parts.find(x => x.id === d.id)!; if (p.kind === 'table') { const r = e.currentTarget.getBoundingClientRect(), n = Math.max(1, ...d.rows.map(x => x.length)); const ri = Math.min(d.rows.length - 1, Math.floor((e.clientY - r.top) / r.height * d.rows.length)), ci = Math.min(n - 1, Math.floor((e.clientX - r.left) / r.width * n)); setSel(d.id); setCell({ id: d.id, r: ri, c: ci, text: d.rows[ri]?.[ci] ?? '' }); } else beginEdit(p); }}>
+                        onDoubleClick={e => { const p = slide!.parts.find(x => x.id === d.id)!; if (p.kind === 'table' && !fromOf(p.from)) { const r = e.currentTarget.getBoundingClientRect(), n = Math.max(1, ...d.rows.map(x => x.length)); const ri = Math.min(d.rows.length - 1, Math.floor((e.clientY - r.top) / r.height * d.rows.length)), ci = Math.min(n - 1, Math.floor((e.clientX - r.left) / r.width * n)); setSel(d.id); setCell({ id: d.id, r: ri, c: ci, text: d.rows[ri]?.[ci] ?? '' }); } else beginEdit(p); }}>
                         <PartBody d={d} line="var(--sl-line)" />
                       </div>}>
                   {dPart && !inEdit && <div className="sl-box" style={{ left: dPart.x, top: dPart.y, width: dPart.w, height: dPart.h, borderWidth: 1.5 * k }}>
@@ -378,6 +442,7 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
         </div>
         {dock}
       </main>
+      {linkPick && createPortal(<LinkForm tabs={fileTabs} docs={sheetDocs} initial={linked ? part?.from : undefined} onInsert={from => { if (linked && part) change({ from, ...linkBox(from) }); else addLinked(from); }} onClose={() => setLinkPick(false)} />, document.body)}
       {show !== null && all.length > 0 && createPortal(<Present slides={all} theme={theme} start={show} onClose={to => { setShow(null); if (to >= 0 && ids[to]) select(ids[to]!); requestAnimationFrame(focus); }} />, document.body)}
       {printing && createPortal(<div className="sl-print" style={themeVars(theme)}>{all.map(s => <SlideFrame key={s.id} slide={drawSlide(T, s)} scale={1} />)}</div>, document.body)}
     </div>

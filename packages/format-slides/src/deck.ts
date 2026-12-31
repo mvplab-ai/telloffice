@@ -39,8 +39,32 @@ export function getSlide(doc: Y.Doc, id: string): Slide | null {
   const s = slidesOf(doc)?.get(id);
   if (!s) return null;
   const parts = s.get('parts') as Y.Map<Part>, z = (s.get('z') as Y.Array<string>).toArray();
-  const list = z.map(k => parts.get(k)).filter((p): p is Part => !!p);
+  const list = z.map(k => parts.get(k)).filter((p): p is Part => !!p).map(p => shownPart(p, doc));
   return { id, layout: String(s.get('layout') ?? 'blank'), notes: String(s.get('notes') ?? ''), background: (s.get('background') as string | null) ?? null, parts: list, transition: transitionOf(s.get('transition')), steps: stepsOf(s.get('steps'), new Set(list.map(p => p.id))) };
+}
+/** A table link: tab id, sheet id or name, and a closed A1 range. Unknown values are dropped. */
+export function fromOf(v: unknown): Part['from'] | undefined {
+  if (!v || typeof v !== 'object') return;
+  const o = v as Record<string, unknown>;
+  if (typeof o.tab !== 'string' || typeof o.range !== 'string') return;
+  const tab = o.tab.trim(), sheet = typeof o.sheet === 'string' ? o.sheet.trim() : '', range = o.range.trim().toUpperCase();
+  if (!/^t_[a-z0-9]+$/.test(tab) || sheet.length > 60 || !/^[A-Z]{1,3}[1-9]\d{0,6}(:[A-Z]{1,3}[1-9]\d{0,6})?$/.test(range)) return;
+  return { tab, sheet, range };
+}
+export const LINK_ROWS = 12, LINK_COLS = 8;
+export type RangeRead = (from: NonNullable<Part['from']>, slides: Y.Doc) => string[][];
+export type TabCheck = (tab: string, slides?: Y.Doc) => boolean;
+let readRange: RangeRead | null = null, tabOk: TabCheck | null = null;
+/** The browser and the server give the reader that turns a link into the cells as the sheet shows them. */
+export function bindRangeReader(fn: RangeRead | null): void { readRange = fn; }
+/** True when `tab` is a sheet tab of the same file as this deck. With no check bound, every tab id is allowed. */
+export function bindTabCheck(fn: TabCheck | null): void { tabOk = fn; }
+export function tabAllowed(tab: string, slides: Y.Doc): boolean { return tabOk ? tabOk(tab, slides) : true; }
+export function readLinked(from: NonNullable<Part['from']>, slides: Y.Doc): string[][] { return readRange?.(from, slides) ?? [['The sheet is not available.']]; }
+function shownPart(p: Part, slides: Y.Doc): Part {
+  const from = fromOf(p.from);
+  if (!from) { if (!p.from) return p; const { from: _drop, ...rest } = p; return rest; }
+  return { ...p, from, rows: tabAllowed(from.tab, slides) ? readLinked(from, slides) : [['This sheet tab is missing.']] };
 }
 /** A stored transition. Missing keeps the fade that present mode already used. Anything else unknown is none. */
 export function transitionOf(v: unknown): Transition { return v === 'none' || v === 'fade' || v === 'slide' ? v : v == null ? 'fade' : 'none'; }
