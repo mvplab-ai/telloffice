@@ -169,10 +169,21 @@ export async function toDocx(doc: Y.Doc, ctx: FileContext): Promise<Uint8Array> 
   const overlay = (base: { size: number; bold: boolean; color: string; font: string }, def?: StyleDef) => ({
     size: def?.size ? Math.round(def.size * 2) : base.size,
     bold: def?.bold ?? base.bold,
-    ...(def?.italic === undefined ? {} : { italics: def.italic }),
+    ...(def?.italic !== undefined ? { italics: def.italic } : sheet.normal?.italic !== undefined ? { italics: false } : {}),
     color: def?.color ? def.color.slice(1).toUpperCase() : base.color,
     font: def?.font ? (fontName(def.font) ?? base.font) : base.font,
   });
+  // Styles based on Normal keep their own look. List paragraphs still follow Normal, as in the editor.
+  const hold = (own: { font?: string; size?: number; bold?: boolean; italics?: boolean; color?: string }) => !sheet.normal ? own : {
+    ...(sheet.normal.font && own.font === undefined ? { font: 'Georgia' } : {}),
+    ...(sheet.normal.size && own.size === undefined ? { size: 24 } : {}),
+    ...(sheet.normal.bold !== undefined && own.bold === undefined ? { bold: false } : {}),
+    ...(sheet.normal.italic !== undefined && own.italics === undefined ? { italics: false } : {}),
+    ...(sheet.normal.color && own.color === undefined ? { color: '3D3D3A' } : {}),
+    ...own,
+  };
+  const held = (id: string, name: string, own: { font?: string; size?: number; bold?: boolean; italics?: boolean; color?: string }, paragraph?: IParagraphOptions) =>
+    sheet.normal ? [{ id, name, basedOn: 'Normal', run: hold(own), ...(paragraph ? { paragraph } : {}) }] : [];
   const h1 = heading(52, false, 0, 276), h2 = heading(34, true, 400, 312), h3 = heading(27, true, 280, 324);
   const quoteRun = { color: '6B6A63', ...(sheet.quote?.font ? { font: fontName(sheet.quote.font) ?? 'Georgia' } : sheet.normal ? { font: 'Georgia' } : {}), ...(sheet.quote?.size ? { size: Math.round(sheet.quote.size * 2) } : sheet.normal ? { size: 24 } : {}), ...(sheet.quote?.bold !== undefined ? { bold: sheet.quote.bold } : sheet.normal?.bold !== undefined ? { bold: false } : {}), ...(sheet.quote?.italic !== undefined ? { italics: sheet.quote.italic } : sheet.normal?.italic !== undefined ? { italics: false } : {}), ...(sheet.quote?.color ? { color: sheet.quote.color.slice(1).toUpperCase() } : {}) };
   const file = new Document({
@@ -186,6 +197,16 @@ export async function toDocx(doc: Y.Doc, ctx: FileContext): Promise<Uint8Array> 
         ...(sheet.normal ? [{ id: 'Normal', name: 'Normal', run: overlay({ size: 24, bold: false, color: '3D3D3A', font: 'Georgia' }, sheet.normal) }] : []),
         { id: 'Quote', name: 'Quote', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: quoteRun, paragraph: { indent: { left: 280 }, border: { left: { style: BorderStyle.SINGLE, size: 12, space: 10, color: LINE } } } },
         { id: 'Code', name: 'Code', basedOn: 'Normal', quickFormat: true, run: { font: 'Courier New', size: 21, color: '141413', ...(sheet.normal?.bold !== undefined ? { bold: false } : {}), ...(sheet.normal?.italic !== undefined ? { italics: false } : {}) }, paragraph: { spacing: { after: 0, line: 300, lineRule: LineRuleType.AUTO }, shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'FAF9F5' } } },
+        ...held('Title', 'Title', { size: 56 }),
+        ...held('Heading4', 'heading 4', { italics: true, color: '2E74B5' }),
+        ...held('Heading5', 'heading 5', { color: '2E74B5' }),
+        ...held('Heading6', 'heading 6', { color: '1F4D78' }),
+        ...held('Strong', 'Strong', { bold: true }),
+        ...held('Caption', 'caption', { italics: true, color: '44546A', size: 18 }, { spacing: { after: 200 } }),
+        ...held('Bibliography', 'Bibliography', {}),
+        ...Array.from({ length: 9 }, (_, i) => held(`TOC${i + 1}`, `toc ${i + 1}`, {}, { spacing: { after: 100 }, ...(i ? { indent: { left: 240 * i } } : {}) })).flat(),
+        ...held('FootnoteText', 'footnote text', { size: 20 }, { spacing: { after: 0, line: 240 } }),
+        ...held('EndnoteText', 'endnote text', { size: 20 }, { spacing: { after: 0, line: 240 } }),
       ],
       characterStyles: [{ id: 'InlineCode', name: 'Inline Code', basedOn: 'DefaultParagraphFont', run: { font: 'Courier New', size: 21, shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'F0EEE6' } } }],
     },

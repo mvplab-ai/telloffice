@@ -257,4 +257,44 @@ describe('Word files', () => {
     const direct = listBlocks(b).find(x => x.text === 'Direct wins')!;
     expect(lookOf(findBlock(b, direct.id)!.node)).toMatchObject({ color: '#1D4ED8', size: '30pt' });
   });
+
+  it('stops Normal properties leaking into styles the editor does not treat as Normal text', async () => {
+    const styleOf = (xml: string, id: string) => {
+      const start = xml.indexOf(`w:styleId="${id}"`), from = xml.lastIndexOf('<w:style', start);
+      return xml.slice(from, xml.indexOf('</w:style>', start));
+    };
+    const plain = strFromU8(unzipSync(await toWord.make(new Y.Doc(), store()))['word/styles.xml']!);
+    expect(styleOf(plain, 'Heading1')).not.toContain('<w:i');
+    expect(styleOf(plain, 'ListParagraph')).not.toContain('<w:rPr>');
+
+    const doc = new Y.Doc();
+    run(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'heading', level: 1, text: 'T' }, { type: 'heading', level: 2, text: 'H' }, { type: 'heading', level: 3, text: 'S' }, { type: 'paragraph', text: 'P' }] });
+    run(doc, 'set_style', { style: 'Normal text', font: 'Lora', size: 13, color: '#7C4A2D', bold: true, italic: true });
+    const styles = strFromU8(unzipSync(await toWord.make(doc, store()))['word/styles.xml']!);
+    for (const id of ['Heading1', 'Heading2', 'Heading3']) {
+      const block = styleOf(styles, id);
+      expect(block).toContain('w:ascii="Georgia"');
+      expect(block).toContain('<w:i w:val="false"/>');
+      expect(block).not.toContain('w:ascii="Lora"');
+      expect(block).not.toContain('w:val="7C4A2D"');
+    }
+    expect(styleOf(styles, 'Heading1')).toContain('w:sz w:val="52"');
+    expect(styleOf(styles, 'Heading2')).toContain('<w:b/>');
+    expect(styleOf(styles, 'Quote')).toContain('<w:i w:val="false"/>');
+    expect(styleOf(styles, 'Code')).toContain('Courier New');
+    expect(styleOf(styles, 'Code')).toContain('<w:i w:val="false"/>');
+    expect(styleOf(styles, 'ListParagraph')).not.toContain('<w:rPr>');
+    for (const id of ['Title', 'Heading5', 'Heading6', 'Strong', 'Bibliography', 'TOC1', 'FootnoteText', 'EndnoteText']) {
+      const block = styleOf(styles, id);
+      expect(block, id).toContain('w:ascii="Georgia"');
+      expect(block, id).toContain('<w:i w:val="false"/>');
+      expect(block, id).not.toContain('Lora');
+      expect(block, id).not.toContain('7C4A2D');
+    }
+    expect(styleOf(styles, 'Heading4')).toContain('<w:i/>');
+    expect(styleOf(styles, 'Heading4')).toContain('w:ascii="Georgia"');
+    expect(styleOf(styles, 'Caption')).toContain('<w:i/>');
+    expect(styleOf(styles, 'Caption')).toContain('w:ascii="Georgia"');
+    expect(styleOf(styles, 'Strong')).toContain('<w:b/>');
+  });
 });
