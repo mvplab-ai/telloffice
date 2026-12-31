@@ -52,8 +52,8 @@ export function DocView(props: ViewProps) {
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     if (!editor) return;
-    editor.on('transaction', redraw); doc.on('update', redraw);
-    return () => { editor.off('transaction', redraw); doc.off('update', redraw); };
+    editor.on('transaction', redraw); editor.on('update', redraw); doc.on('update', redraw);
+    return () => { editor.off('transaction', redraw); editor.off('update', redraw); doc.off('update', redraw); };
   }, [editor, doc]);
   const [zoom, setZoomState] = useState(() => Number(localStorage.getItem('telloffice.zoom')) || 100);
   const [rail, setRail] = useState(() => localStorage.getItem('telloffice.outline') !== 'off');
@@ -267,7 +267,7 @@ function Menus({ editor, doc, view, tabId, onComment, onFind, onPage }: { editor
     { label: 'Download as web page (.html)', run: () => { void html().then(page => download(`${fileName()}.html`, page, 'text/html')); } },
     { label: 'Download as plain text (.txt)', run: () => download(`${fileName()}.txt`, editor.getText({ blockSeparator: '\n\n' }), 'text/plain') },
     sep,
-    { label: 'Page setup', disabled: !editor.isEditable, run: onPage },
+    { label: 'Page setup', disabled: !editor.isEditable, run: () => { if (editor.isEditable) onPage(); } },
     { label: 'Print or save as PDF', icon: 'print', hint: key('P'), run: () => print() },
   ];
   const edit: MenuItem[] = [

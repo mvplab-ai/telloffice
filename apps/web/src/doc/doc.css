@@ -1,4 +1,6 @@
 /* Docs only: tables, pictures and comment marks on the page, their controls, and how they print. */
+/* ProseMirror defaults to break-spaces, which wraps earlier than print. pre-wrap keeps the same line ends. */
+.ProseMirror[aria-label="Document"]{white-space:pre-wrap}
 
 /* The toolbar has more on it now, so its last group folds into "More" a little sooner. */
 @container (max-width:1380px){.tools .xtra{display:none}.tools .xmore{display:inline-flex}}

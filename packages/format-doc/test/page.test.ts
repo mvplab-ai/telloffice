@@ -17,7 +17,11 @@ describe('page setup', () => {
     expect(applyTool(doc, 'set_page', { size: 'A4', orientation: 'landscape', margin: 0.5 }, RUN).ok).toBe(true);
     expect(readPage(doc)).toEqual({ size: 'a4', orientation: 'landscape', top: 0.5, right: 0.5, bottom: 0.5, left: 0.5 });
     expect(applyTool(doc, 'read_page', {}, RUN).message).toBe('A4, landscape, margins 0.5 in top, 0.5 in right, 0.5 in bottom, 0.5 in left');
-    expect(pageCss(readPage(doc))).toContain('@page{size:A4 landscape;margin:0.5in 0.5in 0.5in 0.5in}');
+    expect(pageCss(readPage(doc))).toContain('width:841.92pt');
+    expect(pageCss(readPage(doc))).toContain('padding:0.5in 0.5in 0.5in 0.5in');
+    expect(pageCss(readPage(doc))).toContain('@page{size:841.92pt 594.96pt;margin:0.5in 0.5in 0.5in 0.5in}');
+    expect(pageCss({ size: 'a4', orientation: 'portrait', top: 0.5, right: 1.75, bottom: 1.25, left: 0.35 })).toContain('width:594.96pt');
+    expect(pageCss({ size: 'a4', orientation: 'portrait', top: 0.5, right: 1.75, bottom: 1.25, left: 0.35 })).toContain('padding:0.5in 1.75in 1.25in 0.35in');
     expect(applyTool(doc, 'set_page', { top: 0.75, left: 1.25 }, RUN).ok).toBe(true);
     expect(readPage(doc)).toMatchObject({ top: 0.75, left: 1.25, right: 0.5, bottom: 0.5 });
     expect(applyTool(doc, 'set_page', { size: 'Legal' }, RUN).ok).toBe(false);

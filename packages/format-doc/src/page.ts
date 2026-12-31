@@ -57,10 +57,12 @@ export function putPage(doc: Y.Doc, setup: PageSetup, origin?: unknown): void {
   if (origin !== undefined) doc.transact(write, origin); else write();
 }
 
+/** Chromium prints A4 as 594.96pt by 841.92pt. Screen uses the same lengths so wrap matches print. */
 export function pageCss(setup: PageSetup): string {
   if (isDefault(setup)) return '';
-  const p = paperInches(setup), px = (n: number) => `${n * 96}px`;
-  return `article.doc{width:${px(p.w)};min-height:${px(p.h)};padding:${px(setup.top)} ${px(setup.right)} ${px(setup.bottom)} ${px(setup.left)}}@media print{article.doc{width:auto!important;min-height:0!important;padding:0!important}@page{size:${setup.size === 'a4' ? 'A4' : 'letter'} ${setup.orientation};margin:${setup.top}in ${setup.right}in ${setup.bottom}in ${setup.left}in}}`;
+  const box = setup.size === 'a4' ? ['594.96pt', '841.92pt'] : ['8.5in', '11in'];
+  const [w, h] = setup.orientation === 'landscape' ? [box[1], box[0]] : box;
+  return `article.doc{width:${w};min-height:${h};padding:${setup.top}in ${setup.right}in ${setup.bottom}in ${setup.left}in}@media print{article.doc{width:auto!important;min-height:0!important;padding:0!important}@page{size:${w} ${h};margin:${setup.top}in ${setup.right}in ${setup.bottom}in ${setup.left}in}}`;
 }
 
 const show = (s: PageSetup) => `${s.size === 'a4' ? 'A4' : 'Letter'}, ${s.orientation}, margins ${s.top} in top, ${s.right} in right, ${s.bottom} in bottom, ${s.left} in left`;

@@ -3,7 +3,7 @@
 A person changes page setup from File > Page setup. The agent path then changes orientation and margins. Screen width and margins match the setup. Print uses the same size, orientation and margins. A second editor shows the change. Undo restores the earlier setup. Reload keeps it.
 
 Recipe: docs-page
-Covers: apps/web/src/DocEditor.tsx, packages/format-doc/src/page.ts, packages/format-doc/src/tools.ts, packages/format-doc/src/kit.ts
+Covers: apps/web/src/DocEditor.tsx, apps/web/src/doc/doc.css, packages/format-doc/src/page.ts, packages/format-doc/src/tools.ts, packages/format-doc/src/kit.ts
 
 ## Sub-features
 
@@ -28,7 +28,7 @@ Preconditions: doctor reports a healthy demo server.
 - **Hand.** File > Page setup: A4, portrait, 0.75 inch margins. Width is 210 mm in CSS pixels. Each padding is 72 px. The first line changes.
 - **Agent.** `set_page` landscape and margin 0.5. Width is 297 mm in CSS pixels. Each padding is 48 px. The first line changes.
 - **Live.** A second page of the same file shows that width and top padding.
-- **Print.** CSS contains `@page{size:A4 landscape;margin:0.5in 0.5in 0.5in 0.5in}`. Print layout shows the sentence and hides the toolbar. The first line matches the screen.
+- **Print.** `page.pdf()` of A4 landscape with 0.5 inch margins has the same first line as the screen. A4 portrait with margins 0.5, 1.75, 1.25 and 0.35 also matches.
 - **Undo.** Undo the agent change. Width and padding return to the hand A4 portrait values.
 - **Reload.** The same width and padding remain. `read_page` returns `A4, portrait, margins 0.75 in top, 0.75 in right, 0.75 in bottom, 0.75 in left`. `set_page` with size Legal returns 400.
 
@@ -36,4 +36,4 @@ Preconditions: doctor reports a healthy demo server.
 
 - Assert computed width and padding of `article.doc`.
 - Leave 600 ms between the agent change and Undo.
-- A4 widths use 210/25.4*96 and 297/25.4*96, with 1 px of difference allowed.
+- A4 screen size is 594.96pt by 841.92pt, the size Chromium prints. Compare wrap with `page.pdf()`, not print-media emulation.
