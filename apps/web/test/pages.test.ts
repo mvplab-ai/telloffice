@@ -5,8 +5,7 @@ import { paperPx, planPages } from '../src/doc/pages.ts';
 describe('screen pages', () => {
   it('uses Letter and A4 paper sizes that match print', () => {
     expect(paperPx(PAGE_DEFAULT)).toMatchObject({ w: 816, h: 1056, top: 96, bottom: 96 });
-    expect(paperPx({ size: 'a4', orientation: 'landscape', top: 0.5, right: 0.5, bottom: 0.5, left: 0.5 }).w).toBeCloseTo(841.92 * 96 / 72, 5);
-    expect(paperPx({ size: 'a4', orientation: 'landscape', top: 0.5, right: 0.5, bottom: 0.5, left: 0.5 }).h).toBeCloseTo(594.96 * 96 / 72, 5);
+    expect(paperPx({ size: 'a4', orientation: 'landscape', top: 0.5, right: 0.5, bottom: 0.5, left: 0.5 })).toMatchObject({ w: 841.92 * 96 / 72, h: 594.96 * 96 / 72 });
   });
 
   it('starts a new page when a line does not fit, and after a manual break', () => {

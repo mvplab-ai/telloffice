@@ -12,8 +12,7 @@ Covers: apps/web/src/DocEditor.tsx, apps/web/src/doc/pages.ts, apps/web/src/doc/
 - `docs-pages-break` checks that a manual page break starts the next screen page.
 - `docs-pages-status` asserts the status line page count with exact values.
 - `docs-pages-live` checks that the count updates after an edit and in a second editor.
-- `docs-pages-table` checks a table that crosses a page against `page.pdf()`.
-- `docs-pages-list` checks a long list against `page.pdf()`.
+- `docs-pages-table` checks a table, a tall row and a long list against `page.pdf()`.
 
 ## How to get to it (user POV)
 
@@ -30,6 +29,7 @@ Preconditions: doctor reports a healthy demo server.
 - **Live.** Type ` MORE` after `AFTER PAGE`. The status line becomes `Page 2 of 2 · 5 words`. Stored parts stay `paragraph`, `page_break`, `paragraph` with text `AFTER PAGE MORE`. A second editor shows `Page 1 of 2 · 5 words`.
 - **Table.** A Letter doc with 20 paragraphs `P01 Short line.` through `P20 Short line.` and a 40-row table of `R<n>A` / `R<n>B` has the same page count as `page.pdf()`. Page 2 starts with `R4A`. No page gap sits inside a table cell. Row `R4A` is shorter than 80 px.
 - **List.** A Letter doc with 18 short paragraphs and a 40-item list `L01 list item` through `L40 list item` has the same page count as `page.pdf()`. Page 2 starts with `L08 list item`.
+- **Tall row.** A Letter doc with `Before tall row`, one table row of `Tall line 1` through `Tall line 80`, and `After tall row` has 4 pages. Page 3 starts with `Tall line 31`.
 
 ## Gotchas
 

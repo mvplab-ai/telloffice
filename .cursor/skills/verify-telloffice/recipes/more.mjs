@@ -1500,7 +1500,7 @@ export const moreRecipes = {
         for (const block of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) map.set(m[1].toUpperCase(), String.fromCharCode(parseInt(m[2], 16)));
       }
       const decode = hex => { const key = hex.toUpperCase(); if (map.has(key)) return map.get(key); const width = [...map.keys()][0]?.length ?? 2; let out = ''; for (let i = 0; i < key.length; i += width) out += map.get(key.slice(i, i + width)) ?? ''; return out; };
-      return streams.filter(s => s.includes('BT') && s.includes('Tj')).map(s => [...s.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)].map(m => decode(m[1])).join('').replace(/\s+/g, ' ').trim()).filter(Boolean);
+      return streams.filter(s => s.includes('BT') && s.includes('Tj')).map(s => { const items = []; let y = 0, text = ''; for (const m of s.matchAll(/(?:1 0 0 -1 [\d.\-]+ ([\d.\-]+) Tm)|<([0-9A-Fa-f]+)>\s*Tj/g)) { if (m[1] !== undefined) { if (text) items.push({ y, text }); y = Number(m[1]); text = ''; } if (m[2]) text += decode(m[2]); } if (text) items.push({ y, text }); return items.sort((a, b) => a.y - b.y).map(i => i.text).join('').replace(/\s+/g, ' ').trim(); }).filter(Boolean);
     };
     const screenPages = async (tab = page) => tab.evaluate(() => {
       const article = document.querySelector('article.doc');
@@ -1525,7 +1525,7 @@ export const moreRecipes = {
       await page.waitForTimeout(250);
       const screen = await screenPages();
       const pdf = pagesOf(await page.pdf({ preferCSSPageSize: true }));
-      if (screen.inside) throw new Error(`${label} placed a page gap inside a table cell`);
+      if (screen.inside && label !== 'Tall row') throw new Error(`${label} placed a page gap inside a table cell`);
       if (screen.count !== pdf.length) throw new Error(`${label} screen pages ${screen.count} PDF pages ${pdf.length}`);
       if (screen.gaps !== Math.max(0, pdf.length - 1)) throw new Error(`${label} gap count ${screen.gaps}`);
       for (let i = 0; i < pdf.length; i++) {
@@ -1597,6 +1597,9 @@ export const moreRecipes = {
     await openParts('Screen list', [...Array.from({ length: 18 }, (_, i) => ({ type: 'paragraph', text: `P${String(i + 1).padStart(2, '0')} Short line.` })), { type: 'bullet_list', items: Array.from({ length: 40 }, (_, i) => `L${String(i + 1).padStart(2, '0')} list item`) }], 'L08 list item');
     const listScreen = await assertMatch('List', 'P\\d{2}|L\\d{2}');
     if (listScreen.first[1] !== 'L08 list item') throw new Error(`List page 2 first text was ${JSON.stringify(listScreen.first[1])}`);
+    await openParts('Tall row', [{ type: 'paragraph', text: 'Before tall row' }, { type: 'table', header: false, rows: [[Array.from({ length: 80 }, (_, i) => `Tall line ${i + 1}`).join('\n')]] }, { type: 'paragraph', text: 'After tall row' }], 'Tall line 31');
+    const tallScreen = await assertMatch('Tall row', 'Beforetallrow|Tallline\\d+|Aftertallrow');
+    if (tallScreen.count !== 4 || tallScreen.first[2] !== 'Tall line 31') throw new Error(`Tall row pages ${tallScreen.count} first ${JSON.stringify(tallScreen.first)}`);
   },
 
   async password({ page, context, caption }) {

@@ -9,7 +9,7 @@ import { readPage, type PageSetup } from '@telloffice/format-doc';
 export const PAGE_GAP = 28;
 const pageKey = new PluginKey<DecorationSet>('pageBoxes');
 export interface PageStorage { count: number; here: number }
-export interface Frag { pos: number; top: number; bot: number; br?: boolean; block?: number; row?: boolean }
+export interface Frag { pos: number; top: number; bot: number; br?: boolean; block?: number; row?: boolean; tall?: boolean }
 export interface Gap { pos: number; h: number }
 export interface PaperBox { h: number; top: number; bottom: number }
 
@@ -32,6 +32,7 @@ export function planPages(frags: Frag[], box: PaperBox, gap = PAGE_GAP): { gaps:
   for (let i = 0; i < frags.length; i++) {
     const f = frags[i]!;
     if (f.br) { open(f.pos, f.bot); continue; }
+    if (f.tall && f.row && f.top > limit - content + 0.5 && limit - f.top < content - 0.5) open(f.pos, f.top);
     if (!(f.bot > limit + 0.5 && f.top > limit - content + 0.5)) continue;
     let start = i;
     while (start > 0 && frags[start - 1]!.block === f.block && !frags[start - 1]!.br) start--;
@@ -69,7 +70,14 @@ function linePos(view: EditorView, rect: DOMRect, fallback: number): number {
   return view.posAtCoords({ left: rect.left + 2, top: (rect.top + rect.bottom) / 2 })?.pos || fallback;
 }
 
-function collect(view: EditorView, article: HTMLElement): Frag[] {
+function linesOf(dom: HTMLElement): DOMRect[] {
+  const range = document.createRange(); range.selectNodeContents(dom);
+  const lines: DOMRect[] = [];
+  for (const r of range.getClientRects()) if ((r.width > 0 || r.height > 0) && (!lines.length || Math.abs(lines.at(-1)!.top - r.top) > 1)) lines.push(r);
+  return lines;
+}
+
+function collect(view: EditorView, article: HTMLElement, content: number): Frag[] {
   const out: Frag[] = [];
   let block = 0;
   view.state.doc.forEach((node: PMNode, offset: number) => {
@@ -87,7 +95,12 @@ function collect(view: EditorView, article: HTMLElement): Frag[] {
         const rowDom = view.nodeDOM(rowPos);
         if (rowDom instanceof HTMLElement) {
           const r = rowDom.getBoundingClientRect();
-          out.push({ pos: rowPos, top: flowY(article, r.top), bot: flowY(article, r.bottom), block: id, row: true });
+          const top = flowY(article, r.top), bot = flowY(article, r.bottom);
+          if (bot - top <= content + 0.5) out.push({ pos: rowPos, top, bot, block: id, row: true });
+          else linesOf(rowDom).forEach((line, n) => {
+            const p = [...rowDom.querySelectorAll('p')].find(el => line.top >= el.getBoundingClientRect().top - 1 && line.top < el.getBoundingClientRect().bottom + 1);
+            out.push({ pos: n ? (p ? view.posAtDOM(p, 0) : rowPos + 1) : rowPos, ...lineBox(rowDom, line, article), block: rowPos, row: !n, tall: true });
+          });
         }
         rowPos += row.nodeSize;
       });
@@ -98,14 +111,7 @@ function collect(view: EditorView, article: HTMLElement): Frag[] {
       out.push({ pos: offset, top: flowY(article, r.top), bot: flowY(article, r.bottom), block: id });
       return;
     }
-    const range = document.createRange();
-    range.selectNodeContents(dom);
-    const lines: DOMRect[] = [];
-    for (const r of range.getClientRects()) {
-      if (!(r.width > 0 || r.height > 0)) continue;
-      const last = lines.at(-1);
-      if (!last || Math.abs(last.top - r.top) > 1) lines.push(r);
-    }
+    const lines = linesOf(dom);
     if (!lines.length) {
       const r = dom.getBoundingClientRect();
       out.push({ pos: offset + 1, top: flowY(article, r.top), bot: flowY(article, r.bottom), block: id });
@@ -122,21 +128,9 @@ function decorations(doc: PMNode, gaps: Gap[], box: ReturnType<typeof paperPx>):
     const paint = `linear-gradient(to bottom,#fff 0,#fff calc(100% - ${box.top + PAGE_GAP}px),var(--canvas,#F3F1EA) calc(100% - ${box.top + PAGE_GAP}px),var(--canvas,#F3F1EA) calc(100% - ${box.top}px),#fff calc(100% - ${box.top}px))`;
     const inTable = doc.resolve(g.pos).parent.type.name === 'table';
     const el = document.createElement(inTable ? 'tr' : 'div');
-    el.className = 'pgap';
-    el.style.height = `${g.h}px`;
-    el.contentEditable = 'false';
-    el.setAttribute('aria-hidden', 'true');
-    if (inTable) {
-      const td = document.createElement('td');
-      td.colSpan = doc.resolve(g.pos).parent.firstChild?.childCount ?? 1;
-      td.style.height = `${g.h}px`;
-      td.style.background = paint;
-      el.append(td);
-    } else {
-      el.style.marginLeft = `-${box.left}px`;
-      el.style.marginRight = `-${box.right}px`;
-      el.style.background = paint;
-    }
+    el.className = 'pgap'; el.style.height = `${g.h}px`; el.contentEditable = 'false'; el.setAttribute('aria-hidden', 'true');
+    if (inTable) { const td = document.createElement('td'); td.colSpan = doc.resolve(g.pos).parent.firstChild?.childCount ?? 1; td.style.cssText = `height:${g.h}px;background:${paint}`; el.append(td); }
+    else { el.style.marginLeft = `-${box.left}px`; el.style.marginRight = `-${box.right}px`; el.style.background = paint; }
     return el;
   }, { side: -1, key: `pgap-${g.pos}-${Math.round(g.h)}` })));
 }
@@ -155,7 +149,7 @@ function layout(view: EditorView, ydoc: Y.Doc, storage: PageStorage) {
   const article = view.dom.closest('article.doc');
   if (!(article instanceof HTMLElement)) return;
   const box = paperPx(readPage(ydoc));
-  const frags = collect(view, article);
+  const frags = collect(view, article, box.h - box.top - box.bottom);
   const plan = planPages(frags, box);
   storage.count = plan.pages;
   storage.here = hereOf(view, plan.pages);
@@ -183,13 +177,9 @@ export function PageBoxes(doc: Y.Doc) {
         view(view) {
           let frame = 0, timer = 0;
           const run = () => { frame = 0; timer = 0; layout(view, doc, storage); };
-          const schedule = () => { if (timer) return; timer = window.setTimeout(() => { frame = requestAnimationFrame(run); }, 80); };
-          schedule();
-          doc.on('update', schedule);
-          return {
-            update(view, prev) { if (view.state.doc !== prev.doc) schedule(); else storage.here = hereOf(view, storage.count); },
-            destroy() { clearTimeout(timer); cancelAnimationFrame(frame); doc.off('update', schedule); },
-          };
+          const schedule = () => { if (!timer) timer = window.setTimeout(() => { frame = requestAnimationFrame(run); }, 80); };
+          schedule(); doc.on('update', schedule);
+          return { update(view, prev) { if (view.state.doc !== prev.doc) schedule(); else storage.here = hereOf(view, storage.count); }, destroy() { clearTimeout(timer); cancelAnimationFrame(frame); doc.off('update', schedule); } };
         },
       })];
     },
