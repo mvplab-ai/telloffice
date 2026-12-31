@@ -64,7 +64,18 @@ async function slideXml(s: DrawnSlide, theme: Theme, ctx: FileContext, media: Me
   let n = 1;
   for (const d of s.parts) {
     const id = ++n, name = x(`${d.role && d.role !== 'deco' ? d.role : d.kind} ${id}`);
-    if (d.kind === 'image') {
+    if (d.kind === 'chart') {
+      const svg = d.url ?? '', bytes = strToU8(svg);
+      if (!svg.startsWith('<svg')) {
+        const hint: Drawn = { ...d, color: theme.muted, size: 14, align: 'center', valign: 'middle', weight: 400, italic: false, fontName: theme.body };
+        shapes.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(d)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fill(theme.surface)}${outline(d)}</p:spPr>${body(hint, paragraphs(hint, [{ level: 0, runs: [{ t: d.alt || 'Chart' }] }], link))}</p:sp>`);
+        continue;
+      }
+      const file = `chart${media.length + 1}.svg`;
+      media.push({ name: file, bytes });
+      const rid = rel('image', `../media/${file}`);
+      shapes.push(`<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${name}" descr="${x(d.alt)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(d)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`);
+    } else if (d.kind === 'image') {
       const got = d.url ? await ctx.asset(d.url) : null, size = got ? pictureSize(got.bytes) : null;
       if (!got || !size) { // a place for a picture, or a kind of picture that PowerPoint cannot show
         const hint: Drawn = { ...d, color: theme.muted, size: 14, align: 'center', valign: 'middle', weight: 400, italic: false, fontName: theme.body };
@@ -142,6 +153,6 @@ export async function toPptx(doc: Y.Doc, ctx: FileContext): Promise<Uint8Array> 
   put('docProps/core.xml', `${HEAD}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:creator>TellOffice</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`);
   put('docProps/app.xml', `${HEAD}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>TellOffice</Application><Slides>${n}</Slides></Properties>`);
   put('_rels/.rels', rels([{ id: 'rId1', type: 'officeDocument', target: 'ppt/presentation.xml' }, { id: 'rId2', type: 'http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties', target: 'docProps/core.xml' }, { id: 'rId3', type: 'extended-properties', target: 'docProps/app.xml' }]));
-  put('[Content_Types].xml', `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/>${types.join('')}</Types>`);
+  put('[Content_Types].xml', `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/><Default Extension="svg" ContentType="image/svg+xml"/>${types.join('')}</Types>`);
   return zipSync(files, { level: 6 });
 }
