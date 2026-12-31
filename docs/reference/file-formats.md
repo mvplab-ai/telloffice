@@ -215,14 +215,14 @@ You can open a PowerPoint file as a new deck of slides, and you can download a d
 
 TellOffice reads each slide in order.
 
-Kept: text boxes with bold, italic, size and colour of the first run, places scaled to 960 by 540, PNG JPEG and GIF pictures inside the file, speaker notes, and text inside a group. Not kept: mixed run size or colour, rotation, linked pictures, charts, tables, SmartArt, video, animations, and AlternateContent. If some parts were left out, Home says how many and of which kinds. `POST /api/import` has the same count in `skipped`. A password, damaged, empty or over-cap file is refused. No TellOffice file is made.
+Kept: text boxes with bold, italic, size and colour, including values from the placeholder, the layout or the master when the run has none; theme colours with tint, shade, lumMod and lumOff; bullets from the layout or the master; places scaled to 960 by 540; PNG, JPEG, GIF, WebP and SVG pictures inside the file; a PNG crop from `srcRect`; tables of at most 12 rows and 8 columns, with merged cells kept as a full grid and the text in the first cell; speaker notes; and text inside a group. Not kept: mixed run size or colour, rotation, linked pictures, charts, SmartArt, video, animations, and AlternateContent. A crop on a JPEG, GIF, WebP or SVG picture is listed as `crop`. A table larger than 12 rows or 8 columns is cut to that size and counted. If some parts were left out, Home says how many and of which kinds. `POST /api/import` has the same count in `skipped`. A password, damaged, empty or over-cap file is refused. No TellOffice file is made.
 
 ### What goes into the file
 
 - Each slide, at the size 13.333 by 7.5 inches (16:9).
 - Each text as a text box that you can change, with its font, size, colour, bold, italic, alignment, bullets, numbers and links.
 - Each shape: rectangle, rounded rectangle, ellipse, line and arrow, with its fill and its outline.
-- Each PNG, JPEG and GIF picture, cut to its box as on the slide.
+- Each PNG, JPEG, GIF, WebP and SVG picture, cut to its box as on the slide. An SVG picture and a chart also have a PNG fallback.
 - Each table as a PowerPoint table.
 - The background of each slide.
 - The speaker notes.
@@ -233,7 +233,6 @@ The text has the size that TellOffice calculated for its box. The file does not 
 ### What does not go into the file
 
 - The fonts themselves. The file has the names of the fonts. A computer that does not have a font shows a different one.
-- WebP and SVG pictures. The file has a box with the description of the picture in its place.
 - The layouts. Each slide in the file uses one blank layout, and its parts are free boxes.
 - Comments and the **Activity** list.
 

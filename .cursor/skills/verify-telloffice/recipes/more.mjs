@@ -9,7 +9,10 @@ import {
   root, setBasicAuth, startIsolated, statusOf, stopIsolated, stubPrint, unzipText, waitSaved, waitSavedAfterEdit,
 } from './lib.mjs';
 
-const { zipSync, strToU8 } = createRequire(join(root, 'packages/format-slides/package.json'))('fflate');
+const { zipSync, strToU8, unzipSync } = createRequire(join(root, 'packages/format-slides/package.json'))('fflate');
+const PPTX_WEBP = Buffer.from('UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoEAAIAAgA0JaACdLoB+AADsAD+8Oj3/yC5YXXI1/8gP+MqfGVP+PIAAAA=', 'base64');
+const PPTX_SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#c0392b"/></svg>');
+const PPTX_CROP = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAACXBIWXMAAAABAAAAAQBPJcTWAAAAEElEQVR4nGP4y8AARwzIHABuygfpbgaHdgAAAABJRU5ErkJggg==', 'base64');
 const PPTX_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 function pptxFixture() {
   const e = n => Math.round(n * 12700), H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
@@ -1088,6 +1091,38 @@ export const moreRecipes = {
     if (plain(back.slides[0]) !== plain(deck.slides[0]) || plain(back.slides[1]) !== plain(deck.slides[1])) throw new Error('Round trip text changed');
     if (back.slides[0].parts.filter(p => p.kind === 'image').length !== 1) throw new Error('Round trip picture count');
     for (let i = 0; i < 2; i++) for (let j = 0; j < deck.slides[i].parts.length; j++) { const p = deck.slides[i].parts[j], q = back.slides[i].parts[j]; if (!q || Math.abs(p.x - q.x) > 1 || Math.abs(p.y - q.y) > 1 || Math.abs(p.w - q.w) > 1 || Math.abs(p.h - q.h) > 1) throw new Error(`Round trip place ${JSON.stringify({ p, q })}`); }
+    await caption('Import inherited styles, a crop, a table, WebP and SVG');
+    const e = n => Math.round(n * 12700), H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+    const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
+    const rel = items => `${H}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${items}</Relationships>`;
+    const R = (id, type, target) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/>`;
+    const rich = Buffer.from(zipSync({
+      'ppt/presentation.xml': strToU8(`${H}<p:presentation ${NS}><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/></p:presentation>`),
+      'ppt/_rels/presentation.xml.rels': strToU8(rel(R('rId1', 'slide', 'slides/slide1.xml'))),
+      'ppt/slides/slide1.xml': strToU8(`${H}<p:sld ${NS}><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:p><a:r><a:t>Inherit me</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Body"/><p:cNvSpPr/><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:p><a:r><a:t>First point</a:t></a:r></a:p></p:txBody></p:sp><p:pic><p:nvPicPr><p:cNvPr id="4" name="Crop" descr="Cut"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:srcRect l="50000"/></p:blipFill><p:spPr><a:xfrm><a:off x="${e(40)}" y="${e(300)}"/><a:ext cx="${e(80)}" cy="${e(40)}"/></a:xfrm></p:spPr></p:pic><p:pic><p:nvPicPr><p:cNvPr id="6" name="W" descr="Webp"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId3"/></p:blipFill><p:spPr><a:xfrm><a:off x="${e(140)}" y="${e(300)}"/><a:ext cx="${e(40)}" cy="${e(20)}"/></a:xfrm></p:spPr></p:pic><p:pic><p:nvPicPr><p:cNvPr id="7" name="S" descr="Svg"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId4"/></p:blipFill><p:spPr><a:xfrm><a:off x="${e(200)}" y="${e(300)}"/><a:ext cx="${e(80)}" cy="${e(40)}"/></a:xfrm></p:spPr></p:pic><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="5" name="Table"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${e(300)}" y="${e(300)}"/><a:ext cx="${e(240)}" cy="${e(80)}"/></a:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1"/><a:tr h="20"><a:tc><a:txBody><a:p><a:r><a:t>Item</a:t></a:r></a:p></a:txBody></a:tc><a:tc><a:txBody><a:p><a:r><a:t>Price</a:t></a:r></a:p></a:txBody></a:tc></a:tr><a:tr h="20"><a:tc><a:txBody><a:p><a:r><a:t>Tea</a:t></a:r></a:p></a:txBody></a:tc><a:tc><a:txBody><a:p><a:r><a:t>4</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame></p:spTree></p:cSld></p:sld>`),
+      'ppt/slides/_rels/slide1.xml.rels': strToU8(rel(R('rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml') + R('rId2', 'image', '../media/crop.png') + R('rId3', 'image', '../media/dot.webp') + R('rId4', 'image', '../media/mark.svg'))),
+      'ppt/slideLayouts/slideLayout1.xml': strToU8(`${H}<p:sldLayout ${NS}><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="${e(56)}" y="${e(44)}"/><a:ext cx="${e(400)}" cy="${e(80)}"/></a:xfrm></p:spPr><p:txBody><a:lstStyle><a:lvl1pPr><a:defRPr sz="4400" b="1"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:defRPr></a:lvl1pPr></a:lstStyle></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Body"/><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="${e(56)}" y="${e(140)}"/><a:ext cx="${e(400)}" cy="${e(120)}"/></a:xfrm></p:spPr><p:txBody><a:lstStyle><a:lvl1pPr><a:buChar char="•"/><a:defRPr sz="2000"/></a:lvl1pPr></a:lstStyle></p:txBody></p:sp></p:spTree></p:cSld></p:sldLayout>`),
+      'ppt/slideLayouts/_rels/slideLayout1.xml.rels': strToU8(rel(R('rId1', 'slideMaster', '../slideMasters/slideMaster1.xml'))),
+      'ppt/slideMasters/slideMaster1.xml': strToU8(`${H}<p:sldMaster ${NS}><p:cSld><p:spTree></p:spTree></p:cSld></p:sldMaster>`),
+      'ppt/media/crop.png': PPTX_CROP, 'ppt/media/dot.webp': PPTX_WEBP, 'ppt/media/mark.svg': PPTX_SVG,
+    }));
+    const richImp = await api(state, '/import', { method: 'POST', headers: { 'x-file-name': 'rich.pptx', 'content-type': 'application/octet-stream' }, body: rich });
+    if (richImp.status !== 201 || richImp.body.skipped) throw new Error(`Rich pptx import ${richImp.status} ${JSON.stringify(richImp.body)}`);
+    const richDeck = (await api(state, `/tabs/${richImp.body.tabs[0].id}/slides`)).body, title = richDeck.slides[0].parts.find(p => p.text === 'Inherit me'), bodyPart = richDeck.slides[0].parts.find(p => p.text === '- First point'), table = richDeck.slides[0].parts.find(p => p.kind === 'table'), pics = richDeck.slides[0].parts.filter(p => p.kind === 'image');
+    if (title?.size !== 44 || title.bold !== true || title.color !== '#C00000' || bodyPart?.size !== 20) throw new Error(`Inherited look ${JSON.stringify({ title, bodyPart })}`);
+    if (JSON.stringify(table?.rows) !== JSON.stringify([['Item', 'Price'], ['Tea', '4']]) || table.header !== true || Math.abs(table.x - 300) > 1) throw new Error(`Table ${JSON.stringify(table)}`);
+    if (pics.length !== 3 || pics.find(p => p.alt === 'Cut')?.fit !== 'contain') throw new Error(`Pictures ${JSON.stringify(pics)}`);
+    const cut = pics.find(p => p.alt === 'Cut'), cutBytes = (await api(state, cut.url.replace('/api', ''))).bytes;
+    if (cutBytes.readUInt32BE(16) !== 2 || cutBytes.readUInt32BE(20) !== 2) throw new Error(`Crop size ${cutBytes.readUInt32BE(16)}x${cutBytes.readUInt32BE(20)}`);
+    const richMcpFile = JSON.parse((await mcpCall(state.url, 'tools/call', { name: 'import_file', arguments: { file_name: 'mcp-rich.pptx', base64: rich.toString('base64') } }, 3)).body.result.content[0].text), richMcpDeck = (await api(state, `/tabs/${richMcpFile.tabs[0].id}/slides`)).body;
+    if (richMcpFile.skipped || richMcpDeck.slides[0].parts.find(p => p.text === 'Inherit me')?.size !== 44 || JSON.stringify(richMcpDeck.slides[0].parts.find(p => p.kind === 'table')?.rows) !== JSON.stringify([['Item', 'Price'], ['Tea', '4']])) throw new Error('MCP rich deck mismatch');
+    writeFileSync(join(dir, 'rich.pptx'), rich); await openHome(page, state, caption, 'Open the rich PowerPoint file from Home'); await page.locator('input[type=file]').setInputFiles(join(dir, 'rich.pptx'));
+    await page.locator('.sl-stage').getByText('Inherit me').waitFor(); await page.locator('.sl-stage').getByText('Tea').waitFor();
+    if (await page.getByRole('status').filter({ hasText: 'not imported' }).count()) throw new Error('Rich pptx showed a skip notice');
+    const richOut = await api(state, `/tabs/${richImp.body.tabs[0].id}/export/pptx`), packed = unzipSync(richOut.bytes), names = Object.keys(packed), slideXml = Buffer.from(packed['ppt/slides/slide1.xml'] ?? []).toString('utf8');
+    if (!names.some(n => n.endsWith('.webp')) || !names.some(n => n.endsWith('.svg')) || !slideXml.includes('<p:pic>') || slideXml.includes('Picture: Webp') || slideXml.includes('Picture: Svg') || ![...slideXml.matchAll(/<a:off x="(\d+)" y="(\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/g)].some(m => Math.abs(m[1] / 12700 - 140) <= 1 && Math.abs(m[3] / 12700 - 40) <= 1)) throw new Error(`Export pictures ${names.join(',')}`);
+    const richBack = (await api(state, `/tabs/${(await api(state, '/import', { method: 'POST', headers: { 'x-file-name': 'rich-round.pptx', 'content-type': 'application/octet-stream' }, body: richOut.bytes })).body.tabs[0].id}/slides`)).body;
+    if (richBack.slides[0].parts.filter(p => p.kind === 'image').length !== 3 || JSON.stringify(richBack.slides[0].parts.find(p => p.kind === 'table')?.rows) !== JSON.stringify([['Item', 'Price'], ['Tea', '4']])) throw new Error('Rich round trip lost pictures or the table');
   },
 
   async 'convert-fill'({ page, state, caption }) {
@@ -1915,7 +1950,7 @@ export const moreRecipes = {
     if (pct > 5) throw new Error(`Slide picture differed from the editor by ${pct.toFixed(2)}%`);
     const pptx = await downloadNamed(page, 'File', 'Download as PowerPoint (.pptx)'), packed = unzip(pptx.bytes);
     const slideXml = packed['ppt/slides/slide1.xml']?.toString('utf8') ?? '', svg = Object.entries(packed).filter(([n]) => n.endsWith('.svg')).map(([, b]) => b.toString('utf8')).join('\n');
-    if (!slideXml.includes('Pie=12') || !slideXml.includes('Cake=9') || !svg.includes('Pie · Cost: 12') || !svg.includes('Cake · Cost: 9') || svg.includes('Tea=4')) throw new Error('The PowerPoint file missed the live chart values');
+    if (!slideXml.includes('Pie=12') || !slideXml.includes('Cake=9') || !slideXml.includes('<p:pic>') || !slideXml.includes('asvg:svgBlip') || !Object.keys(packed).some(n => n.endsWith('.png')) || !svg.includes('Pie · Cost: 12') || !svg.includes('Cake · Cost: 9') || svg.includes('Tea=4')) throw new Error('The PowerPoint file missed the live chart values');
     await caption('Reload and confirm Pie and 12 remain');
     await page.reload({ waitUntil: 'networkidle' });
     await chartHas('Pie', 'Pie · Cost: 12');

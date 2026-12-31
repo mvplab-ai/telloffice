@@ -335,6 +335,7 @@ describe('a chart that follows a sheet', () => {
     const pptx = unzipSync(await toPptx(doc, { asset: async () => null, saveAsset: async () => '' }));
     expect(strFromU8(pptx['ppt/slides/slide1.xml']!)).toContain('Pie 12');
     expect(strFromU8(pptx['ppt/media/chart1.svg']!)).toContain('Pie');
+    expect(pptx['ppt/media/chart1.png']!.subarray(0, 8)).toEqual(Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10));
     expect(run(doc, 'update_element', { id, unlink: true }).ok).toBe(true);
     expect(findPart(doc, id)!.part.from).toBeUndefined();
     expect(findPart(doc, id)!.part.url).toContain('Pie');

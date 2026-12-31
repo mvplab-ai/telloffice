@@ -1,13 +1,16 @@
 // The PowerPoint file: its parts are all there, each is well-formed XML, and it holds what the deck holds.
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate';
 import { blank, fromTemplate } from '@telloffice/kernel/kit';
 import { addPart, addSlide, setNotes, setTheme, slidesKit } from '../src/index.ts';
 import { pictureSize, toPptx } from '../src/pptx.ts';
 
-// A real 3x2 PNG, and the first bytes of a JPEG and a GIF with sizes in them.
+// A real 3x2 PNG, a 4x2 WebP, an SVG, and the first bytes of a JPEG and a GIF with sizes in them.
 const PNG = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAFUHM0zAAAAEklEQVR4nGP4z8DAAMIgCsQCAB3UA/3OeSJ5AAAAAElFTkSuQmCC', 'base64'));
-const ctx = { asset: async (url: string) => (url === '/api/assets/a_pic' ? { bytes: PNG, mime: 'image/png' } : url === '/api/assets/a_webp' ? { bytes: new Uint8Array([82, 73, 70, 70, 0, 0, 0, 0, 87, 69, 66, 80]), mime: 'image/webp' } : null), saveAsset: async () => '' };
+const WEBP = Uint8Array.from(Buffer.from('UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoEAAIAAgA0JaACdLoB+AADsAD+8Oj3/yC5YXXI1/8gP+MqfGVP+PIAAAA=', 'base64'));
+const SVG = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#c0392b"/></svg>');
+const ctx = { asset: async (url: string) => (url === '/api/assets/a_pic' ? { bytes: PNG, mime: 'image/png' } : url === '/api/assets/a_webp' ? { bytes: WEBP, mime: 'image/webp' } : url === '/api/assets/a_svg' ? { bytes: SVG, mime: 'image/svg+xml' } : null), saveAsset: async () => '' };
 
 /** Throws when a text is not well-formed XML: each tag that opens is closed, in order. */
 function wellFormed(xml: string, name: string) {
@@ -32,6 +35,7 @@ async function deck() {
     addPart(doc, s.id, { kind: 'image', x: 0, y: 0, w: 100, h: 100, alt: 'Our logo' });
     addPart(doc, s.id, { kind: 'image', x: 0, y: 110, w: 100, h: 100, url: '/api/assets/a_webp', alt: 'A webp' });
     addPart(doc, s.id, { kind: 'image', x: 0, y: 220, w: 200, h: 50, url: '/api/assets/a_pic', fit: 'contain' });
+    addPart(doc, s.id, { kind: 'image', x: 220, y: 220, w: 80, h: 40, url: '/api/assets/a_svg', alt: 'A svg' });
     addSlide(doc, 'table', { title: 'Prices', rows: [['Item', 'Price'], ['Tea', '$4'], ['Cake']] });
     setNotes(doc, addSlide(doc, 'section', { title: 'Part two' }).id, '');
   });
@@ -73,15 +77,18 @@ describe('a deck as a PowerPoint file', () => {
     expect(s2).toMatch(/u="sng"[^>]*>.*?<a:hlinkClick r:id="(rId\d+)"\/><\/a:rPr><a:t>the site<\/a:t>/);
     expect(f['ppt/slides/_rels/slide2.xml.rels']).toContain('Target="https://example.com/a?b=1&amp;c=2" TargetMode="External"');
     expect(s2).toContain('<a:latin typeface="Courier New"/>');
-    expect(s2.match(/<p:pic>/g)).toHaveLength(2);
+    expect(s2.match(/<p:pic>/g)).toHaveLength(4);
     expect(s2).toContain('descr="The team at work"');
     expect(s2).toMatch(/<a:srcRect [lt]="\d+" [rb]="\d+"\/>/); // the picture is cut to fill its box, not pulled out of shape
     expect(s2).toContain('<a:t>Picture: Our logo</a:t>'); // a place for a picture
-    expect(s2).toContain('<a:t>Picture: A webp</a:t>'); // a kind of picture that PowerPoint cannot show
+    expect(s2).toContain('descr="A webp"');
+    expect(s2).toContain('descr="A svg"');
+    expect(s2).toContain('asvg:svgBlip');
+    expect(s2).not.toContain('<a:t>Picture: A webp</a:t>');
     expect(s2).toContain('<a:tailEnd type="triangle"');
     expect(s2).toContain('prst="roundRect"');
     expect(s2).toContain('<a:t>Go</a:t>');
-    expect(Object.keys(f).filter(k => k.startsWith('ppt/media/'))).toEqual(['ppt/media/image1.png', 'ppt/media/image2.png']);
+    expect(Object.keys(f).filter(k => k.startsWith('ppt/media/')).sort()).toEqual(['ppt/media/image1.png', 'ppt/media/image2.webp', 'ppt/media/image3.png', 'ppt/media/image4.svg', 'ppt/media/image5.png']);
 
     expect(s3.match(/<a:tr /g)).toHaveLength(3);
     expect(s3.match(/<a:tc>/g)).toHaveLength(6); // the short row gets its empty cell
@@ -100,6 +107,21 @@ describe('a deck as a PowerPoint file', () => {
     expect(pictureSize(PNG)).toEqual({ ext: 'png', w: 3, h: 2 });
     expect(pictureSize(new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x10, 0x00, 0x08, 0x00, 0, 0]))).toEqual({ ext: 'gif', w: 16, h: 8 });
     expect(pictureSize(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0, 0, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x20, 0x00, 0x40, 0, 0, 0]))).toEqual({ ext: 'jpeg', w: 64, h: 32 });
+    expect(pictureSize(WEBP)).toEqual({ ext: 'webp', w: 4, h: 2 });
+    expect(pictureSize(SVG)).toEqual({ ext: 'svg', w: 80, h: 40 });
     expect(pictureSize(new Uint8Array([1, 2, 3]))).toBeNull();
+  });
+
+  it('writes the same bytes for a deck with no WebP, SVG or chart, apart from the clock', async () => {
+    const doc = blank(slidesKit);
+    doc.transact(() => {
+      addSlide(doc, 'title', { title: 'Plan', subtitle: 'Acme' }, { notes: 'Hello' });
+      const s = addSlide(doc, 'blank');
+      addPart(doc, s.id, { kind: 'image', x: 10, y: 10, w: 100, h: 80, url: '/api/assets/a_pic', alt: 'Dot', fit: 'contain' });
+      addPart(doc, s.id, { kind: 'table', x: 10, y: 100, w: 300, h: 80, rows: [['Item', 'Price'], ['Tea', '4']], header: true });
+    });
+    const files = unzipSync(await toPptx(doc, ctx)), names = Object.keys(files).sort(), h = createHash('sha256');
+    for (const n of names) { h.update(`${n}\0`); const text = n.endsWith('.xml') || n.endsWith('.rels') ? strFromU8(files[n]!) : null; h.update(n === 'docProps/core.xml' && text ? text.replace(/<dcterms:(created|modified)[^>]*>[^<]+<\/dcterms:\1>/g, '') : text ?? files[n]!); }
+    expect(h.digest('hex')).toBe('0d7e0d0acbc8f551894205c337458a631ab80213a406ed867fa58959a771fd36');
   });
 });
