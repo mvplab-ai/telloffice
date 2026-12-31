@@ -5,8 +5,8 @@ import { createPortal } from 'react-dom';
 import * as Y from 'yjs';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { SOFT_COLOURS, fontCss, fontName } from '@telloffice/kernel/look';
-import { H, LAYOUTS, LINK_COLS, LINK_ROWS, PAD, SHAPES, THEMES, TRANSITIONS, W, addPart, addSlide, applyContent, bindRangeReader, bindTabCheck, deckOf, deleteSlide, drawSlide, duplicateSlide, fromOf, getSlide, getSlides, moveSlide, orderPart, plainText, readLinked, removePart, setNotes, setSteps, setTheme, setTransition, slideIds, themeId, themeOf, updatePart, type Content, type Drawn, type Part, type Shape, type Slide, type Transition } from '@telloffice/format-slides/model';
-import { calcFor, findSheet, parseRange, sheetIds as bookSheets, sheetName, shown } from '@telloffice/format-sheet/model';
+import { CHARTS, CHART_LABELS, H, LAYOUTS, LINK_COLS, LINK_ROWS, PAD, SHAPES, THEMES, TRANSITIONS, W, addPart, addSlide, applyContent, bindChartReader, bindRangeReader, bindTabCheck, chartNotice, chartOf, deckOf, deleteSlide, drawSlide, duplicateSlide, fromOf, getSlide, getSlides, moveSlide, orderPart, plainText, readLinked, removePart, setNotes, setSteps, setTheme, setTransition, slideIds, themeId, themeOf, updatePart, type Content, type Drawn, type Part, type Shape, type Slide, type SlideChart, type Transition } from '@telloffice/format-slides/model';
+import { calcFor, chartSummary, drawChart, findSheet, parseRange, readChart, sceneSvg, sheetIds as bookSheets, sheetName, shown } from '@telloffice/format-sheet/model';
 import type { FileSummary, Tab } from '@telloffice/kernel';
 import type { ViewProps } from '../views.tsx';
 import { api } from '../lib.ts';
@@ -36,7 +36,7 @@ type Box = { x: number; y: number; w: number; h: number };
 const SNAP_X = [0, 56, W / 2, W - 56, W], SNAP_Y = [0, 44, H / 2, H - 44, H];
 /** A part that was copied, to paste on any slide of any deck in this browser tab. */
 let copied: Part | null = null;
-const nameOf = (p: Part) => (p.role ? p.role.replace(/_/g, ' ').replace(/^item(\d) /, 'item $1 ') : p.kind === 'shape' ? SHAPE_NAMES[p.shape ?? 'rectangle'].toLowerCase() : p.kind === 'image' ? 'picture' : p.kind === 'table' ? 'table' : 'text box');
+const nameOf = (p: Part) => (p.role ? p.role.replace(/_/g, ' ').replace(/^item(\d) /, 'item $1 ') : p.kind === 'shape' ? SHAPE_NAMES[p.shape ?? 'rectangle'].toLowerCase() : p.kind === 'image' ? 'picture' : p.kind === 'table' ? 'table' : p.kind === 'chart' ? 'chart' : 'text box');
 function readSheetTable(book: Y.Doc | null | undefined, from: NonNullable<Part['from']>): string[][] {
   if (!book) return [['This sheet tab is missing.']];
   const id = findSheet(book, from.sheet || null);
@@ -49,20 +49,37 @@ function readSheetTable(book: Y.Doc | null | undefined, from: NonNullable<Part['
   if (rect.r1 > r1 || rect.c1 > c1) rows.push([`A table shows ${LINK_ROWS} rows and ${LINK_COLS} columns at most.`]);
   return rows;
 }
-function LinkForm({ tabs, docs, initial, onInsert, onClose }: { tabs: Tab[]; docs: Record<string, Y.Doc>; initial?: Part['from']; onInsert(from: NonNullable<Part['from']>): void; onClose(): void }) {
+function readSheetChart(book: Y.Doc | null | undefined, from: NonNullable<Part['from']>, type: SlideChart, w: number, h: number): { svg: string; summary: string } {
+  const box = { w: Math.max(120, Math.round(w)), h: Math.max(90, Math.round(h)) };
+  const miss = (text: string) => ({ svg: chartNotice(text, box.w, box.h), summary: text });
+  if (!book) return miss('This sheet tab is missing.');
+  const id = findSheet(book, from.sheet || null);
+  if (!id) return miss('This sheet is missing.');
+  if (!parseRange(from.range)) return miss('This range is not valid.');
+  const d = { type, range: from.range, x: 0, y: 0, w: box.w, h: box.h };
+  const read = readChart(book, id, d, calcFor(book)), scene = drawChart(d, read, box);
+  let svg = sceneSvg(scene);
+  if (read.notes.length) svg = svg.replace('</svg>', `<text x="8" y="${box.h - 6}" font-size="10" fill="#6B6A63">${read.notes.join('; ').replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></svg>`);
+  const values = read.problem ? '' : ` ${read.series.map(s => `${s.name}: ${s.values.map((v, i) => `${read.categories[i]}=${v ?? ''}`).join(', ')}`).join('; ')}`;
+  return { svg, summary: `${chartSummary(d, read)}${values}` };
+}
+function LinkForm({ tabs, docs, initial, chart, onInsert, onClose }: { tabs: Tab[]; docs: Record<string, Y.Doc>; initial?: Part['from']; chart?: SlideChart | true; onInsert(from: NonNullable<Part['from']>, type?: SlideChart): void; onClose(): void }) {
   const sheets = tabs.filter(t => t.format === 'sheet');
   const [tab, setTab] = useState(initial?.tab ?? sheets[0]?.id ?? '');
   const book = docs[tab], ids = book ? bookSheets(book) : [];
   const [sheet, setSheet] = useState(initial?.sheet || ids[0] || '');
   const [range, setRange] = useState(initial?.range ?? 'A1:B2');
+  const [type, setType] = useState<SlideChart>(chart === true || !chart ? 'column' : chart);
   const pick = fromOf({ tab, sheet: sheet || ids[0] || '', range });
+  const label = chart ? 'Chart from a sheet' : 'Table from a sheet';
   return (
-    <div className="menu" role="dialog" aria-label="Table from a sheet" style={{ position: 'fixed', left: '50%', top: 120, transform: 'translateX(-50%)', width: 280, zIndex: 20, padding: 12 }}>
+    <div className="menu" role="dialog" aria-label={label} style={{ position: 'fixed', left: '50%', top: 120, transform: 'translateX(-50%)', width: 280, zIndex: 20, padding: 12 }}>
       {!sheets.length ? <p>Add a sheet tab to this file first.</p> : <>
         <label className="fld">Sheet tab<select className="inp" aria-label="Sheet tab" value={tab} onChange={e => { setTab(e.target.value); setSheet(''); }}>{sheets.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
         <label className="fld">Sheet<select className="inp" aria-label="Sheet in the tab" value={sheet || ids[0] || ''} onChange={e => setSheet(e.target.value)}>{ids.map(id => <option key={id} value={id}>{book ? sheetName(book, id) : id}</option>)}</select></label>
         <label className="fld">Range<input className="inp" aria-label="Sheet range" value={range} onChange={e => setRange(e.target.value)} /></label>
-        <button type="button" className="btn sm pri" disabled={!pick} onClick={() => { if (pick) { onInsert(pick); onClose(); } }}>Insert the table</button>
+        {chart && <label className="fld">Chart type<select className="inp" aria-label="Chart type" value={type} onChange={e => setType(e.target.value as SlideChart)}>{CHARTS.map(t => <option key={t} value={t}>{CHART_LABELS[t]}</option>)}</select></label>}
+        <button type="button" className="btn sm pri" disabled={!pick} onClick={() => { if (pick) { onInsert(pick, chart ? type : undefined); onClose(); } }}>{chart ? 'Insert the chart' : 'Insert the table'}</button>
       </>}
       <button type="button" className="btn sm" onClick={onClose}>Cancel</button>
     </div>
@@ -77,10 +94,11 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
   const [want, setWant] = useState<string | null>(null);
   const [sheetDocs, setSheetDocs] = useState<Record<string, Y.Doc>>({});
   const [fileTabs, setFileTabs] = useState<Tab[]>([]);
-  const [linkPick, setLinkPick] = useState(false);
+  const [linkPick, setLinkPick] = useState<false | 'table' | 'chart'>(false);
   const sameFile = (tab: string) => fileTabs.some(t => t.id === tab && t.format === 'sheet');
   bindTabCheck(tab => sameFile(tab));
   bindRangeReader(from => sameFile(from.tab) ? readSheetTable(sheetDocs[from.tab], from) : [['This sheet tab is missing.']]);
+  bindChartReader((from, type, _slides, w, h) => sameFile(from.tab) ? readSheetChart(sheetDocs[from.tab], from, type, w, h) : { svg: chartNotice('This sheet tab is missing.', w, h), summary: 'This sheet tab is missing.' });
   const cur = want && ids.includes(want) ? want : ids[0] ?? null, at = cur ? ids.indexOf(cur) : -1;
   const slide = cur ? getSlide(doc, cur) : null;
   const [selId, setSel] = useState<string | null>(null);
@@ -177,7 +195,9 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
   const addTable = () => add({ kind: 'table', x: 120, y: 170, w: W - 240, h: 150, rows: STARTER.rows!, header: true, size: 17 });
   const linkBox = (from: NonNullable<Part['from']>) => { const rows = readLinked(from, doc), h = Math.min(H - 72, Math.max(80, rows.length * 22)); return { rows, h, y: Math.max(36, H - 28 - h) }; };
   const addLinked = (from: NonNullable<Part['from']>) => add({ kind: 'table', x: 120, w: W - 240, header: true, size: 17, from, ...linkBox(from) });
+  const addChart = (from: NonNullable<Part['from']>, type: SlideChart = 'column') => add({ kind: 'chart', x: 120, y: 80, w: W - 240, h: 360, chart: type, from });
   const linked = !!fromOf(part?.from);
+  const charted = part?.kind === 'chart' && linked;
   const putPicture = (file: File, into = part?.kind === 'image' ? part.id : null) => {
     uploadImage(file).then(async url => {
       if (into) { change({ url }, into); return; }
@@ -190,7 +210,7 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
   const paste = () => { if (copied && cur) { const { id: _id, role: _role, ...rest } = copied; add({ ...rest, x: copied.x + 16, y: copied.y + 16 }); } };
   const beginEdit = (p: Part) => {
     if (p.kind === 'image') { pickImage(f => putPicture(f, p.id)); return; }
-    if (p.kind === 'table' || (p.kind === 'shape' && (p.shape === 'line' || p.shape === 'arrow'))) return;
+    if (p.kind === 'table' || p.kind === 'chart' || (p.kind === 'shape' && (p.shape === 'line' || p.shape === 'arrow'))) return;
     setSel(p.id); setEditing(p.id);
   };
 
@@ -313,7 +333,8 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
     ...SHAPES.map(s => ({ label: SHAPE_NAMES[s], icon: 'sl-shape', disabled: !cur, run: () => addShape(s) })),
     { label: 'Picture', icon: 'sl-picture', disabled: !cur, run: () => pickImage(f => putPicture(f)) },
     { label: 'Table', icon: 'sl-table', disabled: !cur, run: addTable },
-    { label: 'Table from a sheet', icon: 'sl-table', disabled: !cur, run: () => setLinkPick(true) },
+    { label: 'Table from a sheet', icon: 'sl-table', disabled: !cur, run: () => setLinkPick('table') },
+    { label: 'Chart from a sheet', icon: 'sl-table', disabled: !cur, run: () => setLinkPick('chart') },
     { sep: true },
     { label: 'Comment', icon: 'comment', disabled: !cur || !onComment, run: () => onComment?.(part ? undefined : { chip: `Slide ${at + 1}`, label: `slide ${at + 1}`, blockIds: [cur!] }) },
   ];
@@ -382,8 +403,13 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
             <B text="−R" label="Remove the last row" disabled={linked || (part.rows?.length ?? 0) <= 1} run={() => setRows(r => r.slice(0, -1))} />
             <B text="+C" label="Add a column" disabled={linked || cols >= 8} run={() => setRows(r => r.map(x => [...x, ...Array.from({ length: cols + 1 - x.length }, () => '')]))} />
             <B text="−C" label="Remove the last column" disabled={linked || cols <= 1} run={() => setRows(r => r.map(x => x.slice(0, cols - 1)))} />
-            {linked && <B text="Link" label="Change the sheet link" run={() => setLinkPick(true)} />}
+            {linked && <B text="Link" label="Change the sheet link" run={() => setLinkPick('table')} />}
             {linked && <B text="Unlink" label="Keep this table without the sheet" run={() => { if (part) change({ from: null, rows: part.rows ?? [] }); }} />}
+          </>}
+          {part?.kind === 'chart' && <>
+            <span className="sep" />
+            {charted && <B text="Link" label="Change the sheet link" run={() => setLinkPick('chart')} />}
+            {charted && <B text="Unlink" label="Keep this chart without the sheet" run={() => { if (part) change({ from: null, url: part.url ?? null, alt: part.alt ?? '' }); }} />}
           </>}
           <span className="sep" />
           <B n="sl-front" label="Bring to front" disabled={!part} run={() => part && hand(() => orderPart(doc, part.id, 'front'))} />
@@ -442,7 +468,7 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
         </div>
         {dock}
       </main>
-      {linkPick && createPortal(<LinkForm tabs={fileTabs} docs={sheetDocs} initial={linked ? part?.from : undefined} onInsert={from => { if (linked && part) change({ from, ...linkBox(from) }); else addLinked(from); }} onClose={() => setLinkPick(false)} />, document.body)}
+      {linkPick && createPortal(<LinkForm tabs={fileTabs} docs={sheetDocs} initial={linked ? part?.from : undefined} chart={linkPick === 'chart' ? (chartOf(part?.chart) ?? true) : undefined} onInsert={(from, type) => { if (linkPick === 'chart') { if (charted && part) change({ from, chart: type ?? part.chart ?? 'column' }); else addChart(from, type); } else if (linked && part) change({ from, ...linkBox(from) }); else addLinked(from); }} onClose={() => setLinkPick(false)} />, document.body)}
       {show !== null && all.length > 0 && createPortal(<Present slides={all} theme={theme} start={show} onClose={to => { setShow(null); if (to >= 0 && ids[to]) select(ids[to]!); requestAnimationFrame(focus); }} />, document.body)}
       {printing && createPortal(<div className="sl-print" style={themeVars(theme)}>{all.map(s => <SlideFrame key={s.id} slide={drawSlide(T, s)} scale={1} />)}</div>, document.body)}
     </div>

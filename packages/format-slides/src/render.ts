@@ -47,7 +47,7 @@ export function drawSlide(theme: Theme, slide: Slide): DrawnSlide {
       // Words inside a shape sit in its middle, as a label does.
       align: p.align ?? (p.kind === 'shape' ? 'center' : 'left'), valign: p.valign ?? (title || p.kind === 'shape' ? 'middle' : 'top'),
       fill: tone(theme, p.fill ?? (p.kind === 'shape' && p.shape !== 'line' && p.shape !== 'arrow' ? 'surface' : null)), line: tone(theme, p.line ?? (p.shape === 'line' || p.shape === 'arrow' ? 'ink' : null)), lineWidth: p.lineWidth ?? (p.line || p.shape === 'line' || p.shape === 'arrow' ? 2 : 0),
-      shape: p.kind === 'shape' ? p.shape ?? 'rectangle' : null, url: p.url ?? null, alt: p.alt ?? '', fit: p.fit ?? 'cover', rows: p.rows ?? [], header: p.header !== false,
+      shape: p.kind === 'shape' ? p.shape ?? 'rectangle' : null, url: p.url ?? null, alt: p.alt ?? '', fit: p.kind === 'chart' ? 'contain' : p.fit ?? 'cover', rows: p.rows ?? [], header: p.header !== false,
     };
   });
   return { id: slide.id, background: g.background, ink: g.accent ? theme.onAccent : theme.ink, parts };

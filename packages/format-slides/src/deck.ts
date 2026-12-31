@@ -1,7 +1,7 @@
 // The deck as it is stored and shared live: slides in order, each with its parts.
 // Everything that changes a deck goes through here, so the agent's tools and a person's hands do exactly the same thing.
 import * as Y from 'yjs';
-import { H, W, type Look, type Part, type Slide, type Transition } from './types.ts';
+import { H, W, chartOf, type Look, type Part, type Slide, type Transition } from './types.ts';
 import { LAYOUTS, isContent, layoutOf, type Content, type Placed } from './layouts.ts';
 import { DEFAULT_THEME, THEMES } from './themes.ts';
 
@@ -53,16 +53,39 @@ export function fromOf(v: unknown): Part['from'] | undefined {
 }
 export const LINK_ROWS = 12, LINK_COLS = 8;
 export type RangeRead = (from: NonNullable<Part['from']>, slides: Y.Doc) => string[][];
+export type ChartDraw = (from: NonNullable<Part['from']>, type: NonNullable<Part['chart']>, slides: Y.Doc, w: number, h: number) => { svg: string; summary: string };
 export type TabCheck = (tab: string, slides?: Y.Doc) => boolean;
-let readRange: RangeRead | null = null, tabOk: TabCheck | null = null;
+let readRange: RangeRead | null = null, drawChart: ChartDraw | null = null, tabOk: TabCheck | null = null;
 /** The browser and the server give the reader that turns a link into the cells as the sheet shows them. */
 export function bindRangeReader(fn: RangeRead | null): void { readRange = fn; }
+/** The browser and the server give the drawer that turns a linked chart into the same picture a sheet draws. */
+export function bindChartReader(fn: ChartDraw | null): void { drawChart = fn; }
 /** True when `tab` is a sheet tab of the same file as this deck. With no check bound, every tab id is allowed. */
 export function bindTabCheck(fn: TabCheck | null): void { tabOk = fn; }
 export function tabAllowed(tab: string, slides: Y.Doc): boolean { return tabOk ? tabOk(tab, slides) : true; }
 export function readLinked(from: NonNullable<Part['from']>, slides: Y.Doc): string[][] { return readRange?.(from, slides) ?? [['The sheet is not available.']]; }
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** A chart box that holds only a notice, used when the sheet cannot be drawn. */
+export function chartNotice(text: string, w = 480, h = 300): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(w)}" height="${Math.round(h)}" viewBox="0 0 ${Math.round(w)} ${Math.round(h)}" role="img" aria-label="${esc(text)}"><rect width="100%" height="100%" fill="#FFFFFF"/><text x="50%" y="50%" text-anchor="middle" font-size="12" fill="#6B6A63">${esc(text)}</text></svg>`;
+}
+export function readChartLink(from: NonNullable<Part['from']>, type: NonNullable<Part['chart']>, slides: Y.Doc, w: number, h: number): { svg: string; summary: string } {
+  return drawChart?.(from, type, slides, w, h) ?? { svg: chartNotice('The sheet is not available.', w, h), summary: 'The sheet is not available.' };
+}
 function shownPart(p: Part, slides: Y.Doc): Part {
   const from = fromOf(p.from);
+  if (p.kind === 'chart') {
+    const type = chartOf(p.chart) ?? (p.chart === undefined ? 'column' : undefined);
+    if (!type) return { ...p, url: chartNotice('This chart type is not known.', p.w, p.h), alt: 'This chart type is not known.' };
+    if (!from) {
+      if (p.url) return { ...p, chart: type };
+      const miss = p.from ? 'This chart has no valid sheet link.' : 'This chart has no sheet link.';
+      return { ...p, chart: type, url: chartNotice(miss, p.w, p.h), alt: miss };
+    }
+    if (!tabAllowed(from.tab, slides)) return { ...p, from, chart: type, url: chartNotice('This sheet tab is missing.', p.w, p.h), alt: 'This sheet tab is missing.' };
+    const drawn = readChartLink(from, type, slides, p.w, p.h);
+    return { ...p, from, chart: type, url: drawn.svg, alt: drawn.summary };
+  }
   if (!from) { if (!p.from) return p; const { from: _drop, ...rest } = p; return rest; }
   return { ...p, from, rows: tabAllowed(from.tab, slides) ? readLinked(from, slides) : [['This sheet tab is missing.']] };
 }

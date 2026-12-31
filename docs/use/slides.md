@@ -164,6 +164,14 @@ The table shows the cells as the sheet shows them, including the number format. 
 
 You cannot type in a linked table. Select the table, then select **Change the sheet link** or **Keep this table without the sheet**. After you keep the table without the sheet, the cells stay as they are and you can edit them. The agent adds the same table with `add_element` and `from_tab` and `from_range`. `read_slides` shows the link and the current cells.
 
+### A chart from a sheet
+
+To put a chart that follows a sheet, select **Insert > Chart from a sheet**. Choose the sheet tab, the sheet, the range and the chart type, then select **Insert the chart**. The types are Column, Stacked column, Bar, Line, Area, Pie, Doughnut and Scatter.
+
+The chart is drawn like the chart of a sheet for the same cells and type. When the sheet changes, the chart changes. The link uses the tab, so a rename of the sheet tab keeps the link. A chart can follow only a sheet tab of the same file. A chart draws 5000 points and 24 series at most. If the range is larger, the chart says so. If the tab, the sheet or the range is missing, empty or not valid, or if the cells have no numbers, the chart says that and the deck still opens.
+
+Select the chart, then select **Change the sheet link** or **Keep this chart without the sheet**. After you keep the chart without the sheet, the picture stays as it is. The agent adds the same chart with `add_element`, `kind` `chart`, `from_tab`, `from_range` and `chart`. `read_slides` shows the link, the type and the current values.
+
 ## Speaker notes
 
 Write what you say on a slide in **Speaker notes**, below the slide. Each slide has its own notes. To show or hide the notes, select **View > Speaker notes**.

@@ -114,12 +114,12 @@ Change one slide: its words, its layout, its speaker notes, its background, its 
 
 ### `add_element`
 
-Put one more part on a slide at a place that you give: a text box, a shape, a place for a picture, or a table. A table can keep its own rows, or follow a range of a sheet tab in this file with from\_tab and from\_range. Use it for what no layout has, such as a label on a picture or an arrow. For the usual title and text of a slide, use add\_slide and set\_slide, because a layout keeps them in line. The page is 960 wide and 540 high, and 56 from each side is a good margin.
+Put one more part on a slide at a place that you give: a text box, a shape, a place for a picture, a table, or a chart. A table or a chart can follow a range of a sheet tab in this file with from\_tab and from\_range. Use it for what no layout has, such as a label on a picture or an arrow. For the usual title and text of a slide, use add\_slide and set\_slide, because a layout keeps them in line. The page is 960 wide and 540 high, and 56 from each side is a good margin.
 
 | Input | Type | Required | Description |
 | --- | --- | --- | --- |
 | `slide` | text or number | Yes | The id of a slide (it starts with sl\_), or its number in the deck: 1 is the first slide. |
-| `kind` | one of `"text"`, `"shape"`, `"image"`, `"table"` | Yes |  |
+| `kind` | one of `"text"`, `"shape"`, `"image"`, `"table"`, `"chart"` | Yes |  |
 | `x` | number | Yes | From the left edge of the page, which is 960 wide. |
 | `y` | number | Yes | From the top edge of the page, which is 540 high. |
 | `w` | number | Yes | The width. |
@@ -130,9 +130,10 @@ Put one more part on a slide at a place that you give: a text box, a shape, a pl
 | `picture_alt` | text (maximum 4000 characters) | No | A few words that say what the picture shows, or what picture the person must add. |
 | `rows` | list (maximum 12) of: list (maximum 8) of: text (maximum 300 characters) | No | For the layout table: the rows, each a list of cell texts. 8 columns and 12 rows at most. |
 | `header` | true or false | No | For the layout table: false when the first row is not a heading row. |
-| `from_tab` | text (maximum 40 characters) | No | For a table: the id of a sheet tab in this file. The table then shows that range and follows it. |
-| `from_sheet` | text (maximum 60 characters) | No | For a linked table: the sheet id or name. Leave out for the first sheet. |
-| `from_range` | text (maximum 40 characters) | No | For a linked table: the cells, such as A1:B4. A table shows 12 rows and 8 columns at most. |
+| `from_tab` | text (maximum 40 characters) | No | For a table or a chart: the id of a sheet tab in this file. The part then shows that range and follows it. |
+| `from_sheet` | text (maximum 60 characters) | No | For a linked table or chart: the sheet id or name. Leave out for the first sheet. |
+| `from_range` | text (maximum 40 characters) | No | For a linked table or chart: the cells, such as A1:B4. A table shows 12 rows and 8 columns at most. A chart draws at most 5000 points and 24 series, and says so. |
+| `chart` | one of `"column"`, `"stacked_column"`, `"bar"`, `"line"`, `"area"`, `"pie"`, `"doughnut"`, `"scatter"` | No | For a chart: column, stacked\_column, bar, line, area, pie, doughnut or scatter. The default is column. |
 | `size` | number (6 to 300) | No | The size of the text in points. With shrink, it is the largest size. |
 | `shrink` | true or false | No | true (the default for the parts of a layout) makes long text smaller so that it stays in its box. |
 | `color` | text | No | The colour of the text: a colour of the theme (ink, muted, accent, accent2, surface, background, line, on-accent), a name such as red or navy, or #RRGGBB. |
@@ -161,10 +162,11 @@ Change one part of a slide by its id: its text, its place and size, its look, or
 | `picture_alt` | text (maximum 4000 characters) | No | A few words that say what the picture shows, or what picture the person must add. |
 | `rows` | list (maximum 12) of: list (maximum 8) of: text (maximum 300 characters) | No | For the layout table: the rows, each a list of cell texts. 8 columns and 12 rows at most. |
 | `header` | true or false | No | For the layout table: false when the first row is not a heading row. |
-| `from_tab` | text (maximum 40 characters) | No | For a table: the id of a sheet tab in this file. Give from\_range with it. |
-| `from_sheet` | text (maximum 60 characters) | No | For a linked table: the sheet id or name. |
-| `from_range` | text (maximum 40 characters) | No | For a linked table: the cells, such as A1:B4. |
-| `unlink` | true or false | No | For a linked table: true keeps the current cells and stops following the sheet. |
+| `from_tab` | text (maximum 40 characters) | No | For a table or a chart: the id of a sheet tab in this file. Give from\_range with it. |
+| `from_sheet` | text (maximum 60 characters) | No | For a linked table or chart: the sheet id or name. |
+| `from_range` | text (maximum 40 characters) | No | For a linked table or chart: the cells, such as A1:B4. |
+| `chart` | one of `"column"`, `"stacked_column"`, `"bar"`, `"line"`, `"area"`, `"pie"`, `"doughnut"`, `"scatter"` | No | For a chart: column, stacked\_column, bar, line, area, pie, doughnut or scatter. |
+| `unlink` | true or false | No | For a linked table or chart: true keeps the current cells or picture and stops following the sheet. |
 | `size` | number (6 to 300) | No | The size of the text in points. With shrink, it is the largest size. |
 | `shrink` | true or false | No | true (the default for the parts of a layout) makes long text smaller so that it stays in its box. |
 | `color` | text | No | The colour of the text: a colour of the theme (ink, muted, accent, accent2, surface, background, line, on-accent), a name such as red or navy, or #RRGGBB. |

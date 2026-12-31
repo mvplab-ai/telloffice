@@ -3,7 +3,13 @@
 /** The page, in points. It is the size of a 16:9 slide in PowerPoint, so a download needs no scaling. */
 export const W = 960, H = 540;
 
-export type Kind = 'text' | 'shape' | 'image' | 'table';
+export type Kind = 'text' | 'shape' | 'image' | 'table' | 'chart';
+/** Chart types a slide can draw. They match the types a sheet already draws. */
+export const CHARTS = ['column', 'stacked_column', 'bar', 'line', 'area', 'pie', 'doughnut', 'scatter'] as const;
+export type SlideChart = (typeof CHARTS)[number];
+export const CHART_LABELS: Record<SlideChart, string> = { column: 'Column', stacked_column: 'Stacked column', bar: 'Bar', line: 'Line', area: 'Area', pie: 'Pie', doughnut: 'Doughnut', scatter: 'Scatter' };
+/** A stored chart type. Unknown values are dropped. */
+export function chartOf(v: unknown): SlideChart | undefined { return typeof v === 'string' && (CHARTS as readonly string[]).includes(v) ? v as SlideChart : undefined; }
 export const SHAPES = ['rectangle', 'rounded', 'ellipse', 'line', 'arrow'] as const;
 export type Shape = (typeof SHAPES)[number];
 /** A colour of the theme by name, so that a part follows the theme when it changes. */
@@ -28,8 +34,10 @@ export interface Part extends Look {
   /** A picture that the server keeps (/api/assets/...). With no url, the part shows as a place for a picture, with `alt` as the hint. */
   url?: string; alt?: string; fit?: 'cover' | 'contain';
   rows?: string[][]; header?: boolean;
-  /** A table that reads a range of a sheet tab in the same file. Missing means the table keeps its own rows. */
+  /** A table or a chart that reads a range of a sheet tab in the same file. Missing means the part keeps its own data. */
   from?: { tab: string; sheet: string; range: string };
+  /** The type of a chart. Missing on a chart is read as column. */
+  chart?: SlideChart;
 }
 
 /** How a slide enters in present mode. A missing value is fade, which is how present mode already moved. */
