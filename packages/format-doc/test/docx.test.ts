@@ -121,6 +121,11 @@ describe('Word files', () => {
     expect(topLevel(b)[0]!.getAttributes()).toMatchObject({ indentLeft: '0.5', indentRight: '0.25', indentHang: '0.5', spaceBefore: '0.2', spaceAfter: '0' });
     expect(topLevel(b)[1]!.getAttributes()).toMatchObject({ indentLeft: '0.5', indentFirst: '0.25', spaceBefore: '0.1' });
     expect(topLevel(b)[0]!.getAttribute('indentFirst')).toBeUndefined();
+    const land = new Y.Doc();
+    run(land, 'set_page', { orientation: 'landscape', margin: 0.25 });
+    const lid = run(land, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Wide' }] }).changed[0]!;
+    run(land, 'format', { ids: [lid], left_indent: 10 });
+    expect(strFromU8(unzipSync(await toWord.make(land, store()))['word/document.xml']!)).toContain('w:left="14400"');
   });
 
   it('writes an empty document, and keeps the place of a picture Word cannot show', async () => {

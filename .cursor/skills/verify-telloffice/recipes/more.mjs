@@ -2215,6 +2215,16 @@ export const moreRecipes = {
     await armSaveWatch(page); await page.getByRole('button', { name: 'Apply', exact: true }).click(); await waitSavedAfterEdit(page);
     await assertBox(wrap, { ml: 0, mr: 0, ti: 0 });
     const bad = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'format', input: { ids: [body.id], space_before: -1 } }] } });
-    if (bad.status === 200) throw new Error('Negative spacing was accepted');
+    if (bad.status !== 400 || !String(bad.body.error ?? '').includes('Spacing before and after cannot be negative.')) throw new Error(`Negative spacing refusal was ${bad.status} ${JSON.stringify(bad.body)}`);
+    await caption('Set a landscape max left indent and check the box and Word indent');
+    const land = await api(state, '/files', { json: { name: 'Landscape indent', format: 'doc' } });
+    const ltab = land.body.tabs[0].id;
+    if ((await api(state, `/tabs/${ltab}/changes`, { json: { changes: [{ tool: 'set_page', input: { orientation: 'landscape', margin: 0.25 } }, { tool: 'insert_blocks', input: { after: 'end', blocks: [{ type: 'paragraph', text: 'Wide line' }] } }] } })).status !== 200) throw new Error('Landscape setup failed');
+    const lid = (await api(state, `/tabs/${ltab}/parts`)).body.parts.find(p => p.text === 'Wide line')?.id;
+    if ((await api(state, `/tabs/${ltab}/changes`, { json: { changes: [{ tool: 'format', input: { ids: [lid], left_indent: 10 } }] } })).status !== 200) throw new Error('Landscape indent failed');
+    await page.goto(`${state.url}/f/${land.body.id}`, { waitUntil: 'networkidle' });
+    await page.getByText('Wide line', { exact: true }).waitFor();
+    near(await page.evaluate(() => parseFloat(getComputedStyle([...document.querySelectorAll('[aria-label="Document"] p')].find(n => n.textContent === 'Wide line')).marginLeft)), 960, 'Landscape left');
+    if (!unzipText((await downloadNamed(page, 'File', 'Download as Word (.docx)')).bytes).includes('w:left="14400"')) throw new Error('Landscape Word indent missing');
   },
 };

@@ -208,6 +208,7 @@ export const format: DocTool<FormatInput> = {
     const hasText = Object.keys(style).length > 0, hasBox = input.left_indent !== undefined || input.right_indent !== undefined || input.first_line !== undefined || input.hanging !== undefined || input.space_before !== undefined || input.space_after !== undefined, hasBlock = input.align !== undefined || input.line_spacing !== undefined || hasBox;
     if (!hasText && !hasBlock) return fail('Nothing to change: give at least one of bold, italic, underline, strike, superscript, subscript, font, size, color, highlight, align, line_spacing, left_indent, right_indent, first_line, hanging, space_before, space_after or clear.');
     if (hasBox && input.find) return fail('Indents and paragraph spacing apply to whole paragraphs or headings. Leave out "find".');
+    if (input.first_line && input.hanging) return fail('First-line indent and hanging indent cannot both be set.');
     const everything = input.ids.length === 1 && input.ids[0]!.toLowerCase() === 'all';
     const nodes = everything ? topLevel(doc) : input.ids.map(id => findBlock(doc, id)?.node).filter((n): n is Y.XmlElement => !!n);
     const missing = everything ? [] : input.ids.filter(id => !findBlock(doc, id));

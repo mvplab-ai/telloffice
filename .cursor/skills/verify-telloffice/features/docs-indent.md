@@ -7,14 +7,7 @@ Covers: apps/web/src/DocEditor.tsx, packages/format-doc/src/format.ts, packages/
 
 ## Sub-features
 
-- `docs-indent-hand` sets each value from Format > Paragraph and measures the boxes.
-- `docs-indent-hang` measures a hanging indent on wrapped lines.
-- `docs-indent-agent` sets heading values through `format` and reads them back.
-- `docs-indent-live` shows the same left indent in a second editor.
-- `docs-indent-undo` undoes the hanging change.
-- `docs-indent-reload` keeps the boxes after reload.
-- `docs-indent-export` checks HTML, Word and unchanged Markdown.
-- `docs-indent-clear` clears the paragraph back to the default.
+- Hand, hang, agent, live, undo, reload, export, clear, and a landscape left indent of 10 in.
 
 ## How to get to it (user POV)
 
@@ -32,10 +25,9 @@ Preconditions: doctor reports a healthy demo server.
 - **Undo.** Undo restores first-line 48 px.
 - **Reload.** The hanging body keeps text-indent -48 px. The heading keeps first-line 24 px.
 - **Export.** Print keeps those boxes. HTML has the data attributes and inch styles. Word has `w:left="720"`, `w:hanging="720"`, `w:firstLine="360"` and `w:before`. Markdown is unchanged.
-- **Clear.** Clear restores margin-left 0.
-
+- **Clear.** Clear restores margin-left 0. Negative spacing returns 400 and `Spacing before and after cannot be negative.`
+- **Landscape.** Letter landscape with 0.25 in margins accepts left indent 10 in. The box is 960 px and Word has `w:left="14400"`.
 ## Gotchas
 
 - Assert computed margin, text-indent and wrap positions, not a stored JSON field.
 - Leave 600 ms between the hanging change and Undo.
-- Lists keep their own padding. A list id with `left_indent` does not change that padding.

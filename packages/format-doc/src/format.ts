@@ -15,17 +15,16 @@ export const PARA_BOX = [['indentLeft', 'left'], ['indentRight', 'right'], ['ind
 const inch2 = (n: number) => Math.round(n * 100) / 100;
 const asInch = (v: unknown) => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN; return Number.isFinite(n) ? inch2(n) : undefined; };
 export function contentWidth(doc: Y.Doc): number { const s = readPage(doc), p = paperInches(s); return inch2(p.w - s.left - s.right); }
-/** Keep only known inch values. Spacing may be 0. First-line and hanging cannot both stay. */
-export function cleanParaBox(raw: ParaBox, width = 10): ParaBox {
+/** Keep only known inch values. Spacing may be 0. First-line and hanging cannot both stay. Page width is enforced on write. */
+export function cleanParaBox(raw: ParaBox, width = 12): ParaBox {
   const out: ParaBox = {};
   const take = (k: keyof ParaBox, min: number, max: number) => { const n = asInch(raw[k]); if (n !== undefined && n >= min && n <= max) out[k] = n; };
   take('left', 0.01, width); take('right', 0.01, width); take('first', 0.01, width); take('hang', 0.01, width); take('before', 0, 2); take('after', 0, 2);
   if (out.first && out.hang) delete out.hang;
-  if (out.hang && (out.hang > (out.left ?? 0))) delete out.hang;
-  if ((out.left ?? 0) + (out.right ?? 0) + (out.first ?? 0) > width - 0.5) { delete out.left; delete out.right; delete out.first; }
+  if (out.hang && out.left !== undefined && out.hang > out.left) delete out.hang;
   return out;
 }
-export function readParaBox(node: Y.XmlElement, width = 10): ParaBox {
+export function readParaBox(node: Y.XmlElement, width = 12): ParaBox {
   const raw: ParaBox = {};
   for (const [attr, key] of PARA_BOX) { const n = asInch(node.getAttribute(attr)); if (n !== undefined) raw[key] = n; }
   return cleanParaBox(raw, width);

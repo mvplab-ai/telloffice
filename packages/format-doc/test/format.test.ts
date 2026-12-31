@@ -145,6 +145,17 @@ describe('formatting', () => {
     expect(body.getAttribute('spaceBefore')).toBeUndefined();
     expect(fmt(doc, { ids: [ids[0]], space_before: -1 }).ok).toBe(false);
     expect(fmt(doc, { ids: [ids[0]], left_indent: 6, right_indent: 1 }).ok).toBe(false);
+    expect(fmt(doc, { ids: [ids[0]], left_indent: 0.5 }).ok).toBe(true);
+    expect(fmt(doc, { ids: [ids[0]], first_line: 0.25, hanging: 0.25 }).message).toContain('cannot both be set');
+    expect(body.getAttribute('indentLeft')).toBe('0.5');
+    expect(body.getAttribute('indentFirst')).toBeUndefined();
+    expect(body.getAttribute('indentHang')).toBeUndefined();
+    applyTool(doc, 'set_page', { orientation: 'landscape', margin: 0.25 }, RUN);
+    expect(fmt(doc, { ids: [ids[0]], left_indent: 10 }).ok).toBe(true);
+    expect(lookOf(body).left).toBe(10);
+    applyTool(doc, 'set_page', { size: 'A4', orientation: 'landscape', margin: 0.25 }, RUN);
+    expect(fmt(doc, { ids: [ids[0]], left_indent: 10.69 }).ok).toBe(true);
+    expect(lookOf(body).left).toBe(10.69);
     body.setAttribute('indentLeft', 'nope');
     expect(lookOf(body).left).toBeUndefined();
   });

@@ -516,7 +516,7 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
 const LineSpacing = Extension.create({
   name: 'lineSpacing',
   addGlobalAttributes() {
-    const boxAttr = (attr: string, key: keyof ParaBox) => ({ default: null, parseHTML: (el: HTMLElement) => { const n = cleanParaBox({ [key]: el.getAttribute(`data-${attr}`) ?? undefined } as ParaBox)[key]; return n === undefined ? null : String(n); }, renderHTML: () => ({}) });
+    const boxAttr = (attr: string, key: keyof ParaBox) => ({ default: null, parseHTML: (el: HTMLElement) => { const n = Number(el.getAttribute(`data-${attr}`)), max = key === 'before' || key === 'after' ? 2 : 12, min = key === 'before' || key === 'after' ? 0 : 0.01; return Number.isFinite(n) && n >= min && n <= max ? String(Math.round(n * 100) / 100) : null; }, renderHTML: () => ({}) });
     return [{ types: ['paragraph', 'heading'], attributes: {
       lineHeight: { default: null, parseHTML: (el: HTMLElement) => el.style.lineHeight || null, renderHTML: (a: Record<string, string | null>) => {
         const box = cleanParaBox({ left: a.indentLeft ?? undefined, right: a.indentRight ?? undefined, first: a.indentFirst ?? undefined, hang: a.indentHang ?? undefined, before: a.spaceBefore ?? undefined, after: a.spaceAfter ?? undefined } as ParaBox);
