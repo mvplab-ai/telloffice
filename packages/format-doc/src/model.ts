@@ -144,13 +144,14 @@ const itemLine = (item: string, mark: string, pad: string) => { const lead = /^ 
 /** A compact text view of the document for the model: one line per block, with its id. */
 export function outline(doc: Y.Doc): string {
   const lines = topLevel(doc).map(node => {
-    const b = describe(node), note = lookNote(node), look = note ? ` {${note}}` : '';
+    const cols = node.getAttribute('cols'), col = cols === '2' || cols === '3' ? `${cols} columns${node.getAttribute('colLine') === 'on' ? ', line between' : ''}` : '';
+    const b = describe(node), note = [lookNote(node), col].filter(Boolean).join(', '), look = note ? ` {${note}}` : '';
     if (b.type === 'heading') return `[${b.id}] h${b.level}${look}: ${b.text}`;
     if (b.type === 'bullet_list' || b.type === 'numbered_list' || b.type === 'checklist') return `[${b.id}] ${b.type}${look}:\n${(b.items ?? []).map((i, n) => itemLine(i, b.type === 'numbered_list' ? `${n + 1}.` : '-', '    ')).join('\n')}`;
-    if (b.type === 'divider') return `[${b.id}] divider`;
-    if (b.type === 'page_break') return `[${b.id}] page_break`;
+    if (b.type === 'divider') return `[${b.id}] divider${look}`;
+    if (b.type === 'page_break') return `[${b.id}] page_break${look}`;
     if (b.type === 'table') { const rows = b.rows ?? []; return `[${b.id}] table, ${rows.length} row${rows.length === 1 ? '' : 's'} by ${rows[0]?.length ?? 0} column${rows[0]?.length === 1 ? '' : 's'}, ${b.header ? 'row 1 is the header row' : 'no header row'}${look}:\n${tableLines(node).map(l => `    ${l}`).join('\n')}`; }
-    if (b.type === 'image') return `[${b.id}] image {${[b.align, b.width ?? 'its own size'].join(', ')}}: ${b.alt ? `alt text ${JSON.stringify(b.alt)}` : 'no alt text'}, ${b.caption ? `caption ${JSON.stringify(b.caption)}` : 'no caption'}, url ${shortUrl(b.url ?? '')}`;
+    if (b.type === 'image') return `[${b.id}] image {${[b.align, b.width ?? 'its own size'].join(', ')}}: ${b.alt ? `alt text ${JSON.stringify(b.alt)}` : 'no alt text'}, ${b.caption ? `caption ${JSON.stringify(b.caption)}` : 'no caption'}, url ${shortUrl(b.url ?? '')}${look}`;
     return `[${b.id}] ${b.type}${look}: ${b.text}`;
   });
   return lines.length ? lines.join('\n') : '(the document is empty)';

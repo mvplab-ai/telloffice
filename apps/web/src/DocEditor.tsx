@@ -15,12 +15,12 @@ import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import type { FileSummary } from '@telloffice/kernel';
 import { ID_NODES, blockId, toMarkdown } from '@telloffice/format-doc/model';
-import { cleanParaBox, contentWidth, htmlStylesCss, MARGIN_MAX, MARGIN_MIN, PAGE_DEFAULT, PAGE_ROOT, PARA_BOX, paraBoxProblem, paraBoxStyle, pageCss, pageHtmlCss, pageIsDefault, pageProblem, paperInches, putPage, putStyle, readPage, readPageValue, readParaBox, readStyles, STYLE_DEFAULT, STYLE_TITLE, STYLES_ROOT, styleFromLook, stylesCss, type PageSetup, type ParaBox, type StyleName } from '@telloffice/format-doc';
+import { cleanParaBox, COL_HTML_CSS, COL_ORIGIN, colsClash, contentWidth, findBlock, htmlStylesCss, MARGIN_MAX, MARGIN_MIN, PAGE_DEFAULT, PAGE_ROOT, PARA_BOX, paraBoxProblem, paraBoxStyle, pageCss, pageHtmlCss, pageIsDefault, pageProblem, paperInches, putCols, putPage, putStyle, readCols, readPage, readPageValue, readParaBox, readStyles, STYLE_DEFAULT, STYLE_TITLE, STYLES_ROOT, styleFromLook, stylesCss, wrapColHtml, type ColCount, type PageSetup, type ParaBox, type StyleName } from '@telloffice/format-doc';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { api, download, go } from './lib.ts';
 import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, type MenuItem } from './ui.tsx';
 import type { ViewProps } from './views.tsx';
-import { CheckKeys, DocBulletList, DocImage, DocListItem, DocRule, NoteMarks, TableParts, TablePicker, bindCheckDoc, inChecklist, insertImages, insertPageBreak, insertTable, notices, pickImage, plainDownload, showNotes, tickCurrent, toBullets, toggleChecklist } from './doc/parts.tsx';
+import { CheckKeys, ColBox, DocBulletList, DocImage, DocListItem, DocRule, NoteMarks, TableParts, TablePicker, bindCheckDoc, inChecklist, insertImages, insertPageBreak, insertTable, notices, pickImage, plainDownload, showNotes, tickCurrent, toBullets, toggleChecklist } from './doc/parts.tsx';
 import { FindBar, FindMarks } from './doc/find.tsx';
 import './doc/doc.css';
 
@@ -169,6 +169,24 @@ function paraTargets(editor: Editor): string[] {
   if (!ids.length) { const n = editor.state.selection.$from.node(1); if (n && (n.type.name === 'paragraph' || n.type.name === 'heading') && n.attrs.id) ids.push(n.attrs.id as string); }
   return ids;
 }
+function colTargets(editor: Editor): string[] {
+  const ids = selectedBlocks(editor);
+  if (ids.length) return ids;
+  const n = editor.state.selection.$from.node(1);
+  return n?.attrs.id ? [n.attrs.id as string] : [];
+}
+function trackCols(editor: Editor) {
+  const um = yUndoPluginKey.getState(editor.state)?.undoManager;
+  um?.addTrackedOrigin(COL_ORIGIN);
+  return um;
+}
+function applyCols(editor: Editor, doc: Y.Doc, count: ColCount, line = false) {
+  if (!editor.isEditable) return;
+  const ids = colTargets(editor); if (!ids.length) { notices.dispatchEvent(new CustomEvent('note', { detail: 'Click in a block, or select the blocks to put in columns.' })); return; }
+  const clash = colsClash(doc, ids, count, line && count > 1); if (clash) { notices.dispatchEvent(new CustomEvent('note', { detail: clash })); return; }
+  const um = trackCols(editor); um?.stopCapturing();
+  putCols(doc, ids, count, line && count > 1, COL_ORIGIN); um?.stopCapturing();
+}
 function applyPara(editor: Editor, doc: Y.Doc, box: ParaBox) {
   if (!editor.isEditable) return;
   const ids = paraTargets(editor); if (!ids.length) { notices.dispatchEvent(new CustomEvent('note', { detail: 'Select a paragraph or a heading.' })); return; }
@@ -281,7 +299,8 @@ function Menus({ editor, doc, view, tabId, onComment, onFind, onPage, onPara }: 
         }
       }
     }
-    return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${fileName().replace(/[<&]/g, '')}</title><style>${face}${sheet}${checks}h1{font-size:26pt;line-height:1.2}h2{font-size:17pt}h3{font-size:13.5pt}blockquote{margin-left:0;padding-left:14px;border-left:2px solid #ccc;color:#555}table{border-collapse:collapse;width:100%;margin:1em 0}td,th{border:1px solid #aaa;padding:6px 9px;text-align:left;vertical-align:top}th{background:#f3f2ec}td p,th p{margin:0}figure{margin:1em 0}img{max-width:100%;height:auto}figcaption{font-size:.85em;color:#666;margin-top:.4em}[data-break=page]{break-after:page;page-break-after:always}${htmlStylesCss(readStyles(doc))}</style></head><body>\n${page.body.innerHTML}\n</body></html>\n`;
+    wrapColHtml(page.body);
+    return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${fileName().replace(/[<&]/g, '')}</title><style>${face}${sheet}${checks}${COL_HTML_CSS}h1{font-size:26pt;line-height:1.2}h2{font-size:17pt}h3{font-size:13.5pt}blockquote{margin-left:0;padding-left:14px;border-left:2px solid #ccc;color:#555}table{border-collapse:collapse;width:100%;margin:1em 0}td,th{border:1px solid #aaa;padding:6px 9px;text-align:left;vertical-align:top}th{background:#f3f2ec}td p,th p{margin:0}figure{margin:1em 0}img{max-width:100%;height:auto}figcaption{font-size:.85em;color:#666;margin-top:.4em}[data-break=page]{break-after:page;page-break-after:always}${htmlStylesCss(readStyles(doc))}</style></head><body>\n${page.body.innerHTML}\n</body></html>\n`;
   };
   const word = async () => {
     try {
@@ -349,6 +368,8 @@ function Menus({ editor, doc, view, tabId, onComment, onFind, onPage, onPara }: 
     sep,
     ...['', ...SPACINGS].map(v => ({ label: v ? `Line spacing ${v}` : 'Line spacing normal', on: spacing === v, run: () => setSpacing(editor, v) })),
     { label: 'Paragraph', disabled: !editor.isEditable, run: () => { if (editor.isEditable) onPara(); } },
+    sep,
+    ...([[1, false, 'One column'], [2, false, 'Two columns'], [2, true, 'Two columns with a line'], [3, false, 'Three columns'], [3, true, 'Three columns with a line']] as const).map(([count, line, label]) => ({ label, disabled: !editor.isEditable, on: colTargets(editor).some(id => { const n = findBlock(doc, id)?.node, c = n ? readCols(n) : null; return !!c && c.count === count && c.line === line; }), run: () => applyCols(editor, doc, count, line) })),
     sep,
     { label: 'Checklist', icon: 'check', on: inChecklist(editor), hint: key('9', true), run: () => toggleChecklist(editor) },
     { label: 'Tick item', disabled: !inChecklist(editor), hint: key('Enter', true), run: () => tickCurrent(editor) },
@@ -492,7 +513,7 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
       UniqueID.configure({ types: ID_NODES, attributeName: 'id', generateID: () => blockId(), filterTransaction: tr => !isChangeOrigin(tr) }),
       TextStyleKit.configure({ lineHeight: false }), // line spacing belongs to the paragraph, as in Word; see LineSpacing
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
-      LineSpacing, LookOff, LookKeys(doc), LinkKey, Subscript, Superscript,
+      LineSpacing, ColBox, LookOff, LookKeys(doc), LinkKey, Subscript, Superscript,
       ...TableParts, DocImage, NoteMarks, FindMarks,
       Placeholder.configure({ placeholder: 'Write here, or tell the agent what to make in the box below' }),
     ],
@@ -502,6 +523,7 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
   useEffect(() => { onEditor(editor); return () => onEditor(null); }, [editor, onEditor]);
   useEffect(() => { if (editor) bindCheckDoc(editor, doc); }, [editor, doc]);
   useEffect(() => { if (editor && doc.share.has(PAGE_ROOT)) trackPage(editor, doc); }, [editor, doc]);
+  useEffect(() => { if (editor) trackCols(editor); }, [editor, doc]);
   return (
     <>
       {named && <style>{named}</style>}

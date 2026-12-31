@@ -1,6 +1,6 @@
 ---
 title: Doc agent tools
-description: The 13 tools that the agent uses to read and change a doc, with the inputs of each tool.
+description: The 15 tools that the agent uses to read and change a doc, with the inputs of each tool.
 section: Reference
 order: 2
 ---
@@ -41,6 +41,8 @@ For the same operations done by hand, see [Docs](../use/docs.md).
 | [`set_style`](#set_style) | Changing a style |
 | [`read_page`](#read_page) | Reading the page setup |
 | [`set_page`](#set_page) | Changing the page setup |
+| [`read_columns`](#read_columns) | Reading columns |
+| [`set_columns`](#set_columns) | Changing columns |
 
 ## Tools
 
@@ -222,6 +224,22 @@ Change the page setup of this doc. Size is Letter or A4. Orientation is portrait
 | `right` | number | No | Right margin in inches, from 0.25 to 2 |
 | `bottom` | number | No | Bottom margin in inches, from 0.25 to 2 |
 | `left` | number | No | Left margin in inches, from 0.25 to 2 |
+
+### `read_columns`
+
+Return the column stretches of this doc. A stretch is a run of blocks with 2 or 3 columns, with or without a line between. A doc with no setting is one column.
+
+This tool has no inputs.
+
+### `set_columns`
+
+Set 1, 2 or 3 columns on the named blocks. A doc uses one column count and one line setting. Count 1 returns those blocks to one column. Give line true to draw a line between columns. The gap is 0.5 inch. Headings, paragraphs, lists, tables and pictures in the stretch keep their text.
+
+| Input | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ids` | list (minimum 1) of: text | Yes | Ids of the blocks to change, or \["all"\] for the whole document |
+| `count` | whole number (-9007199254740991 to 9007199254740991) | Yes | 1, 2 or 3 |
+| `line` | true or false | No | true draws a line between columns. Leave out or false for no line |
 
 ## The tool that the server adds
 

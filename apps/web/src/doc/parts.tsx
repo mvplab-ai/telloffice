@@ -27,13 +27,10 @@ addIcons({
 class DocTableView extends TableView {
   constructor(node: PMNode, cellMinWidth: number, view?: EditorView, attrs?: Record<string, unknown>) {
     super(node, cellMinWidth, view, attrs);
-    if (node.attrs.id) this.dom.setAttribute('data-id', String(node.attrs.id));
+    if (node.attrs.id) this.dom.setAttribute('data-id', String(node.attrs.id)); this.markCols(node);
   }
-  update(node: PMNode): boolean {
-    const kept = super.update(node);
-    if (kept && node.attrs.id) this.dom.setAttribute('data-id', String(node.attrs.id));
-    return kept;
-  }
+  update(node: PMNode): boolean { const kept = super.update(node); if (kept && node.attrs.id) this.dom.setAttribute('data-id', String(node.attrs.id)); if (kept) this.markCols(node); return kept; }
+  markCols(node: PMNode) { if (node.attrs.cols === '2' || node.attrs.cols === '3') this.dom.setAttribute('data-cols', String(node.attrs.cols)); else this.dom.removeAttribute('data-cols'); if (node.attrs.colLine === 'on') this.dom.setAttribute('data-col-line', 'on'); else this.dom.removeAttribute('data-col-line'); }
 }
 const hex = (css: string): string | null => {
   const m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(css);
@@ -260,7 +257,7 @@ export const DocImage = Node.create({
     const img = ['img', { src: a.src, alt: a.alt ?? '', style: `max-width:100%;height:auto${a.width ? `;width:${a.width}` : ''}` }] as const;
     return a.caption ? ['figure', fig, img, ['figcaption', { style: 'font-size:.85em;color:#6B6A63;margin-top:.4em' }, a.caption]] : ['figure', fig, img];
   },
-  addNodeView() { return ReactNodeViewRenderer(ImageView, { attrs: ({ node }): Record<string, string> => (node.attrs.id ? { 'data-id': String(node.attrs.id) } : {}) }); },
+  addNodeView() { return ReactNodeViewRenderer(ImageView, { attrs: ({ node }): Record<string, string> => ({ ...(node.attrs.id ? { 'data-id': String(node.attrs.id) } : {}), ...(node.attrs.cols === '2' || node.attrs.cols === '3' ? { 'data-cols': String(node.attrs.cols) } : {}), ...(node.attrs.colLine === 'on' ? { 'data-col-line': 'on' } : {}) }) }); },
   addProseMirrorPlugins() {
     const editor = this.editor;
     return [new Plugin({
@@ -562,3 +559,26 @@ export function showNotes(editor: Editor, notes: ViewNote[]) {
   if (editor.isDestroyed) return;
   editor.view.dispatch(editor.state.tr.setMeta(noteKey, notes).setMeta('addToHistory', false));
 }
+
+const runCols = (n: { attrs: Record<string, unknown> }) => (n.attrs.cols === '2' || n.attrs.cols === '3' ? String(n.attrs.cols) : null);
+/** Mark the editor with the first stretch's column count. Mixed stored counts still render as that one count. Does not move ProseMirror DOM. */
+export function markColRuns(view: EditorView) {
+  const root = view.dom as HTMLElement; let count: string | null = null, line = false;
+  view.state.doc.forEach(node => { if (count) return; const c = runCols(node); if (!c) return; count = c; line = node.attrs.colLine === 'on'; });
+  if (!count) { delete root.dataset.runCols; delete root.dataset.runLine; return; }
+  root.dataset.runCols = count; if (line) root.dataset.runLine = 'on'; else delete root.dataset.runLine;
+}
+const colAttr = (name: 'cols' | 'colLine', data: string, ok: (v: string | null) => string | null) => ({ default: null, keepOnSplit: true, parseHTML: (el: HTMLElement) => ok(el.getAttribute(data)), renderHTML: (a: Record<string, string | null>) => (ok(a[name] ?? null) ? { [data]: a[name] } : {}) });
+/** Columns stored as cols=2|3 and colLine=on. Paste reads only those data attributes. */
+export const ColBox = Extension.create({
+  name: 'colBox',
+  addGlobalAttributes() {
+    return [{ types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'blockquote', 'codeBlock', 'horizontalRule', 'table', 'image'], attributes: {
+      cols: colAttr('cols', 'data-cols', v => (v === '2' || v === '3' ? v : null)),
+      colLine: colAttr('colLine', 'data-col-line', v => (v === 'on' ? 'on' : null)),
+    } }];
+  },
+  addProseMirrorPlugins() {
+    return [new Plugin({ view: view => { markColRuns(view); return { update: markColRuns }; } })];
+  },
+});

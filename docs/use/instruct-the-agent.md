@@ -166,7 +166,7 @@ Each run shows these items:
 
 ## What the agent can do
 
-The agent changes a file only through tools. It has 13 tools for docs and 17 tools for sheets.
+The agent changes a file only through tools. It has 15 tools for docs and 17 tools for sheets.
 
 In a doc, the agent can do these things:
 
@@ -177,7 +177,7 @@ In a doc, the agent can do these things:
 - Change 1 cell, row or column of a table, and set its header row and cell colours
 - Change the size, position, caption and alt text of a picture
 - Read and change the named styles Title, Heading, Subheading, Normal text and Quote
-- Read and change the page size, the orientation and the margins
+- Read and change the page size, the orientation and the margins, and columns on a stretch of the doc. One doc uses one column count.
 
 In a sheet, the agent can do these things:
 
