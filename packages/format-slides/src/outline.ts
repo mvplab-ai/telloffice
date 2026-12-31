@@ -19,7 +19,8 @@ export function partLine(p: Part, full = false): string {
   return `${name} [${p.id}]${p.role && !full ? '' : ` ${box(p)}`}:${holds}`;
 }
 export function slideText(s: Slide, n: number, full = false): string {
-  const lines = [`${n}. [${s.id}] layout: ${s.layout}`, ...s.parts.filter(p => p.role !== 'deco').map(p => `   ${partLine(p, full)}`)];
+  const lines = [`${n}. [${s.id}] layout: ${s.layout}`, `   transition: ${s.transition ?? 'fade'}`, ...s.parts.filter(p => p.role !== 'deco').map(p => `   ${partLine(p, full)}`)];
+  if (s.steps?.length) lines.push(`   steps: ${s.steps.join(', ')}`);
   if (s.notes.trim()) lines.push(`   notes: ${full ? s.notes.trim() : cut(oneLine(s.notes), 120)}`);
   return lines.join('\n');
 }

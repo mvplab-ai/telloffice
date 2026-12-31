@@ -118,7 +118,7 @@ export function createMcp({ version, fetch: send }: McpDeps) {
       async ({ tab_id, part_id }) => give(await api('DELETE', `/tabs/${id(tab_id)}/parts/${id(part_id)}`), wrote));
 
     // ----- slides
-    server.registerTool('read_deck', { title: 'Read a deck of slides', description: 'Reads a slides tab: the theme, and each slide with its layout, its parts (each with an id, its job such as title or body, its place and its text) and its speaker notes. To change a deck, use apply_changes with the edit tools of slides.', inputSchema: { tab_id: tab }, annotations: reads },
+    server.registerTool('read_deck', { title: 'Read a deck of slides', description: 'Reads a slides tab: the theme, and each slide with its layout, its parts (each with an id, its job such as title or body, its place and its text), its speaker notes, its transition and its steps. To change a deck, use apply_changes with the edit tools of slides.', inputSchema: { tab_id: tab }, annotations: reads },
       async ({ tab_id }) => give(await api('GET', `/tabs/${id(tab_id)}/slides`)));
 
     // ----- everything else an editor can do

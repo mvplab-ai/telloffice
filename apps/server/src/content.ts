@@ -162,7 +162,7 @@ export function contentRoutes(api: Hono<any>, { store, runs, docFor }: ContentDe
     const tab = tabOf(c, 'slides');
     if (tab instanceof Response) return tab;
     const doc = docFor(tab.id);
-    return c.json({ theme: doc ? themeId(doc) : 'plain', width: W, height: H, slides: doc ? getSlides(doc).map((s, i) => ({ number: i + 1, id: s.id, layout: s.layout, background: s.background, notes: s.notes, parts: s.parts.filter(p => p.role !== 'deco') })) : [] });
+    return c.json({ theme: doc ? themeId(doc) : 'plain', width: W, height: H, slides: doc ? getSlides(doc).map((s, i) => ({ number: i + 1, id: s.id, layout: s.layout, background: s.background, notes: s.notes, transition: s.transition, steps: s.steps, parts: s.parts.filter(p => p.role !== 'deco') })) : [] });
   });
 
   // ----- docs

@@ -204,6 +204,12 @@ describe('an agent that makes a deck of slides', () => {
     expect(deck.slides[1]).toMatchObject({ number: 2, notes: 'Three phases.' });
     expect(deck.slides[1].parts.map((p: { role: string }) => p.role)).toEqual(['title', 'item1_heading', 'item2_heading', 'item3_heading']);
     expect(deck.slides[0].parts[0]).toMatchObject({ role: 'title', text: 'Project kickoff', kind: 'text' });
+    const stepId = deck.slides[1].parts[1].id as string;
+    expect((await use(client, 'apply_changes', { tab_id: tab, changes: [{ tool: 'set_slide', input: { slide: 2, transition: 'slide', steps: [stepId] } }] })).ok).toBe(true);
+    const shown = (await use(client, 'read_deck', { tab_id: tab })).data.slides[1];
+    expect(shown).toMatchObject({ transition: 'slide', steps: [stepId] });
+    const http = await fetch(`${server.url}/api/tabs/${tab}/slides`).then(r => r.json()) as { slides: { transition: string; steps: string[] }[] };
+    expect(http.slides[1]).toMatchObject({ transition: 'slide', steps: [stepId] });
 
     // All or none: a list with a change that fails leaves the deck as it was.
     const bad = await use(client, 'apply_changes', { tab_id: tab, changes: [{ tool: 'add_slide', input: { layout: 'content', title: 'Extra' } }, { tool: 'set_theme', input: { theme: 'neon' } }] });
