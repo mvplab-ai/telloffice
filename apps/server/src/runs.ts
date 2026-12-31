@@ -5,8 +5,10 @@ import * as Y from 'yjs';
 import type { Hocuspocus, DirectConnection, Document } from '@hocuspocus/server';
 import type { LanguageModel } from 'ai';
 import { z } from 'zod';
-import { formatLabel, type Provider, type Run, type RunEvent } from '@telloffice/kernel';
-import { applyTool, restoreRoots, rootTypes, type Scope, type ToolResult } from '@telloffice/kernel/kit';
+import { formatLabel, type FileSummary, type Provider, type Run, type RunEvent, type Tab } from '@telloffice/kernel';
+import { applyTool, blank, restoreRoots, rootTypes, type Scope, type ToolResult } from '@telloffice/kernel/kit';
+import { listBlocks } from '@telloffice/format-doc';
+import { MAX_SLIDES, addSlide, ensureDeck, slideIds, slidesFromDoc } from '@telloffice/format-slides';
 import { kitFor, saved } from './formats.ts';
 import { errorText, runAgent, runCopilot, type AgentRunOptions } from '@telloffice/agent';
 import type { Store } from './store.ts';
@@ -164,19 +166,29 @@ export class RunManager {
     // The other tabs of the same file can be read, so "turn this doc into slides" works from the Slides tab.
     const others = (this.store.getFile(tab.fileId)?.tabs ?? []).filter(t => t.id !== tabId && kitFor(t.format));
     const elsewhere = others.length ? `\nOther tabs in this file, which you can read with read_other_tab but not change: ${others.map(t => `[${t.id}] ${formatLabel(t.format)} "${t.title}"`).join(', ')}.` : '';
+    const deckNote = tab.format === 'doc' || tab.format === 'slides' ? '\nTo make a deck from a doc of this file, call deck_from_doc. Leave out into_tab to make a new slides tab. Give into_tab to add the slides to that deck. The doc is not changed.' : '';
     const readOther = { name: 'read_other_tab', label: 'Reading', description: 'Read another tab of this file, for example the doc that a deck should be built from. Returns its content as text. You cannot change other tabs.', schema: z.object({ tab: z.string().describe('The id of the tab, as listed in the prompt') }),
       execute: (input: unknown) => { const t = others.find(o => o.id === (input as { tab: string }).tab); return t ? this.readTab(t.id) : `There is no other tab with that id. The other tabs are: ${others.map(o => o.id).join(', ')}`; } };
+    const deckTool = (tab.format === 'doc' || tab.format === 'slides') ? [{
+      name: 'deck_from_doc', label: 'Building a deck',
+      description: 'Build slides from a doc tab of this file. Leave out into_tab to make a new slides tab. Give into_tab to add the slides to that deck. The doc is not changed. Use this when the person asks to make a deck from this doc.',
+      schema: z.object({
+        from_tab: z.string().max(40).optional().describe('The id of the doc tab. Leave out to use this tab when it is a doc, or the only doc tab of the file.'),
+        into_tab: z.string().max(40).optional().describe('The id of a slides tab of this file to add the slides to. Leave out to make a new slides tab.'),
+      }),
+      execute: async (input: unknown) => (await this.deckFromDoc(tabId, input as { from_tab?: string; into_tab?: string })).message,
+    }] : [];
     try {
       // Copilot runs its own loop inside GitHub's runtime, offered the same tools. Every other provider goes through ours.
       const agent = (o: Omit<AgentRunOptions, 'model'>) => (provider.kind === 'copilot' ? runCopilot({ ...o, model: provider.model }) : runAgent({ ...o, model: this.modelFor(provider) }));
       const result = await agent({
         instructions: kit.system, abortSignal: stop.signal,
-        prompt: `The ${formatLabel(tab.format).toLowerCase()} right now:\n${kit.outline(doc)}\n${elsewhere}${only}${thread ? `\nThis instruction was left as a comment on ${thread.label}${thread.text ? `, on the words "${thread.text.slice(0, 300)}"` : ''}. Your final reply is posted as the answer in that thread, so if it is a question, answer it there and change nothing.${earlier ? `\n${earlier}` : ''}` : ''}\nInstruction: ${run.instruction}`,
+        prompt: `The ${formatLabel(tab.format).toLowerCase()} right now:\n${kit.outline(doc)}\n${elsewhere}${deckNote}${only}${thread ? `\nThis instruction was left as a comment on ${thread.label}${thread.text ? `, on the words "${thread.text.slice(0, 300)}"` : ''}. Your final reply is posted as the answer in that thread, so if it is a question, answer it there and change nothing.${earlier ? `\n${earlier}` : ''}` : ''}\nInstruction: ${run.instruction}`,
         tools: [...kit.tools.map(t => ({ name: t.name, description: t.description, label: t.label, schema: t.schema, execute: (input: unknown) => {
           const r = applyTool(kit.tools, doc, t.name, input, origin);
           for (const c of r.changed) changed.add(c);
           return r.message;
-        } })), ...(others.length ? [readOther] : [])],
+        } })), ...(others.length ? [readOther] : []), ...deckTool],
         onActivity: label => { this.store.updateRun(id, { activity: label, changed: [...changed] }); this.announce(tabId, id); },
       });
       const summary = result.text || (changed.size ? 'Made the changes.' : 'Nothing needed changing.');
@@ -190,6 +202,49 @@ export class RunManager {
     if (undo.undoStack.length) s.undo.set(id, undo); else undo.destroy();
     this.store.updateRun(id, { activity: null, changed: [...changed], finishedAt: Date.now(), ...(undo.undoStack.length ? {} : { decision: 'kept' as const }) });
     this.announce(tabId, id);
+  }
+
+  /** Build slides from a doc tab of the same file. The doc is only read. */
+  async deckFromDoc(routeTabId: string, input: { from_tab?: string; into_tab?: string } = {}): Promise<{ ok: true; file: FileSummary; tab: Tab; message: string } | { ok: false; status: 400 | 404; message: string }> {
+    const here = this.store.getTab(routeTabId);
+    if (!here) return { ok: false, status: 404, message: 'That tab does not exist.' };
+    const file = this.store.getFile(here.fileId);
+    if (!file) return { ok: false, status: 404, message: 'That file does not exist.' };
+    const docs = file.tabs.filter(t => t.format === 'doc');
+    const fromId = input.from_tab?.trim() || (here.format === 'doc' ? here.id : docs.length === 1 ? docs[0]!.id : '');
+    if (!fromId) return { ok: false, status: 400, message: docs.length ? 'Give from_tab as the id of a doc tab of this file.' : 'This file has no doc tab.' };
+    const from = this.store.getTab(fromId);
+    if (!from || from.fileId !== here.fileId || from.format !== 'doc') return { ok: false, status: 400, message: 'A deck can only be made from a doc tab of this file.' };
+    const source = await this.session(from.id);
+    const mapped = slidesFromDoc(listBlocks(source.doc), from.title);
+    if ('error' in mapped) return { ok: false, status: 400, message: mapped.error };
+    let target: Tab;
+    if (input.into_tab?.trim()) {
+      const into = this.store.getTab(input.into_tab.trim());
+      if (!into || into.fileId !== here.fileId || into.format !== 'slides') return { ok: false, status: 400, message: 'Slides can only be added to a slides tab of this file.' };
+      target = into;
+    } else {
+      if (file.tabs.length >= 20) return { ok: false, status: 400, message: 'A file can hold at most 20 tabs.' };
+      if (mapped.slides.length > MAX_SLIDES) return { ok: false, status: 400, message: `A deck holds ${MAX_SLIDES} slides at most.` };
+      const kit = kitFor('slides')!;
+      target = this.store.addTab(file.id, 'slides', from.title.slice(0, 80));
+      this.store.saveDocument(target.id, saved(kit, blank(kit)));
+    }
+    const dest = await this.session(target.id);
+    slidesTab.enterWith(target.id);
+    try {
+      dest.doc.transact(() => {
+        ensureDeck(dest.doc);
+        if (slideIds(dest.doc).length + mapped.slides.length > MAX_SLIDES) throw new Error(`A deck holds ${MAX_SLIDES} slides at most.`);
+        for (const s of mapped.slides) addSlide(dest.doc, s.layout, s.content);
+      }, 'telloffice-deck-from-doc');
+    } catch (e) { return { ok: false, status: 400, message: e instanceof Error ? e.message : String(e) }; }
+    this.store.saveDocument(target.id, saved(kitFor('slides')!, dest.doc));
+    this.store.touchFileOfTab(target.id);
+    await this.release(from.id);
+    await this.release(target.id);
+    const made = this.store.getFile(file.id)!;
+    return { ok: true, file: made, tab: this.store.getTab(target.id)!, message: `Made ${mapped.slides.length} slide${mapped.slides.length === 1 ? '' : 's'} from the doc "${from.title}" on the tab "${target.title}".` };
   }
 
   /** Another tab as text: the live copy if someone has it open with the agent, else the last saved one. */

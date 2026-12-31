@@ -83,6 +83,14 @@ export function FilePage({ fileId, tabId: wanted }: { fileId: string; tabId?: st
     try { const r = await api<{ file: FileSummary; tab: Tab }>(`/files/${file.id}/tabs`, { json: { format } }); setFile(r.file); go(`/f/${file.id}/${r.tab.id}`); }
     catch (e) { setError((e as Error).message); }
   }
+  async function deckFromDoc(from: string, into?: string) {
+    if (!file) return;
+    setError('');
+    try {
+      const r = await api<{ file: FileSummary; tab: Tab }>(`/tabs/${from}/deck-from-doc`, { json: into ? { from_tab: from, into_tab: into } : { from_tab: from } });
+      setFile(r.file); go(`/f/${file.id}/${r.tab.id}`);
+    } catch (e) { setError((e as Error).message); }
+  }
   async function renameTab(t: Tab, title: string) { if (title.trim() && title.trim() !== t.title) setFile(await api<FileSummary>(`/tabs/${t.id}`, { method: 'PATCH', json: { title: title.trim() } })); }
   async function deleteTab(t: Tab) { const f = await api<FileSummary>(`/tabs/${t.id}`, { method: 'DELETE' }); setFile(f); go(`/f/${f.id}/${f.tabs[0]!.id}`); }
 
@@ -127,6 +135,16 @@ export function FilePage({ fileId, tabId: wanted }: { fileId: string; tabId?: st
             <div className="col"><h4>Add to this file</h4>
               {FORMATS.filter(f => READY.includes(f.id)).map(f => <button key={f.id} type="button" className="mi row" style={{ gap: 9 }} onClick={() => { close(); void addTab(f.id); }}><I n={f.id} s={15} />{f.label}</button>)}
             </div>)}</Pop>
+          {(tab?.format === 'doc' || tab?.format === 'slides') && file && <Pop icon="slides" label="Deck from a doc" width={260}>{close => {
+            const docs = file.tabs.filter(t => t.format === 'doc'), decks = file.tabs.filter(t => t.format === 'slides');
+            return <div className="col"><h4>Deck from a doc</h4>
+              {tab.format === 'doc' && <button type="button" className="mi" onClick={() => { close(); void deckFromDoc(tab.id); }}>New deck from this doc</button>}
+              {tab.format === 'doc' && decks.map(d => <button key={d.id} type="button" className="mi" onClick={() => { close(); void deckFromDoc(tab.id, d.id); }}>Add this doc to {d.title}</button>)}
+              {tab.format === 'slides' && docs.map(d => <button key={`n-${d.id}`} type="button" className="mi" onClick={() => { close(); void deckFromDoc(d.id); }}>New deck from {d.title}</button>)}
+              {tab.format === 'slides' && docs.map(d => <button key={d.id} type="button" className="mi" onClick={() => { close(); void deckFromDoc(d.id, tab.id); }}>Add {d.title} to this deck</button>)}
+              {!docs.length && <p className="muted" style={{ fontSize: 12.5, padding: '4px 8px' }}>This file has no doc tab.</p>}
+            </div>;
+          }}</Pop>}
         </nav>
         <div className="row" style={{ marginLeft: 'auto', gap: 8 }}>
           {working && <div className="status" role="status"><span className="spin" />{working.activity ?? 'Thinking'}</div>}

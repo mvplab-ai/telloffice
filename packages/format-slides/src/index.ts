@@ -8,6 +8,7 @@ import { SLIDES_TEMPLATES } from './templates.ts';
 export * from './model.ts';
 export * from './tools.ts';
 export * from './templates.ts';
+export * from './from-doc.ts';
 
 export const slidesKit: FormatKit = {
   format: 'slides',

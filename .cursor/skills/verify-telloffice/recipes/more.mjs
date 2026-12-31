@@ -1934,4 +1934,60 @@ export const moreRecipes = {
     if (kept !== 'Amount due') throw new Error(`A1 after reload was ${kept}`);
     await assertClear('reload');
   },
+
+  async 'slides-from-doc'({ page, state, caption }) {
+    await blankFile(page, state, caption, 'Doc');
+    const fileId = page.url().split('/f/')[1].split('/')[0];
+    const file = (await api(state, `/files/${fileId}`)).body;
+    const tab = file.tabs[0].id;
+    const pic = await api(state, '/assets', { method: 'POST', headers: { 'content-type': 'image/png' }, body: PNG });
+    if (pic.status !== 201 || !pic.body.url) throw new Error(`Picture upload failed: ${pic.status}`);
+    await caption('Write a title, a heading, nested bullets, a picture and a table');
+    const wrote = await api(state, `/tabs/${tab}/parts`, { json: { parts: [
+      { type: 'heading', level: 1, text: 'Spring plan' },
+      { type: 'heading', level: 1, text: 'Goals' },
+      { type: 'paragraph', text: 'Plant more' },
+      { type: 'bullet_list', items: ['Water', '  Daily'] },
+      { type: 'image', url: pic.body.url, alt: 'Beds', caption: 'North beds' },
+      { type: 'table', rows: [['Item', 'Cost'], ['Tea', '4']], header: true },
+    ] } });
+    if (wrote.status !== 200) throw new Error(`Doc write failed: ${wrote.status} ${JSON.stringify(wrote.body)}`);
+    await page.reload({ waitUntil: 'networkidle' });
+    const before = JSON.stringify((await api(state, `/tabs/${tab}/parts`)).body.parts);
+    await caption('Make a deck from this doc by hand');
+    await page.getByRole('button', { name: 'Deck from a doc' }).click();
+    await page.getByRole('button', { name: 'New deck from this doc' }).click();
+    await page.locator('.sl-stage').getByText('Spring plan', { exact: true }).waitFor();
+    const afterHand = (await api(state, `/files/${fileId}`)).body;
+    const handTab = afterHand.tabs.find(t => t.format === 'slides');
+    if (!handTab) throw new Error('Hand conversion made no slides tab');
+    const assertDeck = async (tabId, label) => {
+      const slides = (await api(state, `/tabs/${tabId}/slides`)).body.slides;
+      const titles = slides.map(s => s.parts.find(p => p.role === 'title')?.text), layouts = slides.map(s => s.layout);
+      const body = slides[1]?.parts.find(p => p.role === 'body')?.text, image = slides[2]?.parts.find(p => p.kind === 'image'), table = slides[3]?.parts.find(p => p.kind === 'table');
+      if (slides.length !== 4 || JSON.stringify(layouts) !== JSON.stringify(['title', 'content', 'picture', 'table']) || JSON.stringify(titles) !== JSON.stringify(['Spring plan', 'Goals', 'Goals', 'Goals']) || body !== '- Plant more\n- Water\n  - Daily' || image?.url !== pic.body.url || image?.alt !== 'Beds' || JSON.stringify(table?.rows) !== JSON.stringify([['Item', 'Cost'], ['Tea', '4']])) throw new Error(`${label} deck mismatch: ${JSON.stringify({ layouts, titles, body, image, rows: table?.rows })}`);
+    };
+    await assertDeck(handTab.id, 'Hand');
+    await caption('Download the hand deck as PDF and read the titles');
+    const pdf = await downloadNamed(page, 'File', 'Download as PDF (.pdf)'), pdfText = pdf.bytes.toString('latin1');
+    if ((pdfText.match(/\/Type \/Page\b/g) ?? []).length !== 4 || !pdfText.includes('(Spring plan)') || !pdfText.includes('(Goals)') || !pdfText.includes('(Plant more)') || !pdfText.includes('(Tea)')) throw new Error(`PDF missed the deck text: ${pdfText.slice(0, 500)}`);
+    await caption('Build a second deck through the agent tool with no model');
+    const tool = await api(state, `/tabs/${tab}/deck-from-doc`, { json: { from_tab: tab } });
+    if (tool.status !== 201) throw new Error(`Agent tool failed: ${tool.status} ${JSON.stringify(tool.body)}`);
+    await assertDeck(tool.body.tab.id, 'Tool');
+    if ((await api(state, `/tabs/${handTab.id}/slides`)).body.slides.length !== 4) throw new Error('The first deck changed after a second conversion');
+    const appended = await api(state, `/tabs/${tab}/deck-from-doc`, { json: { from_tab: tab, into_tab: handTab.id } });
+    if (appended.status !== 201 || (await api(state, `/tabs/${handTab.id}/slides`)).body.slides.length !== 8) throw new Error('Append did not add 4 slides');
+    if (JSON.stringify((await api(state, `/tabs/${tab}/parts`)).body.parts) !== before) throw new Error('The source doc changed');
+    const empty = await api(state, '/files', { json: { name: 'Empty deck source', format: 'doc' } });
+    const none = await api(state, `/tabs/${empty.body.tabs[0].id}/deck-from-doc`, { json: {} });
+    if (none.status !== 400 || none.body.error !== 'This doc is empty. There is nothing to put on slides.') throw new Error(`Empty doc was ${none.status} ${JSON.stringify(none.body)}`);
+    if ((await api(state, `/files/${empty.body.id}`)).body.tabs.length !== 1) throw new Error('Empty doc made a deck');
+    const secret = await api(state, '/files', { json: { name: 'Secret doc', format: 'doc' } });
+    await api(state, `/tabs/${secret.body.tabs[0].id}/parts`, { json: { parts: [{ type: 'paragraph', text: 'TOP-SECRET-DOC' }] } });
+    const made = await api(state, '/keys', { json: { name: 'File A writer', access: 'write', files: [fileId] } });
+    const sneak = await api(state, `/tabs/${tab}/deck-from-doc`, { headers: { authorization: `Bearer ${made.body.key}` }, json: { from_tab: secret.body.tabs[0].id } });
+    if (sneak.status === 200 || sneak.status === 201 || JSON.stringify(sneak.body).includes('TOP-SECRET-DOC')) throw new Error(`Cross-file doc was allowed: ${sneak.status} ${JSON.stringify(sneak.body)}`);
+    if (sneak.body.error !== 'A deck can only be made from a doc tab of this file.') throw new Error(`Cross-file refusal was ${JSON.stringify(sneak.body)}`);
+  },
 };
