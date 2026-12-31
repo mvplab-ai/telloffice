@@ -2017,12 +2017,21 @@ export const moreRecipes = {
     if (afterCol.x !== afterRow.x + 40) throw new Error(`Chart x after column resize was ${afterCol.x}, expected ${afterRow.x + 40}`);
     if (afterColOn.dx !== placedOn.dx || afterColOn.dy !== placedOn.dy) throw new Error(`Chart offset on its anchor changed after the column resize`);
 
+    await caption('Widen column B as well and confirm the chart moves by both column changes');
+    await page.waitForTimeout(500);
+    await dragBy(page.locator('[data-rc="1"]'), 40, 0);
+    await page.mouse.up();
+    await waitSaved(page);
+    const afterBoth = await chartBox(), afterBothOn = await anchorOf(afterBoth);
+    if (afterBoth.x !== afterCol.x + 40) throw new Error(`Chart x after widening A and B was ${afterBoth.x}, expected ${afterCol.x + 40}`);
+    if (afterBothOn.dx !== placedOn.dx) throw new Error(`Chart left its anchor column after both column resizes`);
+
     await caption('Undo the column resize and confirm the chart returns');
     await page.waitForTimeout(500);
     await page.keyboard.press('Control+Z');
     await waitSaved(page);
     const undone = await chartBox();
-    if (undone.x !== afterRow.x || undone.y !== afterRow.y) throw new Error(`Undo left chart at ${undone.x},${undone.y}, expected ${afterRow.x},${afterRow.y}`);
+    if (undone.x !== afterCol.x || undone.y !== afterCol.y) throw new Error(`Undo left chart at ${undone.x},${undone.y}, expected ${afterCol.x},${afterCol.y}`);
 
     await caption('Resize a column right of the chart and confirm the chart stays put');
     await page.waitForTimeout(500);

@@ -24,7 +24,8 @@ Preconditions: a blank sheet is open.
 - **Place.** Enter Item/Cost with Tea 4 and Cake 9. Insert a chart of A1:B3 titled `Grid sales`. Drag the chart down by 120 pixels. The chart top is below row 1.
 - **Row.** Drag the edge of row 1 down by 24 pixels. During the drag and after it, the chart top has moved by 24 pixels and keeps the same offset on its anchor row. The chart size stays 480 by 300.
 - **Column.** Drag the edge of column A right by 40 pixels. During the drag and after it, the chart left has moved by 40 pixels and keeps the same offset on its anchor column.
-- **Undo.** Undo the column resize. The chart box returns to its place before that resize.
+- **Two columns.** Drag the edge of column B right by 40 pixels. The chart left has moved by another 40 pixels and keeps the same offset on its anchor column.
+- **Undo.** Undo the last column resize. The chart box returns to its place before that resize.
 - **After.** Drag the edge of column I, which sits right of the chart. The chart box stays where it was.
 - **Filter.** Hide Cake. The chart moves up by 24 pixels.
 - **Print.** The print layout keeps the chart on its anchor with the same width.
