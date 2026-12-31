@@ -25,7 +25,7 @@ export function PartBody({ d, line, hint = true }: { d: Drawn; line: string; hin
     const cols = Math.max(1, ...d.rows.map(r => r.length));
     return (
       <div className="sl-table" role="table" style={{ ...textStyle(d), gridTemplateColumns: `repeat(${cols}, 1fr)`, gridTemplateRows: `repeat(${d.rows.length || 1}, 1fr)` }}>
-        {d.rows.map((r, ri) => Array.from({ length: cols }, (_, ci) => <div key={`${ri}-${ci}`} role="cell" style={{ borderBottom: `1px solid ${line}`, background: d.header && ri === 0 ? 'var(--sl-surface)' : undefined, fontWeight: d.header && ri === 0 ? 700 : undefined }}>{r[ci] ?? ''}</div>))}
+        {d.rows.map((r, ri) => (r.length === 1 && cols > 1 ? <div key={`${ri}-0`} role="cell" style={{ gridColumn: `1 / span ${cols}`, borderBottom: `1px solid ${line}` }}>{r[0]}</div> : Array.from({ length: cols }, (_, ci) => <div key={`${ri}-${ci}`} role="cell" style={{ borderBottom: `1px solid ${line}`, background: d.header && ri === 0 ? 'var(--sl-surface)' : undefined, fontWeight: d.header && ri === 0 ? 700 : undefined }}>{r[ci] ?? ''}</div>)))}
       </div>);
   }
   if (d.kind === 'shape' && (d.shape === 'line' || d.shape === 'arrow')) {

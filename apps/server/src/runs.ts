@@ -1,4 +1,5 @@
 // Agent runs. A run is: snapshot, tool calls on the live document, one undo step, one Activity entry.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { addMessage, getThread, threadForAgent } from '@telloffice/kernel/comments';
 import * as Y from 'yjs';
 import type { Hocuspocus, DirectConnection, Document } from '@hocuspocus/server';
@@ -22,6 +23,7 @@ const API_UNDO_KEPT = 20;
 export type Direct = 'API' | 'MCP';
 /** The header that the MCP server puts on its own requests to the API, so that the Activity list can say that an agent did the work. */
 export const VIA = 'x-telloffice-via';
+export const slidesTab = new AsyncLocalStorage<string>();
 
 export class RunManager {
   private sessions = new Map<string, Promise<Session>>();
@@ -88,6 +90,7 @@ export class RunManager {
     const tab = this.store.getTab(tabId), kit = tab && kitFor(tab.format);
     if (!tab || !kit) return { ok: false, at: 0, message: 'This kind of tab cannot be changed through the API yet.' };
     const s = await this.session(tabId), doc = s.doc;
+    slidesTab.enterWith(tabId);
     const trial = new Y.Doc();
     Y.applyUpdate(trial, Y.encodeStateAsUpdate(doc));
     trial.transact(() => kit.prepare?.(trial), 'telloffice-system');
@@ -146,6 +149,7 @@ export class RunManager {
     const tab = this.store.getTab(tabId), kit = tab && kitFor(tab.format);
     if (!tab || !kit) { this.store.updateRun(id, { status: 'failed', decision: 'kept', error: 'This kind of tab cannot be edited by the agent yet.', finishedAt: Date.now() }); return; }
     const doc = s.doc, origin = { run: id }, changed = new Set<string>();
+    slidesTab.enterWith(tabId);
     this.store.saveSnapshot(tabId, id, `Before: ${run.instruction.slice(0, 80)}`, Y.encodeStateAsUpdate(doc));
     doc.transact(() => kit.prepare?.(doc), 'telloffice-system');
     const undo = new Y.UndoManager(rootTypes(doc, kit.roots), { trackedOrigins: new Set([origin]), captureTimeout: 24 * 3600 * 1000 });
@@ -192,11 +196,13 @@ export class RunManager {
   private readTab(tabId: string): string {
     const tab = this.store.getTab(tabId), kit = tab && kitFor(tab.format);
     if (!tab || !kit) return 'That tab cannot be read.';
-    const live = this.sync.documents.get(tabId);
-    if (live) return kit.outline(live).slice(0, 60_000);
-    const doc = new Y.Doc(), state = this.store.loadDocument(tabId);
-    if (state) Y.applyUpdate(doc, state);
-    return kit.outline(doc).slice(0, 60_000);
+    return slidesTab.run(tabId, () => {
+      const live = this.sync.documents.get(tabId);
+      if (live) return kit.outline(live).slice(0, 60_000);
+      const doc = new Y.Doc(), state = this.store.loadDocument(tabId);
+      if (state) Y.applyUpdate(doc, state);
+      return kit.outline(doc).slice(0, 60_000);
+    });
   }
 
   stop(runId: string) { this.stops.get(runId)?.abort(); }

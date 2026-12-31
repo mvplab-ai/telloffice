@@ -28,6 +28,8 @@ export interface Part extends Look {
   /** A picture that the server keeps (/api/assets/...). With no url, the part shows as a place for a picture, with `alt` as the hint. */
   url?: string; alt?: string; fit?: 'cover' | 'contain';
   rows?: string[][]; header?: boolean;
+  /** A table that reads a range of a sheet tab in the same file. Missing means the table keeps its own rows. */
+  from?: { tab: string; sheet: string; range: string };
 }
 
 /** How a slide enters in present mode. A missing value is fade, which is how present mode already moved. */
