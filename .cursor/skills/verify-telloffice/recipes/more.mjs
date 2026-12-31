@@ -1,5 +1,4 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1343,16 +1342,17 @@ export const moreRecipes = {
   },
 
   async 'docs-break'({ page, state, caption }) {
-    const marker = () => page.locator('[aria-label="Document"] hr[data-break="page"]');
-    try { execFileSync('pdftotext', ['-v'], { stdio: 'ignore' }); } catch {
-      try { execFileSync('sudo', ['apt-get', 'install', '-y', 'poppler-utils'], { stdio: 'ignore' }); }
-      catch { execFileSync('apt-get', ['install', '-y', 'poppler-utils'], { stdio: 'ignore' }); }
-    }
+    const marker = () => page.locator('[aria-label="Document"] [data-break="page"]');
     const pagesOf = raw => {
-      const dir = mkdtempSync(join(tmpdir(), 'telloffice-break-')), pdf = join(dir, 'page.pdf'), txt = join(dir, 'page.txt');
-      writeFileSync(pdf, raw);
-      execFileSync('pdftotext', ['-layout', pdf, txt]);
-      return readFileSync(txt, 'utf8').split('\f').map(p => p.replace(/\s+/g, ' ').trim()).filter(Boolean);
+      const text = Buffer.from(raw).toString('latin1');
+      const streams = [...text.matchAll(/stream\r?\n([\s\S]*?)endstream/g)].map(m => { try { return inflateSync(Buffer.from(m[1], 'latin1')).toString('latin1'); } catch { return m[1]; } });
+      const map = new Map();
+      for (const cmap of streams.filter(s => s.includes('begincmap'))) {
+        for (const block of cmap.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) for (let i = parseInt(m[1], 16); i <= parseInt(m[2], 16); i++) map.set(i.toString(16).toUpperCase().padStart(m[1].length, '0'), String.fromCharCode(parseInt(m[3], 16) + i - parseInt(m[1], 16)));
+        for (const block of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) map.set(m[1].toUpperCase(), String.fromCharCode(parseInt(m[2], 16)));
+      }
+      const decode = hex => { const key = hex.toUpperCase(); if (map.has(key)) return map.get(key); const width = [...map.keys()][0]?.length ?? 2; let out = ''; for (let i = 0; i < key.length; i += width) out += map.get(key.slice(i, i + width)) ?? ''; return out; };
+      return streams.filter(s => s.includes('BT') && s.includes('Tj')).map(s => [...s.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)].map(m => decode(m[1])).join('').replace(/\s+/g, ' ').trim()).filter(Boolean);
     };
     const assertSplit = (pages, label) => {
       if (pages.length < 2) throw new Error(`${label} printed ${pages.length} page(s)`);
@@ -1376,13 +1376,18 @@ export const moreRecipes = {
     await waitSavedAfterEdit(page);
     await marker().waitFor();
     if (await marker().count() !== 1) throw new Error(`Hand insert showed ${await marker().count()} markers`);
+    const label = marker().getByText('Page break', { exact: true });
+    await label.waitFor();
+    const box = await label.boundingBox();
+    if (!box || box.width < 8 || box.height < 8) throw new Error(`Page break label box was ${JSON.stringify(box)}`);
+    if ((await label.innerText()) !== 'Page break') throw new Error(`Page break label text was ${JSON.stringify(await label.innerText())}`);
     await editor.click();
     await armSaveWatch(page);
     await page.keyboard.type('AFTER PAGE');
     await waitSavedAfterEdit(page);
     await editor.getByText('BEFORE PAGE', { exact: true }).waitFor();
     await editor.getByText('AFTER PAGE', { exact: true }).waitFor();
-    await caption('Print Letter, A4, portrait and landscape and read each page with pdftotext');
+    await caption('Print Letter, A4, portrait and landscape and read each page from page.pdf()');
     const setups = [
       { size: 'Letter', orientation: 'portrait', label: 'Letter portrait' },
       { size: 'Letter', orientation: 'landscape', label: 'Letter landscape' },
@@ -1439,11 +1444,20 @@ export const moreRecipes = {
     const md = (await downloadNamed(page, 'File', 'Download as Markdown (.md)')).bytes.toString('utf8');
     if (md !== 'BEFORE PAGE\n\n<!-- page-break -->\n\nAFTER PAGE\n') throw new Error(`Markdown was ${JSON.stringify(md)}`);
     const txt = (await downloadNamed(page, 'File', 'Download as plain text (.txt)')).bytes.toString('utf8');
-    if (txt !== 'BEFORE PAGE\n[page break]\nAFTER PAGE\n') throw new Error(`Plain text was ${JSON.stringify(txt)}`);
+    if (txt !== 'BEFORE PAGE\n\n[page break]\n\nAFTER PAGE') throw new Error(`Plain text was ${JSON.stringify(txt)}`);
+    await caption('A doc with no break downloads the same plain text as main');
+    const plain = await api(state, '/files', { json: { name: 'No break text', format: 'doc' } });
+    await api(state, `/tabs/${plain.body.tabs[0].id}/parts`, { json: { parts: [{ type: 'paragraph', text: 'Line one' }, { type: 'paragraph', text: 'Line two' }] } });
+    await page.goto(`${state.url}/f/${plain.body.id}`, { waitUntil: 'networkidle' });
+    await page.getByLabel('Document').getByText('Line two', { exact: true }).waitFor();
+    const plainTxt = (await downloadNamed(page, 'File', 'Download as plain text (.txt)')).bytes.toString('utf8');
+    if (plainTxt !== 'Line one\n\nLine two') throw new Error(`No-break plain text was ${JSON.stringify(plainTxt)}`);
+    await page.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
+    await marker().waitFor();
     await caption('A second editor shows the marker, then reload keeps it');
     const other = await page.context().newPage();
     await other.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
-    await other.locator('[aria-label="Document"] hr[data-break="page"]').waitFor();
+    await other.locator('[aria-label="Document"] [data-break="page"]').waitFor();
     await other.close();
     await page.reload({ waitUntil: 'networkidle' });
     await marker().waitFor();
@@ -1453,7 +1467,7 @@ export const moreRecipes = {
     writeFileSync(path, docx.bytes);
     await page.goto(state.url, { waitUntil: 'networkidle' });
     await page.locator('input[type=file]').setInputFiles(path);
-    await page.getByLabel('Document').locator('hr[data-break="page"]').waitFor();
+    await page.getByLabel('Document').locator('[data-break="page"]').waitFor();
     await page.getByLabel('Document').getByText('BEFORE PAGE', { exact: true }).waitFor();
     await page.getByLabel('Document').getByText('AFTER PAGE', { exact: true }).waitFor();
     const fileId = /\/f\/([^/?#]+)/.exec(page.url())?.[1];
@@ -1462,6 +1476,18 @@ export const moreRecipes = {
     const importedParts = (await api(state, `/tabs/${file.tabs[0].id}/parts`)).body.parts;
     if (importedParts.map(p => p.type).join() !== 'paragraph,page_break,paragraph') throw new Error(`Imported parts were ${JSON.stringify(importedParts.map(p => ({ type: p.type, text: p.text })))}`);
     if (importedParts[0].text !== 'BEFORE PAGE' || importedParts[2].text !== 'AFTER PAGE') throw new Error(`Imported text was ${JSON.stringify(importedParts.map(p => p.text))}`);
+    await caption('A break inside a list is stored after the list and shown by read_document');
+    const nested = await api(state, '/files', { json: { name: 'Nested break', format: 'doc' } });
+    await api(state, `/tabs/${nested.body.tabs[0].id}/parts`, { json: { parts: [{ type: 'bullet_list', items: ['Keep item'] }] } });
+    await page.goto(`${state.url}/f/${nested.body.id}`, { waitUntil: 'networkidle' });
+    await page.getByLabel('Document').getByText('Keep item', { exact: true }).click();
+    await armSaveWatch(page);
+    await page.keyboard.press('Control+Enter');
+    await waitSavedAfterEdit(page);
+    const nestedParts = (await api(state, `/tabs/${nested.body.tabs[0].id}/parts`)).body.parts;
+    if (nestedParts[0]?.type !== 'bullet_list' || nestedParts[1]?.type !== 'page_break') throw new Error(`Nested parts were ${JSON.stringify(nestedParts.map(p => p.type))}`);
+    const nestedRead = await api(state, `/tabs/${nested.body.tabs[0].id}/changes`, { json: { changes: [{ tool: 'read_document', input: {} }] } });
+    if (!(nestedRead.body.results?.[0]?.message ?? '').includes('page_break')) throw new Error(`Nested read_document was ${JSON.stringify(nestedRead.body.results?.[0]?.message)}`);
   },
 
   async password({ page, context, caption }) {

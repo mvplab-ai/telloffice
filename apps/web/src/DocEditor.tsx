@@ -20,7 +20,7 @@ import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { api, download, go } from './lib.ts';
 import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, type MenuItem } from './ui.tsx';
 import type { ViewProps } from './views.tsx';
-import { DocImage, NoteMarks, PageBreakAttr, TableParts, TablePicker, insertImages, insertPageBreak, insertTable, notices, pickImage, showNotes } from './doc/parts.tsx';
+import { DocImage, DocRule, NoteMarks, TableParts, TablePicker, insertImages, insertPageBreak, insertTable, notices, pickImage, plainDownload, showNotes } from './doc/parts.tsx';
 import { FindBar, FindMarks } from './doc/find.tsx';
 import './doc/doc.css';
 
@@ -264,7 +264,7 @@ function Menus({ editor, doc, view, tabId, onComment, onFind, onPage }: { editor
         }
       }
     }
-    return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${fileName().replace(/[<&]/g, '')}</title><style>${face}${sheet}h1{font-size:26pt;line-height:1.2}h2{font-size:17pt}h3{font-size:13.5pt}blockquote{margin-left:0;padding-left:14px;border-left:2px solid #ccc;color:#555}table{border-collapse:collapse;width:100%;margin:1em 0}td,th{border:1px solid #aaa;padding:6px 9px;text-align:left;vertical-align:top}th{background:#f3f2ec}td p,th p{margin:0}figure{margin:1em 0}img{max-width:100%;height:auto}figcaption{font-size:.85em;color:#666;margin-top:.4em}hr[data-break=page]{border:0;break-after:page;page-break-after:always}${htmlStylesCss(readStyles(doc))}</style></head><body>\n${page.body.innerHTML}\n</body></html>\n`;
+    return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${fileName().replace(/[<&]/g, '')}</title><style>${face}${sheet}h1{font-size:26pt;line-height:1.2}h2{font-size:17pt}h3{font-size:13.5pt}blockquote{margin-left:0;padding-left:14px;border-left:2px solid #ccc;color:#555}table{border-collapse:collapse;width:100%;margin:1em 0}td,th{border:1px solid #aaa;padding:6px 9px;text-align:left;vertical-align:top}th{background:#f3f2ec}td p,th p{margin:0}figure{margin:1em 0}img{max-width:100%;height:auto}figcaption{font-size:.85em;color:#666;margin-top:.4em}[data-break=page]{break-after:page;page-break-after:always}${htmlStylesCss(readStyles(doc))}</style></head><body>\n${page.body.innerHTML}\n</body></html>\n`;
   };
   const word = async () => {
     try {
@@ -283,7 +283,7 @@ function Menus({ editor, doc, view, tabId, onComment, onFind, onPage }: { editor
     { label: 'Download as Word (.docx)', run: () => { void word(); } },
     { label: 'Download as Markdown (.md)', run: () => download(`${fileName()}.md`, toMarkdown(doc).replaceAll('](/api/assets/', `](${location.origin}/api/assets/`), 'text/markdown') },
     { label: 'Download as web page (.html)', run: () => { void html().then(page => download(`${fileName()}.html`, page, 'text/html')); } },
-    { label: 'Download as plain text (.txt)', run: () => { void fetch(`/api/tabs/${tabId}/export/txt`).then(async res => { if (!res.ok) throw new Error('The text file could not be made.'); download(`${fileName()}.txt`, await res.text(), 'text/plain'); }).catch(e => say(e instanceof Error ? e.message : 'The text file could not be made.')); } },
+    { label: 'Download as plain text (.txt)', run: () => download(`${fileName()}.txt`, plainDownload(editor), 'text/plain') },
     sep,
     { label: 'Page setup', disabled: !editor.isEditable, run: () => { if (editor.isEditable) onPage(); } },
     { label: 'Print or save as PDF', icon: 'print', hint: key('P'), run: () => print() },
@@ -440,8 +440,8 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
   }, [doc]);
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ undoRedo: false, trailingNode: false, link: { openOnClick: false, autolink: true } }),
-      PageBreakAttr,
+      StarterKit.configure({ undoRedo: false, trailingNode: false, horizontalRule: false, link: { openOnClick: false, autolink: true } }),
+      DocRule,
       Collaboration.configure({ document: doc, field: 'default' }),
       UniqueID.configure({ types: ID_NODES, attributeName: 'id', generateID: () => blockId(), filterTransaction: tr => !isChangeOrigin(tr) }),
       TextStyleKit.configure({ lineHeight: false }), // line spacing belongs to the paragraph, as in Word; see LineSpacing

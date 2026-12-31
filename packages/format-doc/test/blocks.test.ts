@@ -316,6 +316,7 @@ describe('page breaks', () => {
     expect(run(plain, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Keep me' }, { type: 'divider' }] }).ok).toBe(true);
     expect(listBlocks(plain).map(b => b.type)).toEqual(['paragraph', 'divider']);
     expect(toMarkdown(plain)).toBe('Keep me\n\n---\n');
+    expect(plainText(plain)).toBe('Keep me');
     const doc = new Y.Doc();
     const ids = run(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Before' }, { type: 'page_break' }, { type: 'paragraph', text: 'After' }] }).changed;
     const node = findBlock(doc, ids[1]!)!.node;

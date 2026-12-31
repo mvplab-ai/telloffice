@@ -1,7 +1,7 @@
 // What the Doc editor adds to plain text: tables, pictures, and the marks that show where comments are.
 // Each stores exactly what the agent's tools store (see packages/format-doc), so either can change the other's work.
 import { useEffect, useRef, useState } from 'react';
-import { Extension, Node, mergeAttributes, type Editor } from '@tiptap/core';
+import { Extension, Node, mergeAttributes, nodeInputRule, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import { Table, TableCell, TableHeader, TableRow, TableView } from '@tiptap/extension-table';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
@@ -286,26 +286,55 @@ export const DocImage = Node.create({
 
 // ---------------------------------------------------------------- page break
 
-/** A divider stays a divider. The known attribute `break="page"` makes the same node a page break. */
-export const PageBreakAttr = Extension.create({
-  name: 'pageBreakAttr',
-  addGlobalAttributes() {
-    return [{ types: ['horizontalRule'], attributes: { break: { default: null, parseHTML: (el: HTMLElement) => (el.getAttribute('data-break') === 'page' ? 'page' : null), renderHTML: (a: { break?: string | null }) => (a.break === 'page' ? { 'data-break': 'page', class: 'pgbrk' } : {}) } } }];
+/** A divider, or a page break when `break` is the known value `page`. The stored node stays `horizontalRule`. */
+export const DocRule = Node.create({
+  name: 'horizontalRule', group: 'block',
+  addAttributes() { return { break: { default: null, parseHTML: (el: HTMLElement) => (el.getAttribute('data-break') === 'page' ? 'page' : null), renderHTML: (a: { break?: string | null }) => (a.break === 'page' ? { 'data-break': 'page' } : {}) } }; },
+  parseHTML() { return [{ tag: 'div[data-break="page"]' }, { tag: 'hr[data-break="page"]' }, { tag: 'hr' }]; },
+  renderHTML({ node, HTMLAttributes }) {
+    return node.attrs.break === 'page' ? ['div', mergeAttributes(HTMLAttributes, { class: 'pgbrk', 'data-break': 'page' }), ['span', {}, 'Page break']] : ['hr', mergeAttributes(HTMLAttributes)];
+  },
+  addNodeView() {
+    return ({ node, HTMLAttributes }) => {
+      if (node.attrs.break !== 'page') { const hr = document.createElement('hr'); if (HTMLAttributes['data-id']) hr.setAttribute('data-id', String(HTMLAttributes['data-id'])); return { dom: hr }; }
+      const wrap = document.createElement('div');
+      wrap.className = 'pgbrk'; wrap.dataset.break = 'page'; wrap.contentEditable = 'false';
+      wrap.setAttribute('role', 'separator'); wrap.setAttribute('aria-label', 'Page break');
+      if (HTMLAttributes['data-id']) wrap.setAttribute('data-id', String(HTMLAttributes['data-id']));
+      const label = document.createElement('span'); label.textContent = 'Page break'; wrap.append(label);
+      return { dom: wrap };
+    };
+  },
+  addCommands() {
+    return { setHorizontalRule: () => ({ chain, state }) => chain().insertContent({ type: this.name }).command(({ tr, dispatch }) => {
+      if (dispatch && !tr.selection.$to.nodeAfter) { const pos = tr.selection.$to.end(); tr.insert(pos, state.schema.nodes.paragraph!.create()); tr.setSelection(TextSelection.create(tr.doc, pos + 1)); }
+      return true;
+    }).run() };
   },
   addKeyboardShortcuts() { return { 'Mod-Enter': () => insertPageBreak(this.editor as Editor) }; },
+  addInputRules() { return [nodeInputRule({ find: /^(?:---|—-|___\s|\*\*\*\s)$/, type: this.type })]; },
 });
-/** Insert a page break at the cursor as one undo step. A last break also gets an empty line under it. */
+/** Insert a top-level page break. Inside a list or table, the break goes after that block. */
 export function insertPageBreak(editor: Editor) {
-  return editor.chain().focus().insertContent({ type: 'horizontalRule', attrs: { break: 'page' } }).command(({ tr, state, dispatch }) => {
+  const { $from } = editor.state.selection;
+  const at = $from.depth > 1 ? $from.after(1) : undefined;
+  const chain = editor.chain().focus();
+  const put = { type: 'horizontalRule', attrs: { break: 'page' } };
+  return (at === undefined ? chain.insertContent(put) : chain.insertContentAt(at, put)).command(({ tr, state, dispatch }) => {
     if (!dispatch) return true;
     const { $to } = tr.selection;
-    if (!$to.nodeAfter) {
-      const pos = $to.end();
-      tr.insert(pos, state.schema.nodes.paragraph!.create());
-      tr.setSelection(TextSelection.create(tr.doc, pos + 1));
-    }
+    if (!$to.nodeAfter) { const pos = $to.end(); tr.insert(pos, state.schema.nodes.paragraph!.create()); tr.setSelection(TextSelection.create(tr.doc, pos + 1)); }
     return true;
   }).run();
+}
+/** Plain-text download. A doc with no break keeps the main getText output. */
+export function plainDownload(editor: Editor) {
+  let broken = false;
+  editor.state.doc.forEach(n => { if (n.type.name === 'horizontalRule' && n.attrs.break === 'page') broken = true; });
+  if (!broken) return editor.getText({ blockSeparator: '\n\n' });
+  const bits: string[] = [];
+  editor.state.doc.forEach(n => { bits.push(n.type.name === 'horizontalRule' && n.attrs.break === 'page' ? '[page break]' : n.textBetween(0, n.content.size, '\n\n')); });
+  return bits.join('\n\n');
 }
 
 // ---------------------------------------------------------------- comment marks
