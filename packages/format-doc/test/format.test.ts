@@ -161,9 +161,7 @@ describe('formatting', () => {
   });
 
   it('snaps ruler drags to 1/8 inch and keeps the dialog indent limits', () => {
-    expect(snapInch(0.13)).toBe(0.13);
-    expect(snapInch(0.12)).toBe(0.13);
-    expect(snapInch(0.12, true)).toBe(0.12);
+    expect([snapInch(0.13), snapInch(0.12), snapInch(0.12, true)]).toEqual([0.13, 0.13, 0.12]);
     expect(rulerMarks({ left: 0.5, hang: 0.5, right: 0.25 }, 6.5)).toEqual({ left: 0.5, first: 0, right: 6.25 });
     expect(dragRuler('left', 0.5, { before: 0.2 }, 6.5)).toEqual({ left: 0.5, before: 0.2 });
     expect(dragRuler('first', 1, { left: 0.5 }, 6.5)).toEqual({ left: 0.5, first: 0.5 });
@@ -171,10 +169,8 @@ describe('formatting', () => {
     expect(dragRuler('right', 6.25, {}, 6.5)).toEqual({ right: 0.25 });
     expect(dragRuler('left', 6.4, {}, 6.5).left).toBe(6);
     expect(dragRuler('left', 0.2, { left: 0.5, hang: 0.5 }, 6.5)).toEqual({ left: 0.5, hang: 0.5 });
-    const stored = dragRuler('left', 0.5, {}, 6.5);
     const { doc, ids } = make([{ type: 'paragraph', text: 'Body' }]);
-    expect(fmt(doc, { ids: [ids[0]], left_indent: stored.left }).ok).toBe(true);
-    expect(findBlock(doc, ids[0]!)!.node.getAttribute('indentLeft')).toBe('0.5');
+    expect(fmt(doc, { ids: [ids[0]], left_indent: dragRuler('left', 0.5, {}, 6.5).left }).ok).toBe(true); expect(findBlock(doc, ids[0]!)!.node.getAttribute('indentLeft')).toBe('0.5');
   });
 
   it('undoes a run of formatting as one step', () => {

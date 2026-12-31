@@ -22,7 +22,7 @@ import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, t
 import type { ViewProps } from './views.tsx';
 import { CheckKeys, DocBulletList, DocImage, DocListItem, DocRule, NoteMarks, TableParts, TablePicker, bindCheckDoc, inChecklist, insertImages, insertPageBreak, insertTable, notices, pickImage, plainDownload, showNotes, tickCurrent, toBullets, toggleChecklist } from './doc/parts.tsx';
 import { FindBar, FindMarks } from './doc/find.tsx';
-import { DocRuler } from './doc/ruler.tsx';
+import { DocRuler, RulerPreview } from './doc/ruler.tsx';
 import { RULER_ORIGIN } from './doc/ruler-drag.ts';
 import './doc/doc.css';
 
@@ -496,7 +496,7 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
       UniqueID.configure({ types: ID_NODES, attributeName: 'id', generateID: () => blockId(), filterTransaction: tr => !isChangeOrigin(tr) }),
       TextStyleKit.configure({ lineHeight: false }), // line spacing belongs to the paragraph, as in Word; see LineSpacing
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
-      LineSpacing, LookOff, LookKeys(doc), LinkKey, Subscript, Superscript,
+      LineSpacing, RulerPreview, LookOff, LookKeys(doc), LinkKey, Subscript, Superscript,
       ...TableParts, DocImage, NoteMarks, FindMarks,
       Placeholder.configure({ placeholder: 'Write here, or tell the agent what to make in the box below' }),
     ],

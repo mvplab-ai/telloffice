@@ -2352,28 +2352,16 @@ export const moreRecipes = {
 
   async 'docs-ruler'({ page, state, caption }) {
     const text = 'Ruler body';
-    const boxOf = want => page.evaluate(t => {
-      const el = [...document.querySelectorAll('[aria-label="Document"] p')].find(n => n.textContent === t);
-      if (!el) return null;
-      const s = getComputedStyle(el);
-      return { ml: parseFloat(s.marginLeft), mr: parseFloat(s.marginRight), ti: parseFloat(s.textIndent), left: el.getAttribute('data-indent-left'), right: el.getAttribute('data-indent-right'), first: el.getAttribute('data-indent-first'), hang: el.getAttribute('data-indent-hang') };
-    }, want);
+    const boxOf = want => page.evaluate(t => { const el = [...document.querySelectorAll('[aria-label="Document"] p')].find(n => n.textContent === t); if (!el) return null; const s = getComputedStyle(el); return { ml: parseFloat(s.marginLeft), mr: parseFloat(s.marginRight), ti: parseFloat(s.textIndent), left: el.getAttribute('data-indent-left'), right: el.getAttribute('data-indent-right'), first: el.getAttribute('data-indent-first'), hang: el.getAttribute('data-indent-hang') }; }, want);
     const near = (got, want, label) => { if (got == null || Math.abs(got - want) > 0.6) throw new Error(`${label} was ${got}, expected ${want}`); };
-    const dragTo = async (name, inches, pauseAt) => {
-      const mark = page.getByRole('slider', { name, exact: true });
-      const track = page.locator('.druler-track');
-      const tb = await track.boundingBox(), mb = await mark.boundingBox();
+    const dragTo = async (name, inches, pauseAt, hold) => {
+      const mb = await page.getByRole('slider', { name, exact: true }).boundingBox(), tb = await page.locator('.druler-track').boundingBox();
       if (!tb || !mb) throw new Error(`Missing ${name} marker`);
       const width = Number((await page.locator('.druler-w').textContent() ?? '').replace(' in', ''));
-      if (!(width > 0)) throw new Error('Ruler width missing');
-      await page.mouse.move(mb.x + mb.width / 2, mb.y + mb.height / 2);
-      await page.mouse.down();
-      if (pauseAt != null) {
-        await page.mouse.move(tb.x + (pauseAt / width) * tb.width, mb.y + mb.height / 2, { steps: 6 });
-        await page.waitForTimeout(800);
-      }
-      await page.mouse.move(tb.x + (inches / width) * tb.width, mb.y + mb.height / 2, { steps: 10 });
-      await page.mouse.up();
+      await page.mouse.move(mb.x + mb.width / 2, mb.y + mb.height / 2); await page.mouse.down();
+      if (pauseAt != null) { await page.mouse.move(tb.x + (pauseAt / width) * tb.width, mb.y + mb.height / 2, { steps: 6 }); await page.waitForTimeout(800); }
+      if (hold) return;
+      await page.mouse.move(tb.x + (inches / width) * tb.width, mb.y + mb.height / 2, { steps: 10 }); await page.mouse.up();
     };
     await caption('Create a doc and confirm the ruler is off');
     await page.goto(state.url, { waitUntil: 'domcontentloaded' });
@@ -2399,6 +2387,10 @@ export const moreRecipes = {
     for (const name of ['Left indent', 'First-line or hanging indent', 'Right indent']) await page.getByRole('slider', { name, exact: true }).click();
     got = await boxOf(text); if (got.left !== '0.5' || got.first || got.right || got.hang) throw new Error(`Click without movement stored ${JSON.stringify(got)}`);
     await page.waitForTimeout(600); await editor.getByText(text, { exact: true }).click();
+    await dragTo('Left indent', 0.75, 0.75, true);
+    got = await boxOf(text); near(got.ml, 72, 'Mid-drag left'); if (got.left !== '0.5') throw new Error(`Mid-drag stored ${got.left}`);
+    await page.keyboard.press('Escape'); await page.mouse.up();
+    got = await boxOf(text); near(got.ml, 48, 'Escape left'); if (got.left !== '0.5') throw new Error(`Escape stored ${got.left}`);
     await armSaveWatch(page); await dragTo('Left indent', 1, 0.75); await waitSavedAfterEdit(page);
     if ((await boxOf(text))?.left !== '1') throw new Error('Paused left drag did not store 1');
     await page.waitForTimeout(600); await page.getByRole('button', { name: /Undo your last edit/ }).click();
@@ -2442,9 +2434,7 @@ export const moreRecipes = {
     const htmlParas = [...html.matchAll(/<p data-id="[^"]+" data-indent-left="1" data-indent-right="0.25" data-indent-first="0.5" style="margin-left: 1in; margin-right: 0.25in; text-indent: 0.5in;">(Ruler body|Second para)<\/p>/g)].map(m => m[1]);
     if (htmlParas.join('|') !== 'Ruler body|Second para') throw new Error(`HTML ruler paragraphs were ${JSON.stringify(htmlParas)} in ${html.slice(html.indexOf('<body'), html.indexOf('</body>'))}`);
     const xml = unzipText((await downloadNamed(page, 'File', 'Download as Word (.docx)')).bytes);
-    const wordBody = /<w:p><w:pPr><w:ind w:left="1440" w:right="360" w:firstLine="720"\/><\/w:pPr><w:r><w:t xml:space="preserve">Ruler body<\/w:t><\/w:r><\/w:p>/.exec(xml)?.[0];
-    const wordSecond = /<w:p><w:pPr><w:ind w:left="1440" w:right="360" w:firstLine="720"\/><\/w:pPr><w:r><w:t xml:space="preserve">Second para<\/w:t><\/w:r><\/w:p>/.exec(xml)?.[0];
-    if (wordBody !== '<w:p><w:pPr><w:ind w:left="1440" w:right="360" w:firstLine="720"/></w:pPr><w:r><w:t xml:space="preserve">Ruler body</w:t></w:r></w:p>' || wordSecond !== '<w:p><w:pPr><w:ind w:left="1440" w:right="360" w:firstLine="720"/></w:pPr><w:r><w:t xml:space="preserve">Second para</w:t></w:r></w:p>') throw new Error(`Word ruler paragraphs were ${JSON.stringify({ wordBody, wordSecond })}`);
+    for (const text of ['Ruler body', 'Second para']) if (!xml.includes(`<w:p><w:pPr><w:ind w:left="1440" w:right="360" w:firstLine="720"/></w:pPr><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`)) throw new Error(`Word paragraph ${text} was not the exact indent markup`);
     if ((await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'set_page', input: { size: 'A4', margin: 0.75 } }] } })).status !== 200) throw new Error('A4 setup failed');
     await page.waitForFunction(() => document.querySelector('.druler-w')?.textContent === '6.77 in');
     await caption('Hide the ruler and confirm the indented paragraph stays');
