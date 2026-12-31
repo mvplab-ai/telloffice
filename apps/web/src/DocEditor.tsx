@@ -15,7 +15,7 @@ import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import type { FileSummary } from '@telloffice/kernel';
 import { ID_NODES, blockId, toMarkdown } from '@telloffice/format-doc/model';
-import { putStyle, readStyles, STYLE_DEFAULT, STYLE_TITLE, STYLES_ROOT, styleFromLook, stylesCss, type StyleName } from '@telloffice/format-doc';
+import { htmlStylesCss, putStyle, readStyles, STYLE_DEFAULT, STYLE_TITLE, STYLES_ROOT, styleFromLook, stylesCss, type StyleName } from '@telloffice/format-doc';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { api, download, go } from './lib.ts';
 import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, type MenuItem } from './ui.tsx';
@@ -231,7 +231,7 @@ function Menus({ editor, doc, view, tabId, onComment, onFind }: { editor: Editor
         img.setAttribute('src', await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(r.error); r.readAsDataURL(blob); }));
       } catch { img.setAttribute('src', location.origin + src); }
     }));
-    return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${fileName().replace(/[<&]/g, '')}</title><style>body{max-width:6.5in;margin:1in auto;padding:0 24px;font:12pt/1.5 Georgia,serif;color:#222}h1{font-size:26pt;line-height:1.2}h2{font-size:17pt}h3{font-size:13.5pt}blockquote{margin-left:0;padding-left:14px;border-left:2px solid #ccc;color:#555}table{border-collapse:collapse;width:100%;margin:1em 0}td,th{border:1px solid #aaa;padding:6px 9px;text-align:left;vertical-align:top}th{background:#f3f2ec}td p,th p{margin:0}figure{margin:1em 0}img{max-width:100%;height:auto}figcaption{font-size:.85em;color:#666;margin-top:.4em}</style></head><body>\n${page.body.innerHTML}\n</body></html>\n`;
+    return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${fileName().replace(/[<&]/g, '')}</title><style>body{max-width:6.5in;margin:1in auto;padding:0 24px;font:12pt/1.5 Georgia,serif;color:#222}h1{font-size:26pt;line-height:1.2}h2{font-size:17pt}h3{font-size:13.5pt}blockquote{margin-left:0;padding-left:14px;border-left:2px solid #ccc;color:#555}table{border-collapse:collapse;width:100%;margin:1em 0}td,th{border:1px solid #aaa;padding:6px 9px;text-align:left;vertical-align:top}th{background:#f3f2ec}td p,th p{margin:0}figure{margin:1em 0}img{max-width:100%;height:auto}figcaption{font-size:.85em;color:#666;margin-top:.4em}${htmlStylesCss(readStyles(doc))}</style></head><body>\n${page.body.innerHTML}\n</body></html>\n`;
   };
   const word = async () => {
     try {
@@ -343,11 +343,11 @@ function headerColumn(editor: Editor): boolean {
 }
 
 /** A doc's miniature: the first lines of the page, in their own fonts and colours. */
-export function DocThumb({ data }: { data: { t: string; level?: number; text: string; align?: string; font?: string; color?: string; rows?: string[][] }[] | null }) {
+export function DocThumb({ data }: { data: { t: string; level?: number; text: string; align?: string; font?: string; color?: string; size?: number; bold?: boolean; italic?: boolean; rows?: string[][] }[] | null }) {
   return (
     <div className="pm" aria-hidden="true">
       {(data ?? []).map((l, i) => {
-        const style = { textAlign: l.align as 'left' | undefined, fontFamily: l.font, color: l.color };
+        const style = { textAlign: l.align as 'left' | undefined, fontFamily: l.font, color: l.color, ...(l.size ? { fontSize: `${(l.size / 12) * 4.1}cqw` } : {}), ...(l.bold === undefined ? {} : { fontWeight: l.bold ? 700 : 400 }), ...(l.italic === undefined ? {} : { fontStyle: l.italic ? 'italic' as const : 'normal' as const }) };
         if (l.t === 'divider') return <hr key={i} />;
         if (l.t === 'table') return <table key={i} style={{ fontFamily: l.font }}><tbody>{(l.rows ?? []).map((r, y) => <tr key={y}>{r.map((cellText, x) => <td key={x}>{cellText}</td>)}</tr>)}</tbody></table>;
         if (l.t === 'image') return <div key={i} className="img" />;

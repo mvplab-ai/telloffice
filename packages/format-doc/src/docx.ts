@@ -12,6 +12,7 @@ import { fontCss, fontName } from '@telloffice/kernel/look';
 import type { DeltaOp } from './inline.ts';
 import { blockId, el, kids, plain, texts } from './nodes.ts';
 import { ensureIds, fragment, topLevel } from './model.ts';
+import { readStyles, type StyleDef } from './styles.ts';
 import { grid } from './table.ts';
 
 /** The text width of a letter page with 1 inch margins, in CSS pixels (96 to the inch). Pictures and columns are measured against it. */
@@ -37,7 +38,8 @@ function halfPoints(size: unknown): number | undefined {
 function textRuns(text: string, a: Record<string, unknown>, env: Env): ParagraphChild[] {
   const st = (a.textStyle ?? {}) as Record<string, unknown>, link = a.link as { href?: string } | undefined, fill = hex(st.backgroundColor);
   const opts: IRunOptions = {
-    ...(a.bold || env.bold ? { bold: true } : {}), ...(a.italic ? { italics: true } : {}), ...(a.strike ? { strike: true } : {}), ...(a.underline ? { underline: {} } : {}),
+    ...(a.bold ? { bold: true } : st.fontWeight === 'off' ? { bold: false } : env.bold ? { bold: true } : {}),
+    ...(a.italic ? { italics: true } : st.fontStyle === 'off' ? { italics: false } : {}), ...(a.strike ? { strike: true } : {}), ...(a.underline ? { underline: {} } : {}),
     ...(a.subscript ? { subScript: true } : {}), ...(a.superscript ? { superScript: true } : {}),
     ...(typeof st.fontFamily === 'string' && fontName(st.fontFamily) ? { font: fontName(st.fontFamily)! } : {}),
     ...(halfPoints(st.fontSize) ? { size: halfPoints(st.fontSize)! } : {}), ...(hex(st.color) ? { color: hex(st.color)! } : {}),
@@ -161,19 +163,29 @@ const levels = (format: (l: number) => (typeof LevelFormat)[keyof typeof LevelFo
 
 /** The document as a Word file: a letter page with 1 inch margins. */
 export async function toDocx(doc: Y.Doc, ctx: FileContext): Promise<Uint8Array> {
-  const env: Env = { ctx, lists: 0 }, children: Block[] = [];
+  const env: Env = { ctx, lists: 0 }, children: Block[] = [], sheet = readStyles(doc);
   for (const node of topLevel(doc)) children.push(...await blocks(node, env));
   const heading = (size: number, bold: boolean, before: number, line: number) => ({ run: { size, bold, color: '141413', font: 'Georgia' }, paragraph: { spacing: { before, after: 180, line, lineRule: LineRuleType.AUTO } } });
+  const overlay = (base: { size: number; bold: boolean; color: string; font: string }, def?: StyleDef) => ({
+    size: def?.size ? Math.round(def.size * 2) : base.size,
+    bold: def?.bold ?? base.bold,
+    ...(def?.italic === undefined ? {} : { italics: def.italic }),
+    color: def?.color ? def.color.slice(1).toUpperCase() : base.color,
+    font: def?.font ? (fontName(def.font) ?? base.font) : base.font,
+  });
+  const h1 = heading(52, false, 0, 276), h2 = heading(34, true, 400, 312), h3 = heading(27, true, 280, 324);
+  const quoteRun = { color: '6B6A63', ...(sheet.quote?.font ? { font: fontName(sheet.quote.font) ?? 'Georgia' } : sheet.normal ? { font: 'Georgia' } : {}), ...(sheet.quote?.size ? { size: Math.round(sheet.quote.size * 2) } : sheet.normal ? { size: 24 } : {}), ...(sheet.quote?.bold !== undefined ? { bold: sheet.quote.bold } : sheet.normal?.bold !== undefined ? { bold: false } : {}), ...(sheet.quote?.italic !== undefined ? { italics: sheet.quote.italic } : sheet.normal?.italic !== undefined ? { italics: false } : {}), ...(sheet.quote?.color ? { color: sheet.quote.color.slice(1).toUpperCase() } : {}) };
   const file = new Document({
     creator: 'TellOffice',
     styles: {
       default: {
         document: { run: { font: 'Georgia', size: 24, color: '3D3D3A' }, paragraph: { spacing: { after: 180, line: 360, lineRule: LineRuleType.AUTO } } },
-        heading1: heading(52, false, 0, 276), heading2: heading(34, true, 400, 312), heading3: heading(27, true, 280, 324),
+        heading1: { ...h1, run: overlay(h1.run, sheet.title) }, heading2: { ...h2, run: overlay(h2.run, sheet.heading) }, heading3: { ...h3, run: overlay(h3.run, sheet.subheading) },
       },
       paragraphStyles: [
-        { id: 'Quote', name: 'Quote', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { color: '6B6A63' }, paragraph: { indent: { left: 280 }, border: { left: { style: BorderStyle.SINGLE, size: 12, space: 10, color: LINE } } } },
-        { id: 'Code', name: 'Code', basedOn: 'Normal', quickFormat: true, run: { font: 'Courier New', size: 21, color: '141413' }, paragraph: { spacing: { after: 0, line: 300, lineRule: LineRuleType.AUTO }, shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'FAF9F5' } } },
+        ...(sheet.normal ? [{ id: 'Normal', name: 'Normal', run: overlay({ size: 24, bold: false, color: '3D3D3A', font: 'Georgia' }, sheet.normal) }] : []),
+        { id: 'Quote', name: 'Quote', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: quoteRun, paragraph: { indent: { left: 280 }, border: { left: { style: BorderStyle.SINGLE, size: 12, space: 10, color: LINE } } } },
+        { id: 'Code', name: 'Code', basedOn: 'Normal', quickFormat: true, run: { font: 'Courier New', size: 21, color: '141413', ...(sheet.normal?.bold !== undefined ? { bold: false } : {}), ...(sheet.normal?.italic !== undefined ? { italics: false } : {}) }, paragraph: { spacing: { after: 0, line: 300, lineRule: LineRuleType.AUTO }, shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'FAF9F5' } } },
       ],
       characterStyles: [{ id: 'InlineCode', name: 'Inline Code', basedOn: 'DefaultParagraphFont', run: { font: 'Courier New', size: 21, shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'F0EEE6' } } }],
     },
@@ -245,8 +257,8 @@ const colourOf = (v: string | undefined) => (v && /^[0-9a-f]{6}$/i.test(v) ? `#$
 function marksOf(rPr: X | undefined, pack: Pack): Marks {
   const m: Marks = {};
   if (!rPr) return m;
-  if (on(rPr, 'w:b')) m.bold = {};
-  if (on(rPr, 'w:i')) m.italic = {};
+  if (kid(rPr, 'w:b')) { if (on(rPr, 'w:b')) m.bold = {}; }
+  if (kid(rPr, 'w:i')) { if (on(rPr, 'w:i')) m.italic = {}; }
   if (on(rPr, 'w:strike') || on(rPr, 'w:dstrike')) m.strike = {};
   if (on(rPr, 'w:u')) m.underline = {};
   const vert = val(rPr, 'w:vertAlign');
@@ -262,6 +274,8 @@ function marksOf(rPr: X | undefined, pack: Pack): Marks {
   if (color && color !== '#000000') st.color = color; // plain black is the page's own ink
   const mark = val(rPr, 'w:highlight'), fill = colourOf(kid(rPr, 'w:shd')?.attrs['w:fill']);
   if (mark && HIGHLIGHT[mark]) st.backgroundColor = HIGHLIGHT[mark]!; else if (fill && fill !== '#FFFFFF') st.backgroundColor = fill;
+  if (kid(rPr, 'w:b') && !on(rPr, 'w:b')) st.fontWeight = 'off';
+  if (kid(rPr, 'w:i') && !on(rPr, 'w:i')) st.fontStyle = 'off';
   if (Object.keys(st).length) m.textStyle = st;
   return m;
 }

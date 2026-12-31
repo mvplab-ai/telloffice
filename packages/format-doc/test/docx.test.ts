@@ -204,4 +204,57 @@ describe('Word files', () => {
     expect(x.kids[0]).toMatchObject({ name: 'a', attrs: { k: '1 & 2' }, text: '<raw>' });
     expect(x.kids[0]!.kids.map(k => [k.name, k.text])).toEqual([['b', 'one &big; A'], ['c', '']]);
   });
+
+  it('writes named styles and off marks into Word, and reads the off marks back', async () => {
+    const plain = new Y.Doc();
+    run(plain, 'insert_blocks', { after: 'end', blocks: [{ type: 'heading', level: 2, text: 'Plain head' }, { type: 'paragraph', text: 'Plain body' }] });
+    const plainXml = strFromU8(unzipSync(await toWord.make(plain, store()))['word/styles.xml']!);
+    expect(plainXml).toContain('<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="Heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="180" w:before="400" w:line="312" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Georgia" w:cs="Georgia" w:eastAsia="Georgia" w:hAnsi="Georgia"/><w:b/><w:bCs/><w:color w:val="141413"/><w:sz w:val="34"/><w:szCs w:val="34"/></w:rPr></w:style>');
+    expect(plainXml).toContain('<w:rFonts w:ascii="Georgia" w:cs="Georgia" w:eastAsia="Georgia" w:hAnsi="Georgia"/><w:color w:val="3D3D3A"/><w:sz w:val="24"/><w:szCs w:val="24"/>');
+    expect(plainXml).not.toContain('w:styleId="Normal"><w:name w:val="Normal"/><w:rPr>');
+
+    const a = new Y.Doc();
+    const ids = run(a, 'insert_blocks', { after: 'end', blocks: [
+      { type: 'heading', level: 1, text: 'Doc title' },
+      { type: 'heading', level: 2, text: 'Section' },
+      { type: 'heading', level: 3, text: 'Part' },
+      { type: 'paragraph', text: 'Body words' },
+      { type: 'quote', text: 'A quoted line' },
+      { type: 'code', text: 'keep_code' },
+      { type: 'heading', level: 2, text: 'Direct wins' },
+    ] }).changed;
+    run(a, 'set_style', { style: 'Title', font: 'Lora', size: 28, color: '#1D4ED8', bold: false, italic: true });
+    run(a, 'set_style', { style: 'Heading', font: 'Lora', size: 22, color: '#B42318', bold: false, italic: true });
+    run(a, 'set_style', { style: 'Subheading', font: 'Lora', size: 16, color: '#0F766E', bold: true, italic: false });
+    run(a, 'set_style', { style: 'Normal text', font: 'Lora', size: 13, color: '#7C4A2D', bold: true, italic: false });
+    run(a, 'set_style', { style: 'Quote', font: 'Lora', size: 14, color: '#6D28D9', bold: false, italic: true });
+    run(a, 'format', { ids: [ids[6]], color: '#1D4ED8', size: 30 });
+    a.transact(() => {
+      const text = findBlock(a, ids[1]!)!.node.get(0) as Y.XmlText;
+      text.format(0, text.length, { textStyle: { fontWeight: 'off', fontStyle: 'off' } });
+    });
+    a.getMap('styles').set('subheading', { font: fontCss('Lora'), size: 'huge', color: 'nope', bold: true, italic: false });
+
+    const bytes = await toWord.make(a, store());
+    const files = unzipSync(bytes), styles = strFromU8(files['word/styles.xml']!), xml = strFromU8(files['word/document.xml']!);
+    expect(styles).toContain('<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="Heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="180" w:before="0" w:line="276" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Lora" w:cs="Lora" w:eastAsia="Lora" w:hAnsi="Lora"/><w:b w:val="false"/><w:bCs w:val="false"/><w:i/><w:iCs/><w:color w:val="1D4ED8"/><w:sz w:val="56"/><w:szCs w:val="56"/></w:rPr></w:style>');
+    expect(styles).toContain('<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="Heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="180" w:before="400" w:line="312" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Lora" w:cs="Lora" w:eastAsia="Lora" w:hAnsi="Lora"/><w:b w:val="false"/><w:bCs w:val="false"/><w:i/><w:iCs/><w:color w:val="B42318"/><w:sz w:val="44"/><w:szCs w:val="44"/></w:rPr></w:style>');
+    expect(styles).toContain('<w:rFonts w:ascii="Lora" w:cs="Lora" w:eastAsia="Lora" w:hAnsi="Lora"/><w:b/><w:bCs/><w:i w:val="false"/><w:iCs w:val="false"/><w:color w:val="141413"/><w:sz w:val="27"/><w:szCs w:val="27"/>');
+    expect(styles).toContain('<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Lora" w:cs="Lora" w:eastAsia="Lora" w:hAnsi="Lora"/><w:b/><w:bCs/><w:i w:val="false"/><w:iCs w:val="false"/><w:color w:val="7C4A2D"/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr></w:style>');
+    expect(styles).toContain('<w:rFonts w:ascii="Lora" w:cs="Lora" w:eastAsia="Lora" w:hAnsi="Lora"/><w:b w:val="false"/><w:bCs w:val="false"/><w:i/><w:iCs/><w:color w:val="6D28D9"/><w:sz w:val="28"/><w:szCs w:val="28"/>');
+    expect(styles).toContain('<w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr>');
+    expect(styles).toContain('<w:rFonts w:ascii="Courier New" w:cs="Courier New" w:eastAsia="Courier New" w:hAnsi="Courier New"/><w:b w:val="false"/><w:bCs w:val="false"/><w:i w:val="false"/><w:iCs w:val="false"/><w:color w:val="141413"/><w:sz w:val="21"/><w:szCs w:val="21"/>');
+    expect(xml).toContain('<w:b w:val="false"/><w:bCs w:val="false"/><w:i w:val="false"/><w:iCs w:val="false"/>');
+    expect(xml).toContain('w:color w:val="1D4ED8"');
+    expect(xml).toContain('w:sz w:val="60"');
+    expect(bytes[0]).toBe(0x50); expect(bytes[1]).toBe(0x4b);
+
+    const b = new Y.Doc();
+    await fromWord.read(bytes, b, store());
+    expect(listBlocks(b).map(x => x.text)).toEqual(['Doc title', 'Section', 'Part', 'Body words', 'A quoted line', 'keep_code', 'Direct wins']);
+    const section = listBlocks(b).find(x => x.text === 'Section')!;
+    expect(deltas(b, section.id)[0]!.attributes).toMatchObject({ textStyle: { fontWeight: 'off', fontStyle: 'off' } });
+    const direct = listBlocks(b).find(x => x.text === 'Direct wins')!;
+    expect(lookOf(findBlock(b, direct.id)!.node)).toMatchObject({ color: '#1D4ED8', size: '30pt' });
+  });
 });

@@ -269,7 +269,9 @@ export const moreRecipes = {
     }, text);
     await caption('Create a doc with two headings and one paragraph');
     await page.goto(state.url, { waitUntil: 'domcontentloaded' });
-    const made = await api(state, '/files', { json: { name: 'Named styles', format: 'doc' } });
+    const stamp = String(Date.now());
+    const namedName = `Named styles ${stamp}`, otherName = `Other styles ${stamp}`;
+    const made = await api(state, '/files', { json: { name: namedName, format: 'doc' } });
     if (made.status !== 201) throw new Error(`Create file status ${made.status}`);
     const tab = made.body.tabs[0].id;
     const wrote = await api(state, `/tabs/${tab}/parts`, { json: { parts: [
@@ -365,6 +367,57 @@ export const moreRecipes = {
     const alphaUndoReload = await look('Alpha'), betaUndoReload = await look('Beta');
     if (Math.abs(parseFloat(alphaUndoReload.size) - 28 * 96 / 72) > 0.1) throw new Error(`Alpha size after undo and reload was ${alphaUndoReload.size}`);
     if (Math.abs(parseFloat(betaUndoReload.size) - Number(headingPx)) > 0.1) throw new Error(`Beta size after undo and reload was ${betaUndoReload.size}`);
+    await caption('Turn bold off on Alpha, then download HTML with the named styles');
+    await editor.getByRole('heading', { name: 'Alpha', exact: true }).selectText();
+    await page.getByRole('button', { name: /^Bold/ }).click();
+    await page.waitForFunction(() => {
+      const root = document.querySelector('[aria-label="Document"]');
+      const nodes = [...(root?.querySelectorAll('h2, span') ?? [])].filter(n => n.textContent === 'Alpha');
+      const el = nodes.find(n => n.tagName === 'SPAN') ?? nodes[0];
+      return el ? getComputedStyle(el).fontWeight === '400' : false;
+    });
+    const html = await downloadNamed(page, 'File', 'Download as web page (.html)');
+    const pageHtml = html.bytes.toString('utf8');
+    const headingCss = `h2{font-family:${lora};font-size:22pt;color:#1D4ED8}`;
+    const normalCss = 'body>p,li>p,td p,th p{color:#0F766E}';
+    if (!pageHtml.includes(headingCss)) throw new Error(`HTML download missed Heading CSS ${headingCss}`);
+    if (!pageHtml.includes(normalCss)) throw new Error(`HTML download missed Normal CSS ${normalCss}`);
+    if (pageHtml.includes('h1{font-family:') || pageHtml.includes('blockquote,blockquote p{')) throw new Error('HTML download leaked unused Title or Quote CSS');
+    if (!pageHtml.includes('data-font-weight="off"') || !pageHtml.includes('font-weight: 400')) throw new Error('HTML download missed the bold-off mark');
+    if (!pageHtml.includes('#B42318') && !pageHtml.includes('rgb(180, 35, 24)')) throw new Error('HTML download missed the direct Beta colour');
+    await caption('Open Home and confirm each thumbnail follows only its own doc styles');
+    await page.goto(state.url, { waitUntil: 'networkidle' });
+    const card = page.getByRole('link', { name: `Open ${namedName}` });
+    await card.waitFor();
+    const thumb = await card.locator('.pm .h2').filter({ hasText: 'Alpha' }).evaluate(el => {
+      const s = getComputedStyle(el);
+      return { color: s.color, font: s.fontFamily, weight: s.fontWeight, text: el.textContent };
+    });
+    if (thumb.text !== 'Alpha') throw new Error(`Named styles thumbnail heading was ${thumb.text}`);
+    if (thumb.color !== 'rgb(29, 78, 216)') throw new Error(`Named styles thumbnail colour was ${thumb.color}`);
+    if (thumb.font !== lora) throw new Error(`Named styles thumbnail font was ${thumb.font}`);
+    const other = await api(state, '/files', { json: { name: otherName, format: 'doc' } });
+    if (other.status !== 201) throw new Error(`Create other file status ${other.status}`);
+    const otherTab = other.body.tabs[0].id;
+    const otherWrote = await api(state, `/tabs/${otherTab}/parts`, { json: { parts: [{ type: 'heading', level: 2, text: 'Zeta' }] } });
+    if (otherWrote.status !== 200) throw new Error(`Write other parts status ${otherWrote.status}`);
+    const otherStyled = await api(state, `/tabs/${otherTab}/changes`, { json: { changes: [{ tool: 'set_style', input: { style: 'Heading', color: '#B42318' } }] } });
+    if (otherStyled.status !== 200) throw new Error(`Other set_style status ${otherStyled.status}`);
+    await page.goto(`${state.url}/f/${other.body.id}`, { waitUntil: 'networkidle' });
+    await page.getByLabel('Document').getByRole('heading', { name: 'Zeta', exact: true }).waitFor();
+    await page.waitForFunction(() => {
+      const el = [...document.querySelectorAll('[aria-label="Document"] h2')].find(n => n.textContent === 'Zeta');
+      return el ? getComputedStyle(el).color === 'rgb(180, 35, 24)' : false;
+    });
+    await page.goto(state.url, { waitUntil: 'networkidle' });
+    const firstAgain = await page.getByRole('link', { name: `Open ${namedName}` }).locator('.pm .h2').filter({ hasText: 'Alpha' }).evaluate(el => getComputedStyle(el).color);
+    const second = await page.getByRole('link', { name: `Open ${otherName}` }).locator('.pm .h2').evaluate(el => {
+      const s = getComputedStyle(el);
+      return { color: s.color, text: el.textContent };
+    });
+    if (firstAgain !== 'rgb(29, 78, 216)') throw new Error(`Named styles thumbnail colour after the other doc was ${firstAgain}`);
+    if (second.text !== 'Zeta') throw new Error(`Other styles thumbnail heading was ${second.text}`);
+    if (second.color !== 'rgb(180, 35, 24)') throw new Error(`Other styles thumbnail colour was ${second.color}`);
   },
 
   async 'docs-blocks'({ page, state, caption }) {

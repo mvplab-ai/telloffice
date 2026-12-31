@@ -55,9 +55,9 @@ The zoom control in the toolbar has these steps: 50%, 75%, 90%, 100%, 125%, 150%
 | Item | What it does |
 | --- | --- |
 | **New doc** | Makes a new empty doc in a new file. |
-| **Download as Word (.docx)** | Saves the doc as a Word file. |
+| **Download as Word (.docx)** | Saves the doc as a Word file. The named styles of the doc are in the file. |
 | **Download as Markdown (.md)** | Saves the doc as a Markdown file. |
-| **Download as web page (.html)** | Saves the doc as 1 HTML file with its pictures inside. |
+| **Download as web page (.html)** | Saves the doc as 1 HTML file with its pictures inside. The named styles of the doc are in the file. |
 | **Download as plain text (.txt)** | Saves only the text. |
 | **Print or save as PDF** | Opens the print window of the browser. |
 
@@ -146,6 +146,8 @@ To set a style:
 The title, headings and subheadings appear in the outline.
 
 Each doc can keep its own look for **Title**, **Heading**, **Subheading**, **Normal text** and **Quote**. Ask the agent to change a named style. Every block that uses that style follows, including blocks you add later. Direct formatting on the text still wins. A doc with no named-style definitions keeps the sizes in the table above.
+
+The HTML download, the Word download and the small picture on the Home screen follow the named styles of that doc. Direct formatting still wins in those files.
 
 To change a named style by hand:
 
