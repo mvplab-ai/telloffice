@@ -16,4 +16,8 @@ describe('filtered header text room', () => {
     expect(headerTextMax(100, false)).toBe(100 + 1 - 6 - 5);
     expect(headerTextMax(100, true)).toBeLessThan(headerTextMax(100, false));
   });
+  it('keeps the same hash room as a filtered header on main', () => {
+    expect(100 - FILTER_BTN).toBe(82);
+    expect(headerTextMax(100, true)).toBe(74);
+  });
 });

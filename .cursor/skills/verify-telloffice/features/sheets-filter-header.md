@@ -24,6 +24,8 @@ Preconditions: a blank sheet is open.
 - **Filter.** Create a filter on the table. Each table header has a filter button.
 - **Boxes.** The bounding box of each header text span ends at or before the left edge of its filter button, including after the columns are narrowed.
 - **Clear.** The header outside the table keeps the same left edge after the filter is created.
+- **Number.** At the default column width, `123456789` stays visible and is not replaced by `#`.
+- **Print.** Print hides the buttons. Printed header text and span boxes match main: `Amount due`, `123456789`, `Centered heading`, `Left heading text` and `Wrap heading text`.
 - **Click.** The filter button still opens the column panel.
 - **Reload.** The header values remain.
 

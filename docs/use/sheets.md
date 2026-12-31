@@ -314,7 +314,7 @@ A filter shows only the rows that you want. The other rows stay in the sheet, bu
 1. Click a cell in the table. The table must have a header row with rows below it.
 2. Click **Create a filter** in the toolbar, or **Data** > **Create a filter**.
 
-Each header cell gets a filter button. The header text stays clear of that button. If the text cannot fit, the cell clips it or shows an ellipsis.
+Each header cell gets a filter button. The header text stays clear of that button. If the text cannot fit, the cell clips it or shows an ellipsis. A number that fits the column stays visible. Print hides the filter buttons and prints the header text as it was before the filter clip.
 
 ### Select the rows to show
 

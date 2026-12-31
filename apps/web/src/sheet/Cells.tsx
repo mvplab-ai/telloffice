@@ -6,7 +6,7 @@ import { memo, type CSSProperties, type ReactNode } from 'react';
 import type * as Y from 'yjs';
 import { FErr, cellKey, cellsOf, colName, display, filterArea, filterOf, mergeAt, mergesOf, ruleLooks, type Calc, type CellData, type CellStyle, type Rect } from '@telloffice/format-sheet/model';
 import { I } from '../icons.tsx';
-import { FILTER_BTN, HEAD_H, HEAD_W, fontOf, headerTextMax, measure, panes, strips, type Metrics, type Pane } from './parts.ts';
+import { FILTER_BTN, HEAD_H, HEAD_W, fontOf, measure, panes, strips, type Metrics, type Pane } from './parts.ts';
 
 const filled = (d: CellData | undefined) => !!d && (d.v !== undefined || !!d.f);
 const RULE = '#3D3D3A';
@@ -33,7 +33,7 @@ export const Cells = memo(function Cells({ doc, id, calc, m, sx, sy, w, h }: { d
       if (!text && !s?.fill && !border && !merged) return;
       const knob = !!filter && r === filter.range.r0 && c >= filter.range.c0 && c <= filter.range.c1;
       const num = typeof v === 'number', odd = v instanceof FErr || typeof v === 'boolean';
-      const align = s?.align ?? (num ? 'right' : odd ? 'center' : 'left'), room = knob ? headerTextMax(cw, true) : cw;
+      const align = s?.align ?? (num ? 'right' : odd ? 'center' : 'left'), room = cw - (knob ? FILTER_BTN : 0);
       let shown = text, spill = 0;
       if (text && !s?.wrap) {
         const font = fontOf(s), need = measure(text, font) + 12;
@@ -52,14 +52,7 @@ export const Cells = memo(function Cells({ doc, id, calc, m, sx, sy, w, h }: { d
       const box: CSSProperties = { left: x - 1, top: y - 1, width: cw + 1, height: rh + 1 };
       const st: CSSProperties = { ...box, justifyContent: align === 'right' ? 'flex-end' : align === 'center' ? 'center' : 'flex-start', alignItems: s?.valign === 'top' ? 'flex-start' : s?.valign === 'bottom' ? 'flex-end' : 'center' };
       const ts: CSSProperties = {};
-      if (knob) {
-        st.paddingRight = FILTER_BTN + 3;
-        ts.maxWidth = headerTextMax(cw, true);
-        ts.minWidth = 0;
-        ts.textAlign = align;
-        ts.overflow = 'hidden';
-        if (!s?.wrap) ts.textOverflow = 'ellipsis';
-      }
+      if (knob) ts.textAlign = align;
       // A merged cell hides the gridlines that would run through it, and keeps the ones round it.
       if (merged && !s?.fill) boxes.push(<i key={`m${c},${r}`} className="sh-mg" style={{ left: x, top: y, width: cw - 1, height: rh - 1 }} />);
       if (s) {
@@ -76,7 +69,7 @@ export const Cells = memo(function Cells({ doc, id, calc, m, sx, sy, w, h }: { d
       if (border) rules.push(<i key={`b${c},${r}`} className="sh-b" style={{ ...box, boxShadow: [...border].map(k => SIDES[k]).filter(Boolean).join(',') }} />);
       if (spill) ts.width = spill - 12;
       if (!text && !s?.fill) return;
-      boxes.push(<div key={`${c},${r}`} className={`sh-c${spill ? ' spill' : ''}${s?.wrap ? ' wrap' : ''}${v instanceof FErr && !s?.color ? ' err' : ''}`} style={st}>{shown && <span style={ts}>{shown}</span>}</div>);
+      boxes.push(<div key={`${c},${r}`} className={`sh-c${spill ? ' spill' : ''}${s?.wrap ? ' wrap' : ''}${knob ? ' sh-fh' : ''}${v instanceof FErr && !s?.color ? ' err' : ''}`} style={st}>{shown && <span style={ts}>{shown}</span>}</div>);
     };
     for (let c = c0; c <= c1; c++) lines.push(<i key={`v${c}`} className="sh-v" style={{ left: m.x(c) - p.ox + m.w(c) - 1 }} />);
     for (let r = r0; r <= r1; r++) {

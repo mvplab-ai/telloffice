@@ -41,6 +41,10 @@
 .sh-fb{position:absolute;z-index:1;width:18px;height:18px;display:flex;align-items:center;justify-content:center;border-radius:4px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line2);color:var(--ink2);cursor:pointer}
 .sh-fb:hover{background:var(--hover)}
 .sh-fb.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--sel-line);color:var(--sel-line)}
+/* filtered header: keep the text clear of the button. Print matches main: same padding, no clip. */
+.sh-c.sh-fh{padding-right:21px}
+.sh-c.sh-fh>span{max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sh-c.sh-fh.wrap>span{text-overflow:clip}
 
 /* a cell that holds or shows something. It covers the gridlines round it, as a filled cell should. */
 .sh-c{position:absolute;display:flex;padding:0 5px 0 6px;overflow:hidden;white-space:nowrap;line-height:1.3}
@@ -145,4 +149,4 @@ select.sh-in{padding:0 5px}
 .sh-thumb>i{justify-content:center;background:var(--bg);font-style:normal;font-size:3.3cqh;color:var(--muted)}
 .sh-thumb>span{padding:0 1.1cqw;font-size:4.3cqh}
 
-@media print{.sh-bar,.sh-foot,.sh-side,.sh-fb,.sh-note{display:none!important}}
+@media print{.sh-bar,.sh-foot,.sh-side,.sh-fb,.sh-note{display:none!important}.sh-c.sh-fh>span{max-width:none;text-overflow:clip}}

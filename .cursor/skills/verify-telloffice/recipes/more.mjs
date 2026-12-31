@@ -1676,6 +1676,23 @@ export const moreRecipes = {
       if (!span) throw new Error('Outside head was not on the grid');
       return span.getBoundingClientRect().left;
     });
+    const printHeaders = async () => page.evaluate(() => {
+      const names = ['Amount due', '123456789', 'Centered heading', 'Left heading text', 'Wrap heading text'];
+      return names.map(name => {
+        const cell = [...document.querySelectorAll('.sh-c')].find(c => c.querySelector('span')?.textContent === name);
+        const span = cell?.querySelector('span');
+        if (!cell || !span) throw new Error(`Print header ${name} was missing`);
+        const box = span.getBoundingClientRect();
+        return {
+          text: span.textContent,
+          padR: getComputedStyle(cell).paddingRight,
+          left: +box.left.toFixed(2),
+          right: +box.right.toFixed(2),
+          width: +box.width.toFixed(2),
+        };
+      });
+    });
+    await page.emulateMedia({ media: 'screen' });
     await pick('A1:E2');
     await page.getByRole('button', { name: 'Create a filter' }).click();
     await page.locator('[data-fc="0"]').waitFor();
@@ -1724,6 +1741,7 @@ export const moreRecipes = {
       }
       const right = report.find(r => r.col === '0'), numeric = report.find(r => r.col === '1'), centre = report.find(r => r.col === '2');
       if (right?.text !== 'Amount due') throw new Error(`${when}: right header was ${right?.text}`);
+      if (when === 'wide' && numeric?.text !== '123456789') throw new Error(`${when}: numeric header was ${numeric?.text}`);
       if (numeric?.text !== '123456789' && !/^#+$/.test(numeric?.text ?? '')) throw new Error(`${when}: numeric header was ${numeric?.text}`);
       if (centre?.text !== 'Centered heading') throw new Error(`${when}: centre header was ${centre?.text}`);
     };
@@ -1739,6 +1757,29 @@ export const moreRecipes = {
       await page.mouse.up();
     };
     await assertClear('wide');
+    await caption('Print hides the buttons and matches the unfiltered header text and boxes');
+    await page.emulateMedia({ media: 'print' });
+    const printed = await page.evaluate(() => ({
+      buttons: getComputedStyle(document.querySelector('.sh-fb')).display,
+    }));
+    if (printed.buttons !== 'none') throw new Error(`Print still showed filter buttons: ${printed.buttons}`);
+    const printedAfter = await printHeaders();
+    const mainPrint = [
+      { text: 'Amount due', padR: '21px', left: 49, right: 125, width: 76 },
+      { text: '123456789', padR: '21px', left: 153, right: 225, width: 72 },
+      { text: 'Centered heading', padR: '21px', left: 214, right: 362, width: 148 },
+      { text: 'Left heading text', padR: '21px', left: 351, right: 451, width: 100 },
+      { text: 'Wrap heading text', padR: '21px', left: 451, right: 525, width: 74 },
+    ];
+    for (let i = 0; i < mainPrint.length; i++) {
+      const want = mainPrint[i], after = printedAfter[i];
+      if (after.text !== want.text) throw new Error(`Print header ${want.text} became ${after.text}`);
+      if (after.padR !== want.padR) throw new Error(`Print header ${after.text} pad ${after.padR} differed from main ${want.padR}`);
+      if (after.left !== want.left || after.right !== want.right || after.width !== want.width) {
+        throw new Error(`Print header ${after.text} box ${JSON.stringify(after)} differed from main ${JSON.stringify(want)}`);
+      }
+    }
+    await page.emulateMedia({ media: 'screen' });
     await narrow('A', 48);
     await narrow('B', 48);
     await narrow('C', 56);
@@ -1762,15 +1803,6 @@ export const moreRecipes = {
     await assertClear('zoom-125');
     await page.evaluate(() => { document.body.style.zoom = '1'; });
 
-    await caption('Print hides the buttons and keeps the header values');
-    await page.emulateMedia({ media: 'print' });
-    const printed = await page.evaluate(() => ({
-      buttons: getComputedStyle(document.querySelector('.sh-fb')).display,
-      text: [...document.querySelectorAll('.sh-c')].map(c => c.textContent).join('|'),
-    }));
-    if (printed.buttons !== 'none') throw new Error(`Print still showed filter buttons: ${printed.buttons}`);
-    if (!printed.text.includes('Amount due') || !printed.text.includes('Centered heading')) throw new Error(`Print lost header text: ${printed.text}`);
-    await page.emulateMedia({ media: 'screen' });
     const csv = await downloadNamed(page, 'File', 'Download as CSV');
     const csvText = csv.bytes.toString('utf8');
     if (!csvText.includes('Amount due') || !csvText.includes('123456789') || !csvText.includes('Centered heading')) {
