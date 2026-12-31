@@ -68,12 +68,16 @@
 .ProseMirror ul[data-check="list"]>li>div{flex:1;min-width:0}
 .ProseMirror ul[data-check="list"]>li[data-checked="true"]>div{color:var(--muted);text-decoration:line-through}
 
-/* A stretch of 2 or 3 columns. Text flows from column to column and balances at the end. */
-.ProseMirror > .colset{column-gap:.5in;column-fill:balance;margin:0}
-.ProseMirror > .colset[data-cols="2"]{column-count:2}
-.ProseMirror > .colset[data-cols="3"]{column-count:3}
-.ProseMirror > .colset[data-col-line="on"]{column-rule:1px solid var(--line2)}
-.ProseMirror > .colset table,.ProseMirror > .colset img,.ProseMirror > .colset .tableWrapper{max-width:100%}
+/* A stretch of 2 or 3 columns. Sibling blocks stay in ProseMirror order. Outside blocks span every column. */
+.ProseMirror[data-run-cols="2"],.ProseMirror[data-run-cols="3"]{column-gap:.5in;column-fill:balance}
+.ProseMirror[data-run-cols="2"]{column-count:2}
+.ProseMirror[data-run-cols="3"]{column-count:3}
+.ProseMirror[data-run-cols="2"]>:not([data-cols="2"]),.ProseMirror[data-run-cols="3"]>:not([data-cols="3"]){column-span:all}
+.ProseMirror[data-run-line="on"]{column-rule:1px solid var(--line2)}
+.ProseMirror[data-run-cols="mix"]>[data-cols="2"]{column-count:2;column-gap:.5in;column-fill:balance}
+.ProseMirror[data-run-cols="mix"]>[data-cols="3"]{column-count:3;column-gap:.5in;column-fill:balance}
+.ProseMirror[data-run-cols="mix"]>[data-col-line="on"]{column-rule:1px solid var(--line2)}
+.ProseMirror[data-run-cols] table,.ProseMirror[data-run-cols] img,.ProseMirror[data-run-cols] .tableWrapper{max-width:100%}
 
 /* A manual page break: a labelled rule on screen, a new page when printed */
 .ProseMirror .pgbrk{display:flex;align-items:center;gap:8px;margin:1.1em 0;color:var(--muted);font:500 11px/1.2 var(--sans)}

@@ -36,10 +36,13 @@ describe('columns', () => {
     run(doc, 'set_columns', { ids, count: 3 });
     run(doc, 'replace_block', { id: ids[0]!, block: { type: 'paragraph', text: 'Alpha two' } });
     expect(readCols(findBlock(doc, ids[0]!)!.node).count).toBe(3);
+    const inserted = run(doc, 'insert_blocks', { after: ids[0]!, blocks: [{ type: 'paragraph', text: 'Beta' }] }).changed[0]!;
+    expect(readCols(findBlock(doc, inserted)!.node).count).toBe(3);
     const older = new Y.Doc(); Y.applyUpdate(older, Y.encodeStateAsUpdate(doc));
     for (const n of topLevel(older)) { n.removeAttribute('cols'); n.removeAttribute('colLine'); }
     expect(plainText(older)).toBe(plainText(doc));
-    expect(plainText(older)).toBe('Alpha two\nMilk\nA B');
+    expect(plainText(older)).toBe('Alpha two\nBeta\nMilk\nA B');
+    expect(readCols(findBlock(doc, inserted)!.node)).toEqual({ count: 3, line: false });
     const undo = new Y.UndoManager(doc.getXmlFragment('default'), { trackedOrigins: new Set([RUN]), captureTimeout: 1 });
     run(doc, 'set_columns', { ids, count: 1 });
     expect(readCols(findBlock(doc, ids[0]!)!.node).count).toBe(1);

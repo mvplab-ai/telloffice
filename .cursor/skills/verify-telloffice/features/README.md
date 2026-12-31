@@ -50,7 +50,7 @@ Each feature file starts with an H1 and one paragraph. It then uses `Sub-feature
 - [Doc page setup](./docs-page.md) changes page size, orientation and margins by hand and through the agent, then checks print, Word, HTML, the Home thumbnail, undo and reload.
 - [Doc indents and paragraph spacing](./docs-indent.md) sets left, right, first-line and hanging indents and spacing before and after, then checks measured boxes, Word, HTML, undo and reload.
 - [Doc page break](./docs-break.md) inserts a manual page break by hand and through the agent, then checks print, Word, HTML, undo and reload.
-- [Doc columns](./docs-columns.md) sets two and three columns by hand and through the agent, then checks column boxes, print, PDF, Word, HTML, undo and reload.
+- [Doc columns](./docs-columns.md) sets two and three columns by hand and through the agent, then checks column boxes, typing inside the stretch, print, PDF, Word, HTML, undo and reload.
 - [Sheet tools](./sheets-tools.md) adds a sheet, a filter, a rule and a chart.
 - [Sheet filter headers](./sheets-filter-header.md) keeps the filter button clear of aligned header text.
 - [Sheet charts follow the grid](./sheets-chart-grid.md) moves a chart when a row above it or a column to its left is resized.

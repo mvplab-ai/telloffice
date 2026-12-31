@@ -20,7 +20,7 @@ import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { api, download, go } from './lib.ts';
 import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, type MenuItem } from './ui.tsx';
 import type { ViewProps } from './views.tsx';
-import { CheckKeys, ColBox, DocBulletList, DocImage, DocListItem, DocRule, NoteMarks, TableParts, TablePicker, bindCheckDoc, inChecklist, insertImages, insertPageBreak, insertTable, notices, pickImage, plainDownload, showNotes, tickCurrent, toBullets, toggleChecklist, wrapColRuns } from './doc/parts.tsx';
+import { CheckKeys, ColBox, DocBulletList, DocImage, DocListItem, DocRule, NoteMarks, TableParts, TablePicker, bindCheckDoc, inChecklist, insertImages, insertPageBreak, insertTable, notices, pickImage, plainDownload, showNotes, tickCurrent, toBullets, toggleChecklist } from './doc/parts.tsx';
 import { FindBar, FindMarks } from './doc/find.tsx';
 import './doc/doc.css';
 
@@ -523,17 +523,11 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
   useEffect(() => { if (editor) bindCheckDoc(editor, doc); }, [editor, doc]);
   useEffect(() => { if (editor && doc.share.has(PAGE_ROOT)) trackPage(editor, doc); }, [editor, doc]);
   useEffect(() => { if (editor) trackCols(editor); }, [editor, doc]);
-  useEffect(() => {
-    if (!editor) return;
-    const sync = () => { wrapColRuns(editor.view); queueMicrotask(() => wrapColRuns(editor.view)); };
-    doc.on('update', sync); sync();
-    return () => { doc.off('update', sync); };
-  }, [editor, doc]);
   return (
     <>
       {named && <style>{named}</style>}
       {sheet && <style>{sheet}</style>}
-      {tinted.length > 0 && <style>{`${tinted.map(id => `.ProseMirror>[data-id="${CSS.escape(id)}"],.ProseMirror>.colset>[data-id="${CSS.escape(id)}"]`).join(',')}{background:var(--acc-tint);box-shadow:-10px 0 0 var(--acc-tint),10px 0 0 var(--acc-tint)}`}</style>}
+      {tinted.length > 0 && <style>{`${tinted.map(id => `.ProseMirror>[data-id="${CSS.escape(id)}"]`).join(',')}{background:var(--acc-tint);box-shadow:-10px 0 0 var(--acc-tint),10px 0 0 var(--acc-tint)}`}</style>}
       <EditorContent editor={editor} />
     </>
   );

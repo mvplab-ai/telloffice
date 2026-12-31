@@ -91,13 +91,14 @@ export const insertBlocks: DocTool<{ after: string; blocks: BlockInput[] }> = {
     if (wrong) return fail(wrong);
     const looks = blocks.map(lookFor), bad = looks.find(l => typeof l === 'string');
     if (typeof bad === 'string') return fail(bad);
-    const nodes = blocks.map(b => buildBlock(b));
+    const nodes = blocks.map(b => buildBlock(b)), prev = at > 0 ? fragment(doc).get(at - 1) : null, cols = prev instanceof Y.XmlElement ? prev.getAttribute('cols') : null, line = prev instanceof Y.XmlElement ? prev.getAttribute('colLine') : null;
     fragment(doc).insert(at, nodes);
     nodes.forEach((n, i) => {
       if (!(n instanceof Y.XmlElement)) return;
       const look = looks[i] as Look;
       applyLook(n, look);
       if (n.nodeName === 'table') takeDocFont(n, look.font ?? fontAround(topLevel(doc), at + i));
+      if (cols === '2' || cols === '3') { n.setAttribute('cols', cols); if (line === 'on') n.setAttribute('colLine', 'on'); }
     });
     const made = nodes.map(n => String(n.getAttribute('id')));
     return { ok: true, message: `Inserted ${made.length} block(s) with ids: ${made.join(', ')}`, changed: made };

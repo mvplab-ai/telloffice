@@ -28,10 +28,13 @@ class DocTableView extends TableView {
   constructor(node: PMNode, cellMinWidth: number, view?: EditorView, attrs?: Record<string, unknown>) {
     super(node, cellMinWidth, view, attrs);
     if (node.attrs.id) this.dom.setAttribute('data-id', String(node.attrs.id));
+    if (node.attrs.cols === '2' || node.attrs.cols === '3') this.dom.setAttribute('data-cols', String(node.attrs.cols));
+    if (node.attrs.colLine === 'on') this.dom.setAttribute('data-col-line', 'on');
   }
   update(node: PMNode): boolean {
     const kept = super.update(node);
     if (kept && node.attrs.id) this.dom.setAttribute('data-id', String(node.attrs.id));
+    if (kept) { if (node.attrs.cols === '2' || node.attrs.cols === '3') this.dom.setAttribute('data-cols', String(node.attrs.cols)); else this.dom.removeAttribute('data-cols'); if (node.attrs.colLine === 'on') this.dom.setAttribute('data-col-line', 'on'); else this.dom.removeAttribute('data-col-line'); }
     return kept;
   }
 }
@@ -564,25 +567,12 @@ export function showNotes(editor: Editor, notes: ViewNote[]) {
 }
 
 const runCols = (n: { attrs: Record<string, unknown> }) => (n.attrs.cols === '2' || n.attrs.cols === '3' ? String(n.attrs.cols) : null);
-/** Group consecutive column blocks so text flows from column to column. View only. Reads the editor state, not leftover DOM attributes. */
-export function wrapColRuns(view: EditorView) {
-  const root = view.dom as HTMLElement, obs = (view as unknown as { domObserver?: { stop(): void; start(): void } }).domObserver;
-  obs?.stop();
-  try {
-    for (const wrap of [...root.querySelectorAll(':scope > .colset')]) { while (wrap.firstChild) root.insertBefore(wrap.firstChild, wrap); wrap.remove(); }
-    let pos = 0;
-    for (let i = 0; i < view.state.doc.childCount;) {
-      const node = view.state.doc.child(i), cols = runCols(node);
-      if (!cols) { pos += node.nodeSize; i++; continue; }
-      const line = node.attrs.colLine === 'on', first = view.nodeDOM(pos) as HTMLElement | null;
-      if (!first || first.parentNode !== root) { pos += node.nodeSize; i++; continue; }
-      const wrap = document.createElement('div'); wrap.className = 'colset'; wrap.dataset.cols = cols; if (line) wrap.dataset.colLine = 'on';
-      root.insertBefore(wrap, first);
-      while (i < view.state.doc.childCount && runCols(view.state.doc.child(i)) === cols && (view.state.doc.child(i).attrs.colLine === 'on') === line) {
-        const n = view.state.doc.child(i), dom = view.nodeDOM(pos) as HTMLElement | null; if (dom) wrap.appendChild(dom); pos += n.nodeSize; i++;
-      }
-    }
-  } finally { obs?.start(); }
+/** Mark the editor with one column count when every stretch shares it. Does not move ProseMirror DOM. */
+export function markColRuns(view: EditorView) {
+  const root = view.dom as HTMLElement; let count: string | null = null, line: boolean | null = null, mix = false;
+  view.state.doc.forEach(node => { const c = runCols(node); if (!c) return; const l = node.attrs.colLine === 'on'; if (count === null) { count = c; line = l; } else if (count !== c || line !== l) mix = true; });
+  if (!count) { delete root.dataset.runCols; delete root.dataset.runLine; return; }
+  root.dataset.runCols = mix ? 'mix' : count; if (!mix && line) root.dataset.runLine = 'on'; else delete root.dataset.runLine;
 }
 const colAttr = (name: 'cols' | 'colLine', data: string, ok: (v: string | null) => string | null) => ({ default: null, keepOnSplit: true, parseHTML: (el: HTMLElement) => ok(el.getAttribute(data)), renderHTML: (a: Record<string, string | null>) => (ok(a[name] ?? null) ? { [data]: a[name] } : {}) });
 /** Columns stored as cols=2|3 and colLine=on. Paste reads only those data attributes. */
@@ -595,6 +585,6 @@ export const ColBox = Extension.create({
     } }];
   },
   addProseMirrorPlugins() {
-    return [new Plugin({ view: view => { const later = (v: EditorView) => { wrapColRuns(v); queueMicrotask(() => wrapColRuns(v)); }; later(view); return { update: later }; } })];
+    return [new Plugin({ view: view => { markColRuns(view); return { update: markColRuns }; } })];
   },
 });
