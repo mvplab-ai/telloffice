@@ -7,7 +7,7 @@ import { buildTable, pipeRows, tableInfo, tableLines } from './table.ts';
 
 export { blockId, plain };
 export const FIELD = 'default';
-export const BLOCK_TYPES = ['paragraph', 'heading', 'bullet_list', 'numbered_list', 'quote', 'code', 'divider', 'page_break', 'table', 'image'] as const;
+export const BLOCK_TYPES = ['paragraph', 'heading', 'bullet_list', 'numbered_list', 'checklist', 'quote', 'code', 'divider', 'page_break', 'table', 'image'] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 export interface BlockInput {
   type: BlockType; text?: string; level?: number; items?: string[]; align?: string; font?: string; size?: number; color?: string;
@@ -18,12 +18,17 @@ export interface BlockInput {
 }
 export interface BlockInfo { id: string; type: BlockType | 'other'; level?: number; text: string; items?: string[]; rows?: string[][]; header?: boolean; url?: string; alt?: string; caption?: string; width?: string; align?: string }
 
-const NODE: Record<Exclude<BlockType, 'page_break'>, string> = { paragraph: 'paragraph', heading: 'heading', bullet_list: 'bulletList', numbered_list: 'orderedList', quote: 'blockquote', code: 'codeBlock', divider: 'horizontalRule', table: 'table', image: 'image' };
+const NODE: Record<Exclude<BlockType, 'page_break' | 'checklist'>, string> = { paragraph: 'paragraph', heading: 'heading', bullet_list: 'bulletList', numbered_list: 'orderedList', quote: 'blockquote', code: 'codeBlock', divider: 'horizontalRule', table: 'table', image: 'image' };
 const TYPE = Object.fromEntries(Object.entries(NODE).map(([k, v]) => [v, k])) as Record<string, BlockType>;
 /** Node types that carry an id attribute. Must match the editor's UniqueID configuration. */
 export const ID_NODES = Object.values(NODE);
 /** A page break is a divider node with the known attribute `break="page"`. Older editors show it as a divider and keep every other block. */
 export const isPageBreak = (node: Y.XmlElement) => node.nodeName === 'horizontalRule' && node.getAttribute('break') === 'page';
+/** A checklist is a bullet list with the known attribute `check="list"`. Each item stores `checked` as `true` or `false`. Older editors show bullets and keep every item's text. */
+export const CHECK_LIST = 'list';
+export const isChecklist = (node: Y.XmlElement) => node.nodeName === 'bulletList' && node.getAttribute('check') === CHECK_LIST;
+export const itemChecked = (node: Y.XmlElement) => node.getAttribute('checked') === 'true';
+const tickMark = (raw: string) => { if (raw[0] !== '[' || raw[2] !== ']' || (raw[1] !== ' ' && raw[1] !== 'x' && raw[1] !== 'X') || (raw[3] !== ' ' && raw[3] !== '\t')) return { checked: false, text: raw }; let i = 3; while (raw[i] === ' ' || raw[i] === '\t') i++; return { checked: raw[1]!.toLowerCase() === 'x', text: raw.slice(i) }; };
 
 export const fragment = (doc: Y.Doc): Y.XmlFragment => doc.getXmlFragment(FIELD);
 
@@ -43,28 +48,29 @@ export function buildImage(a: { url: string; alt?: string | null; caption?: stri
   return el('image', { id, src: a.url.trim(), alt: a.alt?.trim() || null, caption: a.caption?.trim() || null, width: imageWidth(a.width) ?? null, align: (IMAGE_ALIGN as readonly string[]).includes(a.align ?? '') ? a.align : 'center' }, []);
 }
 
-interface Item { text: string; kids: Item[] }
+interface Item { text: string; kids: Item[]; checked?: boolean }
 /** List items as a tree: two spaces (or a tab) at the start of an item put it one level under the item before it. */
-function itemTree(items: string[]): Item[] {
+function itemTree(items: string[], ticks = false): Item[] {
   const root: Item = { text: '', kids: [] }, path: Item[] = [root];
   for (const raw of items) {
     const lead = /^[ \t]*/.exec(raw)![0];
     const level = Math.min(path.length - 1, Math.floor([...lead].reduce((n, ch) => n + (ch === '\t' ? 2 : 1), 0) / 2), path.length > 1 ? 8 : 0);
-    const item: Item = { text: raw.slice(lead.length).replace(/^(?:[-*•]|\d+[.)])\s+/, ''), kids: [] };
+    const body = raw.slice(lead.length).replace(/^(?:[-*•]|\d+[.)])\s+/, ''), tick = ticks ? tickMark(body) : { checked: false, text: body };
+    const item: Item = { text: tick.text, kids: [], ...(ticks ? { checked: tick.checked } : {}) };
     path.length = level + 1;
     path[level]!.kids.push(item);
     path.push(item);
   }
   return root.kids;
 }
-const listEl = (name: string, items: Item[], id: string): Y.XmlElement => el(name, { id }, items.map(i => el('listItem', {}, [para(i.text), ...(i.kids.length ? [listEl(name, i.kids, blockId())] : [])])));
+const listEl = (name: string, items: Item[], id: string, check = false): Y.XmlElement => el(name, { id, ...(check ? { check: CHECK_LIST } : {}) }, items.map(i => el('listItem', check ? { checked: i.checked ? 'true' : 'false' } : {}, [para(i.text), ...(i.kids.length ? [listEl(name, i.kids, blockId(), check)] : [])])));
 const isList = (n: Y.XmlElement) => n.nodeName === 'bulletList' || n.nodeName === 'orderedList';
-function listItems(list: Y.XmlElement, depth = 0, out: string[] = []): string[] {
+function listItems(list: Y.XmlElement, depth = 0, out: string[] = [], ticks = isChecklist(list)): string[] {
   for (const li of kids(list)) {
     const own: Y.XmlText[] = [], inner: Y.XmlElement[] = [];
     for (const c of li.toArray()) { if (c instanceof Y.XmlText) own.push(c); else if (c instanceof Y.XmlElement) { if (isList(c)) inner.push(c); else texts(c, own); } }
-    out.push('  '.repeat(depth) + own.map(md).join(' '));
-    for (const n of inner) listItems(n, depth + 1, out);
+    out.push('  '.repeat(depth) + (ticks ? (itemChecked(li) ? '[x] ' : '[ ] ') : '') + own.map(md).join(' '));
+    for (const n of inner) listItems(n, depth + 1, out, ticks);
   }
   return out;
 }
@@ -76,6 +82,7 @@ export function buildBlock(input: BlockInput, id: string = blockId()): Y.XmlElem
     case 'heading': return el('heading', { id, level: Math.min(3, Math.max(1, Math.round(input.level ?? 2))) }, text ? [textNode(text)] : []);
     case 'bullet_list':
     case 'numbered_list': return listEl(NODE[input.type], itemTree(input.items?.length ? input.items : text ? text.split('\n') : ['']), id);
+    case 'checklist': return listEl('bulletList', itemTree(input.items?.length ? input.items : text ? text.split('\n') : ['[ ] '], true), id, true);
     case 'quote': return el('blockquote', { id }, [para(text)]);
     case 'code': return el('codeBlock', { id }, text ? [textNode(text, true)] : []);
     case 'divider': return el('horizontalRule', { id }, []);
@@ -91,8 +98,8 @@ export const textNodes = (node: Y.XmlElement): Y.XmlText[] => texts(node);
 export function describe(node: Y.XmlElement): BlockInfo {
   const id = String(node.getAttribute('id') ?? '');
   if (node.nodeName === 'horizontalRule') return { id, type: isPageBreak(node) ? 'page_break' : 'divider', text: '' };
-  const type = TYPE[node.nodeName] ?? 'other';
-  if (type === 'bullet_list' || type === 'numbered_list') {
+  const type = isChecklist(node) ? 'checklist' : TYPE[node.nodeName] ?? 'other';
+  if (type === 'bullet_list' || type === 'numbered_list' || type === 'checklist') {
     const items = listItems(node);
     return { id, type, text: items.join('\n'), items };
   }
@@ -139,7 +146,7 @@ export function outline(doc: Y.Doc): string {
   const lines = topLevel(doc).map(node => {
     const b = describe(node), note = lookNote(node), look = note ? ` {${note}}` : '';
     if (b.type === 'heading') return `[${b.id}] h${b.level}${look}: ${b.text}`;
-    if (b.type === 'bullet_list' || b.type === 'numbered_list') return `[${b.id}] ${b.type}${look}:\n${(b.items ?? []).map((i, n) => itemLine(i, b.type === 'numbered_list' ? `${n + 1}.` : '-', '    ')).join('\n')}`;
+    if (b.type === 'bullet_list' || b.type === 'numbered_list' || b.type === 'checklist') return `[${b.id}] ${b.type}${look}:\n${(b.items ?? []).map((i, n) => itemLine(i, b.type === 'numbered_list' ? `${n + 1}.` : '-', '    ')).join('\n')}`;
     if (b.type === 'divider') return `[${b.id}] divider`;
     if (b.type === 'page_break') return `[${b.id}] page_break`;
     if (b.type === 'table') { const rows = b.rows ?? []; return `[${b.id}] table, ${rows.length} row${rows.length === 1 ? '' : 's'} by ${rows[0]?.length ?? 0} column${rows[0]?.length === 1 ? '' : 's'}, ${b.header ? 'row 1 is the header row' : 'no header row'}${look}:\n${tableLines(node).map(l => `    ${l}`).join('\n')}`; }
@@ -155,6 +162,7 @@ export function toMarkdown(doc: Y.Doc): string {
   return listBlocks(doc).map(b => {
     if (b.type === 'heading') return `${'#'.repeat(b.level ?? 1)} ${b.text}`;
     if (b.type === 'bullet_list') return (b.items ?? []).map(i => itemLine(i, '-', /^ */.exec(i)![0])).join('\n');
+    if (b.type === 'checklist') return (b.items ?? []).map(i => { const lead = /^ */.exec(i)![0], tick = tickMark(i.slice(lead.length)); return `${lead}${lead}- [${tick.checked ? 'x' : ' '}] ${tick.text}`; }).join('\n');
     if (b.type === 'numbered_list') { const n: number[] = []; return (b.items ?? []).map(i => { const d = /^ */.exec(i)![0].length / 2; n.length = d + 1; n[d] = (n[d] ?? 0) + 1; return itemLine(i, `${n[d]}.`, /^ */.exec(i)![0]); }).join('\n'); }
     if (b.type === 'quote') return b.text.split('\n').map(l => `> ${l}`).join('\n');
     if (b.type === 'code') return `\`\`\`\n${b.text}\n\`\`\``;
@@ -169,7 +177,7 @@ export function toMarkdown(doc: Y.Doc): string {
 export function plainText(doc: Y.Doc, max = 600): string {
   let out = '';
   for (const n of topLevel(doc)) {
-    const words = n.nodeName === 'image' ? [n.getAttribute('caption'), n.getAttribute('alt')].filter(Boolean).join(' ') : isPageBreak(n) ? '[page break]' : texts(n).map(plain).join(' ');
+    const words = n.nodeName === 'image' ? [n.getAttribute('caption'), n.getAttribute('alt')].filter(Boolean).join(' ') : isPageBreak(n) ? '[page break]' : isChecklist(n) ? listItems(n).map(i => { const lead = /^ */.exec(i)![0], tick = tickMark(i.slice(lead.length)); return `${lead}[${tick.checked ? 'x' : ' '}] ${tick.text}`; }).join('\n') : texts(n).map(plain).join(' ');
     out += words + '\n';
     if (out.length > max) break;
   }
