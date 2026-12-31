@@ -15,7 +15,7 @@ export interface Tab { id: string; fileId: string; format: Format; title: string
 export const formatLabel = (f: Format) => FORMATS.find(x => x.id === f)?.label ?? f;
 /** A template as the browser lists it. `thumb` is the format's own miniature data. */
 export interface TemplateCard { id: string; format: Format; name: string; description: string; category: string; thumb: unknown }
-export interface FileSummary { id: string; name: string; createdAt: number; updatedAt: number; tabs: Tab[]; preview?: string; thumb?: unknown; lastRun?: { status: RunStatus; finishedAt: number | null } }
+export interface FileSummary { id: string; name: string; createdAt: number; updatedAt: number; tabs: Tab[]; preview?: string; thumb?: unknown; /** Doc page setup when it is not Letter, portrait, 1 inch. Older readers ignore it. */ page?: unknown; lastRun?: { status: RunStatus; finishedAt: number | null } }
 
 export type RunStatus = 'running' | 'done' | 'failed' | 'stopped';
 export type RunDecision = 'pending' | 'kept' | 'undone';

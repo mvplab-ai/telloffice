@@ -1,4 +1,5 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
@@ -1251,17 +1252,22 @@ export const moreRecipes = {
     if (handBox.w !== 595 || handBox.h !== 842) throw new Error(`Hand A4 HTML PDF size was ${handBox.w}x${handBox.h}`);
     const handHtmlLine = await pdfLine(handHtmlPdf);
     if (!editorPrint || handHtmlLine !== editorPrint) throw new Error(`Hand A4 wrap editor ${JSON.stringify(editorPrint)} HTML ${JSON.stringify(handHtmlLine)}`);
-    await page.waitForFunction(async id => {
-      const files = await fetch('/api/files').then(r => r.json());
-      return files.find(f => f.id === id)?.thumb?.page?.size === 'a4';
-    }, made.body.id);
+    let mine;
     for (let i = 0; i < 20; i++) {
-      await page.goto(state.url, { waitUntil: 'networkidle' });
-      if (await page.locator(`a[aria-label="Open Page setup"][href="/f/${made.body.id}"] .pm[style]`).count()) break;
-      if (i === 19) throw new Error('Hand A4 Home thumbnail never took the page setup');
+      const listed = await api(state, '/files');
+      mine = (listed.body ?? []).find(f => f.id === made.body.id);
+      if (mine?.page?.size === 'a4' && mine?.page?.orientation === 'portrait') break;
+      if (i === 19) throw new Error(`Listed page setup was ${JSON.stringify(mine?.page)}`);
       await page.waitForTimeout(250);
     }
+    if (!Array.isArray(mine?.thumb)) throw new Error(`Custom-page thumb was not an array: ${JSON.stringify(mine?.thumb)}`);
+    const db = new DatabaseSync(`${state.dataDir}/telloffice.db`);
+    db.exec('PRAGMA busy_timeout = 4000');
+    db.prepare('UPDATE documents SET thumb = ? WHERE tab_id = ?').run(JSON.stringify([{ t: 'paragraph', text: line.slice(0, 160) }]), tab);
+    db.close();
+    await page.goto(state.url, { waitUntil: 'networkidle' });
     const handThumb = await thumbBox();
+    if (!handThumb.styled) throw new Error('Home thumbnail ignored a page map whose thumb was an old line array');
     if (Math.abs(handThumb.w / handThumb.h - 210 / 297) > 0.02) throw new Error(`Hand A4 thumbnail aspect was ${handThumb.w / handThumb.h}`);
     if (Math.abs(handThumb.padL / handThumb.w - 0.75 / (210 / 25.4)) > 0.02) throw new Error(`Hand A4 thumbnail left inset was ${handThumb.padL / handThumb.w}`);
     if (Math.abs(handThumb.padT / handThumb.h - 0.75 / (297 / 25.4)) > 0.02) throw new Error(`Hand A4 thumbnail top inset was ${handThumb.padT / handThumb.h}`);
@@ -1283,16 +1289,16 @@ export const moreRecipes = {
     const landEditorPrint = await pdfLine(await page.pdf({ preferCSSPageSize: true }));
     const landHtmlLine = await pdfLine(landHtmlPdf);
     if (!landEditorPrint || landHtmlLine !== landEditorPrint) throw new Error(`Agent landscape wrap editor ${JSON.stringify(landEditorPrint)} HTML ${JSON.stringify(landHtmlLine)}`);
-    await page.waitForFunction(async id => {
-      const files = await fetch('/api/files').then(r => r.json());
-      return files.find(f => f.id === id)?.thumb?.page?.orientation === 'landscape';
-    }, made.body.id);
+    let landMine;
     for (let i = 0; i < 20; i++) {
-      await page.goto(state.url, { waitUntil: 'networkidle' });
-      if (await page.locator(`a[aria-label="Open Page setup"][href="/f/${made.body.id}"] .pm[style]`).count()) break;
-      if (i === 19) throw new Error('Landscape Home thumbnail never took the page setup');
+      const landListed = await api(state, '/files');
+      landMine = (landListed.body ?? []).find(f => f.id === made.body.id);
+      if (landMine?.page?.orientation === 'landscape') break;
+      if (i === 19) throw new Error(`Listed landscape page was ${JSON.stringify(landMine?.page)}`);
       await page.waitForTimeout(250);
     }
+    if (!Array.isArray(landMine?.thumb)) throw new Error(`Landscape thumb was not an array: ${JSON.stringify(landMine?.thumb)}`);
+    await page.goto(state.url, { waitUntil: 'networkidle' });
     const landThumb = await thumbBox();
     if (Math.abs(landThumb.w / landThumb.h - 297 / 210) > 0.02) throw new Error(`Agent landscape thumbnail aspect was ${landThumb.w / landThumb.h}`);
     if (Math.abs(landThumb.padL / landThumb.w - 0.5 / (297 / 25.4)) > 0.02) throw new Error(`Agent landscape thumbnail left inset was ${landThumb.padL / landThumb.w}`);

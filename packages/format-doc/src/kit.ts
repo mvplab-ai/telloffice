@@ -3,7 +3,6 @@ import type * as Y from 'yjs';
 import type { FormatKit } from '@telloffice/kernel/kit';
 import { describe, ensureIds, outline, plainText, toMarkdown, topLevel } from './model.ts';
 import { lookOf } from './format.ts';
-import { pageIsDefault, readPage } from './page.ts';
 import { readStyles, type StyleName } from './styles.ts';
 import { DOC_SYSTEM_PROMPT, DOC_TOOLS } from './tools.ts';
 import { DOC_TEMPLATES } from './templates.ts';
@@ -16,10 +15,9 @@ const styleOf = (node: Y.XmlElement): StyleName | null => {
   if (node.nodeName === 'codeBlock' || node.nodeName === 'horizontalRule' || node.nodeName === 'image') return null;
   return 'normal';
 };
-export interface DocThumbPage { lines: DocThumbLine[]; page: { size: string; orientation: string; top: number; right: number; bottom: number; left: number } }
-export function docThumb(doc: Y.Doc, max = 16): DocThumbLine[] | DocThumbPage {
+export function docThumb(doc: Y.Doc, max = 16): DocThumbLine[] {
   const sheet = readStyles(doc);
-  const lines = topLevel(doc).slice(0, max).map(node => {
+  return topLevel(doc).slice(0, max).map(node => {
     const b = describe(node), look = lookOf(node), name = styleOf(node), named = name ? sheet[name] : undefined;
     const bare = (t: string) => t.replace(/[*_`~]|<\/?u>/g, '');
     const line: DocThumbLine = { t: b.type, text: bare(b.rows ? '' : b.items ? b.items.slice(0, 4).join('\n') : b.text).slice(0, 160) };
@@ -33,8 +31,6 @@ export function docThumb(doc: Y.Doc, max = 16): DocThumbLine[] | DocThumbPage {
     if (named?.italic !== undefined) line.italic = named.italic;
     return line;
   });
-  const page = readPage(doc);
-  return pageIsDefault(page) ? lines : { lines, page };
 }
 
 export const docKit: FormatKit = {

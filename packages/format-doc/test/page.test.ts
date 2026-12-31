@@ -60,7 +60,8 @@ describe('page setup', () => {
     applyTool(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Thumb' }] }, RUN);
     expect(Array.isArray(docThumb(doc))).toBe(true);
     applyTool(doc, 'set_page', { size: 'A4', orientation: 'landscape', margin: 0.5 }, RUN);
-    expect(docThumb(doc)).toMatchObject({ page: { size: 'a4', orientation: 'landscape', top: 0.5, right: 0.5, bottom: 0.5, left: 0.5 } });
+    expect(Array.isArray(docThumb(doc))).toBe(true);
+    expect(docThumb(doc)).toEqual([{ t: 'paragraph', text: 'Thumb' }]);
     const bad = fresh();
     bad.getMap('page').set('size', 'tabloid'); bad.getMap('page').set('top', 9); bad.getMap('page').set('left', 'wide');
     expect(readPage(bad)).toEqual(PAGE_DEFAULT);

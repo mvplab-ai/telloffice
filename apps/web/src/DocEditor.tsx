@@ -403,16 +403,6 @@ function headerColumn(editor: Editor): boolean {
   return all;
 }
 
-type ThumbLine = { t: string; level?: number; text: string; align?: string; font?: string; color?: string; size?: number; bold?: boolean; italic?: boolean; rows?: string[][] };
-function thumbLines(data: unknown): ThumbLine[] {
-  if (Array.isArray(data)) return data as ThumbLine[];
-  if (data && typeof data === 'object' && Array.isArray((data as { lines?: unknown }).lines)) return (data as { lines: ThumbLine[] }).lines;
-  return [];
-}
-function thumbPage(data: unknown): PageSetup {
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return PAGE_DEFAULT;
-  return readPageValue((data as { page?: unknown }).page);
-}
 function thumbStyle(setup: PageSetup): { left: string; right: string; top: string; bottom: string; width: string; height: string; padding: string } | undefined {
   if (pageIsDefault(setup)) return undefined;
   const paper = paperInches(setup), box = 16 / 10;
@@ -422,11 +412,11 @@ function thumbStyle(setup: PageSetup): { left: string; right: string; top: strin
 }
 
 /** A doc's miniature: the first lines of the page, in their own fonts and colours. */
-export function DocThumb({ data }: { data: unknown }) {
-  const setup = thumbPage(data);
+export function DocThumb({ data, page }: { data: { t: string; level?: number; text: string; align?: string; font?: string; color?: string; size?: number; bold?: boolean; italic?: boolean; rows?: string[][] }[] | null; page?: unknown }) {
+  const setup = readPageValue(page);
   return (
     <div className="pm" aria-hidden="true" style={thumbStyle(setup)}>
-      {thumbLines(data).map((l, i) => {
+      {(Array.isArray(data) ? data : []).map((l, i) => {
         const style = { textAlign: l.align as 'left' | undefined, fontFamily: l.font, color: l.color, ...(l.size ? { fontSize: `${(l.size / 12) * 4.1}cqw` } : {}), ...(l.bold === undefined ? {} : { fontWeight: l.bold ? 700 : 400 }), ...(l.italic === undefined ? {} : { fontStyle: l.italic ? 'italic' as const : 'normal' as const }) };
         if (l.t === 'divider') return <hr key={i} />;
         if (l.t === 'table') return <table key={i} style={{ fontFamily: l.font }}><tbody>{(l.rows ?? []).map((r, y) => <tr key={y}>{r.map((cellText, x) => <td key={x}>{cellText}</td>)}</tr>)}</tbody></table>;

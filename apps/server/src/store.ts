@@ -4,6 +4,8 @@ import type { ApiKey, Effort, FileSummary, Format, Provider, ProviderKind, Run, 
 import { formatLabel, newId } from '@telloffice/kernel';
 import type { Db } from './db.ts';
 import type { Vault } from './secret.ts';
+import * as Y from 'yjs';
+import { docThumb, pageIsDefault, readPage } from '@telloffice/format-doc';
 
 type Row = Record<string, any>;
 const now = () => Date.now();
@@ -31,13 +33,21 @@ export class Store {
   // ----- files and tabs
   listFiles(): FileSummary[] {
     const tabs = (this.db.prepare('SELECT * FROM tabs ORDER BY position').all() as Row[]).map(tab);
-    const docs = new Map((this.db.prepare('SELECT tab_id, preview, thumb FROM documents').all() as Row[]).map(r => [r.tab_id as string, r]));
+    const docs = new Map((this.db.prepare('SELECT tab_id, preview, thumb, state, updated_at FROM documents').all() as Row[]).map(r => [r.tab_id as string, r]));
     const thumb = (raw: unknown) => { try { return typeof raw === 'string' ? JSON.parse(raw) : null; } catch { return null; } };
     const last = new Map<string, Row>();
     for (const r of this.db.prepare('SELECT r.status, r.finished_at, t.file_id FROM runs r JOIN tabs t ON t.id = r.tab_id ORDER BY r.created_at').all() as Row[]) last.set(r.file_id, r);
     return (this.db.prepare('SELECT * FROM files ORDER BY updated_at DESC').all() as Row[]).map(f => {
-      const mine = tabs.filter(t => t.fileId === f.id), l = last.get(f.id);
-      return { id: f.id, name: f.name, createdAt: f.created_at, updatedAt: f.updated_at, tabs: mine, preview: docs.get(mine[0]?.id ?? '')?.preview ?? '', thumb: thumb(docs.get(mine[0]?.id ?? '')?.thumb), lastRun: l ? { status: l.status, finishedAt: l.finished_at } : undefined };
+      const mine = tabs.filter(t => t.fileId === f.id), l = last.get(f.id), row = docs.get(mine[0]?.id ?? ''), first = mine[0];
+      let picture = thumb(row?.thumb);
+      let page: ReturnType<typeof readPage> | undefined;
+      if (first?.format === 'doc' && row?.state) {
+        const doc = new Y.Doc(); Y.applyUpdate(doc, row.state as Uint8Array);
+        const setup = readPage(doc);
+        if (!pageIsDefault(setup)) page = setup;
+        if (picture && !Array.isArray(picture)) { picture = docThumb(doc); this.setThumb(first.id, JSON.stringify(picture)); }
+      }
+      return { id: f.id, name: f.name, createdAt: f.created_at, updatedAt: f.updated_at, tabs: mine, preview: row?.preview ?? '', thumb: picture, ...(page ? { page } : {}), lastRun: l ? { status: l.status, finishedAt: l.finished_at } : undefined };
     });
   }
   getFile(id: string): FileSummary | null {
