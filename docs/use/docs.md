@@ -50,7 +50,7 @@ The ruler is off until you show it. To show or hide the ruler, click **View** > 
 
 The ruler shows the content width of the current page setup, in inches. It also shows the left indent, the first-line or hanging indent, and the right indent of the paragraph or heading at the cursor. If you select more than one paragraph, the ruler shows the first paragraph. A drag then applies to every selected paragraph or heading.
 
-Drag a marker to change that indent. The text moves while you drag. The drag snaps to 1/8 inch. Hold Alt while you drag to use steps of 0.01 inch. The same limits apply as in **Format** > **Paragraph**. One **Undo** reverts the drag. To set the same values from the keyboard, use **Format** > **Paragraph**.
+Drag a marker to change that indent. The text moves while you drag. The stored indent changes when you release the marker. A click with no movement changes nothing. The drag snaps to 1/8 inch. Hold Alt while you drag to use steps of 0.01 inch. The same limits apply as in **Format** > **Paragraph**. One **Undo** reverts the drag. To set the same values from the keyboard, use **Format** > **Paragraph**.
 
 ### Zoom
 

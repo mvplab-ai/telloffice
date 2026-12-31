@@ -2359,7 +2359,7 @@ export const moreRecipes = {
       return { ml: parseFloat(s.marginLeft), mr: parseFloat(s.marginRight), ti: parseFloat(s.textIndent), left: el.getAttribute('data-indent-left'), right: el.getAttribute('data-indent-right'), first: el.getAttribute('data-indent-first'), hang: el.getAttribute('data-indent-hang') };
     }, want);
     const near = (got, want, label) => { if (got == null || Math.abs(got - want) > 0.6) throw new Error(`${label} was ${got}, expected ${want}`); };
-    const dragTo = async (name, inches) => {
+    const dragTo = async (name, inches, pauseAt) => {
       const mark = page.getByRole('slider', { name, exact: true });
       const track = page.locator('.druler-track');
       const tb = await track.boundingBox(), mb = await mark.boundingBox();
@@ -2368,6 +2368,10 @@ export const moreRecipes = {
       if (!(width > 0)) throw new Error('Ruler width missing');
       await page.mouse.move(mb.x + mb.width / 2, mb.y + mb.height / 2);
       await page.mouse.down();
+      if (pauseAt != null) {
+        await page.mouse.move(tb.x + (pauseAt / width) * tb.width, mb.y + mb.height / 2, { steps: 6 });
+        await page.waitForTimeout(800);
+      }
       await page.mouse.move(tb.x + (inches / width) * tb.width, mb.y + mb.height / 2, { steps: 10 });
       await page.mouse.up();
     };
@@ -2391,6 +2395,14 @@ export const moreRecipes = {
     await armSaveWatch(page); await dragTo('Left indent', 0.5); await waitSavedAfterEdit(page);
     let got = await boxOf(text); if (!got) throw new Error('Body missing after left drag');
     near(got.ml, 48, 'Left drag margin'); if (got.left !== '0.5') throw new Error(`Stored left was ${got.left}`);
+    await editor.getByText(text, { exact: true }).click();
+    for (const name of ['Left indent', 'First-line or hanging indent', 'Right indent']) await page.getByRole('slider', { name, exact: true }).click();
+    got = await boxOf(text); if (got.left !== '0.5' || got.first || got.right || got.hang) throw new Error(`Click without movement stored ${JSON.stringify(got)}`);
+    await page.waitForTimeout(600); await editor.getByText(text, { exact: true }).click();
+    await armSaveWatch(page); await dragTo('Left indent', 1, 0.75); await waitSavedAfterEdit(page);
+    if ((await boxOf(text))?.left !== '1') throw new Error('Paused left drag did not store 1');
+    await page.waitForTimeout(600); await page.getByRole('button', { name: /Undo your last edit/ }).click();
+    await page.waitForFunction(() => [...document.querySelectorAll('[aria-label="Document"] p')].find(n => n.textContent === 'Ruler body')?.getAttribute('data-indent-left') === '0.5');
     await page.waitForTimeout(600);
     await editor.getByText(text, { exact: true }).click();
     await armSaveWatch(page); await dragTo('First-line or hanging indent', 1); await waitSavedAfterEdit(page);
@@ -2427,9 +2439,12 @@ export const moreRecipes = {
     got = await boxOf(text); if (got.left !== '1' || got.right !== '0.25' || got.first !== '0.5') throw new Error(`Reload stored ${JSON.stringify(got)}`);
     near(got.ml, 96, 'Reload left'); near(got.mr, 24, 'Reload right'); near(got.ti, 48, 'Reload first');
     const html = (await downloadNamed(page, 'File', 'Download as web page (.html)')).bytes.toString('utf8');
-    if (!html.includes('data-indent-left="1"') || !html.includes('data-indent-right="0.25"') || !html.includes('data-indent-first="0.5"') || !html.includes('margin-left: 1in') || !html.includes('margin-right: 0.25in') || !html.includes('text-indent: 0.5in')) throw new Error(`HTML ruler markup missing: ${html.slice(html.indexOf('<body'), html.indexOf('<body') + 500)}`);
+    const htmlParas = [...html.matchAll(/<p data-id="[^"]+" data-indent-left="1" data-indent-right="0.25" data-indent-first="0.5" style="margin-left: 1in; margin-right: 0.25in; text-indent: 0.5in;">(Ruler body|Second para)<\/p>/g)].map(m => m[1]);
+    if (htmlParas.join('|') !== 'Ruler body|Second para') throw new Error(`HTML ruler paragraphs were ${JSON.stringify(htmlParas)} in ${html.slice(html.indexOf('<body'), html.indexOf('</body>'))}`);
     const xml = unzipText((await downloadNamed(page, 'File', 'Download as Word (.docx)')).bytes);
-    if (!xml.includes('w:left="1440"') || !xml.includes('w:right="360"') || !xml.includes('w:firstLine="720"')) throw new Error('Word ruler indents missing');
+    const wordBody = /<w:p><w:pPr><w:ind w:left="1440" w:right="360" w:firstLine="720"\/><\/w:pPr><w:r><w:t xml:space="preserve">Ruler body<\/w:t><\/w:r><\/w:p>/.exec(xml)?.[0];
+    const wordSecond = /<w:p><w:pPr><w:ind w:left="1440" w:right="360" w:firstLine="720"\/><\/w:pPr><w:r><w:t xml:space="preserve">Second para<\/w:t><\/w:r><\/w:p>/.exec(xml)?.[0];
+    if (wordBody !== '<w:p><w:pPr><w:ind w:left="1440" w:right="360" w:firstLine="720"/></w:pPr><w:r><w:t xml:space="preserve">Ruler body</w:t></w:r></w:p>' || wordSecond !== '<w:p><w:pPr><w:ind w:left="1440" w:right="360" w:firstLine="720"/></w:pPr><w:r><w:t xml:space="preserve">Second para</w:t></w:r></w:p>') throw new Error(`Word ruler paragraphs were ${JSON.stringify({ wordBody, wordSecond })}`);
     if ((await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'set_page', input: { size: 'A4', margin: 0.75 } }] } })).status !== 200) throw new Error('A4 setup failed');
     await page.waitForFunction(() => document.querySelector('.druler-w')?.textContent === '6.77 in');
     await caption('Hide the ruler and confirm the indented paragraph stays');
