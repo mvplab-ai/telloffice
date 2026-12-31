@@ -1755,6 +1755,10 @@ export const moreRecipes = {
     if (sneak.status === 200 || JSON.stringify(sneak.body).includes('TOP-SECRET-CELL')) throw new Error(`Cross-file link was allowed: ${sneak.status} ${JSON.stringify(sneak.body)}`);
     const listed = await api(state, `/tabs/${slidesTab}/slides`, { headers: key });
     if (JSON.stringify(listed.body).includes('TOP-SECRET-CELL')) throw new Error('GET slides leaked the other file');
+    const added = await api(state, `/tabs/${slidesTab}/changes`, { json: { changes: [{ tool: 'add_element', input: { slide: 1, kind: 'table', x: 80, y: 40, w: 240, h: 80, from_tab: budget.id, from_range: 'A1:B2' } }] } });
+    const part = /\[(el_\w+)\]/.exec(added.body.results?.[0]?.message ?? '')?.[1];
+    const moved = part && await api(state, `/tabs/${slidesTab}/changes`, { json: { changes: [{ tool: 'update_element', input: { id: part, from_range: 'A1' } }] } });
+    if (added.status !== 200 || !moved || moved.status !== 200) throw new Error(`Same-file /changes failed: ${added.status} ${moved && moved.status}`);
   },
 
   async 'sheets-filter-header'({ page, state, caption }) {

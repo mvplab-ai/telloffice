@@ -53,7 +53,7 @@ export function fromOf(v: unknown): Part['from'] | undefined {
 }
 export const LINK_ROWS = 12, LINK_COLS = 8;
 export type RangeRead = (from: NonNullable<Part['from']>, slides: Y.Doc) => string[][];
-export type TabCheck = (tab: string, slides: Y.Doc) => boolean;
+export type TabCheck = (tab: string, slides?: Y.Doc) => boolean;
 let readRange: RangeRead | null = null, tabOk: TabCheck | null = null;
 /** The browser and the server give the reader that turns a link into the cells as the sheet shows them. */
 export function bindRangeReader(fn: RangeRead | null): void { readRange = fn; }

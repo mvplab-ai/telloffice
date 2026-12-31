@@ -16,7 +16,7 @@ import { openDb } from './db.ts';
 import { Vault } from './secret.ts';
 import { Store } from './store.ts';
 import { attachSync, createSync } from './sync.ts';
-import { RunManager } from './runs.ts';
+import { RunManager, slidesTab } from './runs.ts';
 import { Assets } from './assets.ts';
 import { Connect, type ConnectUrls } from './connect.ts';
 import { createApp } from './app.ts';
@@ -41,23 +41,23 @@ export async function startServer(o: ServerOptions): Promise<Running> {
   // The page names its script and style files by their contents, so it changes whenever the browser app is rebuilt.
   const index = o.webDir && existsSync(join(o.webDir, 'index.html')) ? readFileSync(join(o.webDir, 'index.html'), 'utf8') : null;
   const build = index ? createHash('sha1').update(index).digest('hex').slice(0, 12) : 'dev';
-  const tabOfDoc = new WeakMap<Y.Doc, string>();
-  const docFor = (tabId: string): Y.Doc | null => {
+  const loadDoc = (tabId: string): Y.Doc | null => {
     const live = sync.documents.get(tabId);
-    if (live) { tabOfDoc.set(live, tabId); return live; }
+    if (live) return live;
     const state = store.loadDocument(tabId);
     if (!state) return null;
-    const doc = new Y.Doc(); Y.applyUpdate(doc, state); tabOfDoc.set(doc, tabId);
+    const doc = new Y.Doc(); Y.applyUpdate(doc, state);
     return doc;
   };
-  const sameFileSheet = (tab: string, slides: Y.Doc) => {
-    const here = tabOfDoc.get(slides) ?? [...sync.documents].find(([, d]) => d === slides)?.[0], a = here && store.getTab(here), b = store.getTab(tab);
+  const docFor = (tabId: string): Y.Doc | null => { slidesTab.enterWith(tabId); return loadDoc(tabId); };
+  const sameFileSheet = (tab: string) => {
+    const here = slidesTab.getStore(), a = here && store.getTab(here), b = store.getTab(tab);
     return !!(a && b && b.format === 'sheet' && a.fileId === b.fileId);
   };
   bindTabCheck(sameFileSheet);
-  bindRangeReader((from, slides) => {
-    if (!sameFileSheet(from.tab, slides)) return [['This sheet tab is missing.']];
-    const book = docFor(from.tab);
+  bindRangeReader(from => {
+    if (!sameFileSheet(from.tab)) return [['This sheet tab is missing.']];
+    const book = loadDoc(from.tab);
     if (!book) return [['This sheet tab is missing.']];
     const id = findSheet(book, from.sheet || null);
     if (!id) return [['This sheet is missing.']];
@@ -72,8 +72,8 @@ export async function startServer(o: ServerOptions): Promise<Running> {
   for (const id of store.tabsWithoutThumb()) {
     const tab = store.getTab(id), kit = tab && kitFor(tab.format), state = store.loadDocument(id);
     if (!kit || !state) continue;
-    const doc = new Y.Doc(); Y.applyUpdate(doc, state); tabOfDoc.set(doc, id);
-    store.setThumb(id, saved(kit, doc).thumb);
+    const doc = new Y.Doc(); Y.applyUpdate(doc, state);
+    slidesTab.run(id, () => store.setThumb(id, saved(kit, doc).thumb));
   }
   const app = createApp({ store, runs, modelFor, demo, version: VERSION, build, assets: new Assets(dataDir), connect, docFor, password: o.password, origins: o.origins, hosts: o.hosts, clientDocument: o.clientDocument });
 

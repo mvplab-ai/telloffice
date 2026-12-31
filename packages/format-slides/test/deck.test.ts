@@ -269,14 +269,16 @@ describe('a table that follows a sheet', () => {
 
   it('stores the link, shows the cells as the sheet shows them, and keeps older decks working', async () => {
     const doc = blank(slidesKit), slide = addSlide(doc, 'blank');
-    const added = run(doc, 'add_element', { slide: slide.id, kind: 'table', x: 80, y: 80, w: 400, h: 160, from_tab: tab, from_range: 'A1:B2' });
-    expect(added.ok, added.message).toBe(true);
+    const trial = new Y.Doc(); Y.applyUpdate(trial, Y.encodeStateAsUpdate(doc));
+    const added = run(trial, 'add_element', { slide: slide.id, kind: 'table', x: 80, y: 80, w: 400, h: 160, from_tab: tab, from_range: 'A1:B2' });
+    expect(added.ok, added.message).toBe(true); Y.applyUpdate(doc, Y.encodeStateAsUpdate(trial)); trial.destroy();
     const id = /\[(el_\w+)\]/.exec(added.message)![1]!;
     expect(findPart(doc, id)!.part.from).toEqual({ tab, sheet: '', range: 'A1:B2' });
     expect(getSlide(doc, slide.id)!.parts.find(p => p.id === id)!.rows).toEqual([['Item', 'Cost'], ['Tea', '$4.00']]);
     expect(run(doc, 'read_slides', {}).message).toContain(`from tab ${tab} sheet first A1:B2`);
     expect(run(doc, 'read_slides', {}).message).toContain('Tea | $4.00');
-    expect(run(doc, 'update_element', { id, from_range: 'A1:B3' }).ok).toBe(true);
+    const again = new Y.Doc(); Y.applyUpdate(again, Y.encodeStateAsUpdate(doc));
+    expect(run(again, 'update_element', { id, from_range: 'A1:B3' }).ok).toBe(true); Y.applyUpdate(doc, Y.encodeStateAsUpdate(again)); again.destroy();
     expect(getSlide(doc, slide.id)!.parts.find(p => p.id === id)!.rows).toEqual([['Item', 'Cost'], ['Cake', '$9.00'], ['Pie', '$3.00']]);
     const pptx = strFromU8(unzipSync(await toPptx(doc, { asset: async () => null, saveAsset: async () => '' }))['ppt/slides/slide1.xml']!);
     expect(pptx).toContain('Cake');
