@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { applyTool, blank, fromTemplate } from '@telloffice/kernel/kit';
 import { FONTS } from '@telloffice/kernel/look';
-import { H, LAYOUTS, THEMES, W, addPart, addSlide, applyContent, bindRangeReader, bindTabCheck, contentOf, drawSlide, findPart, fitText, fromOf, getSlide, getSlides, outline, parseText, plainText, preview, shownParts, slideIds, slidesKit, themeId, themeOf, thumb, updatePart, type Content } from '../src/index.ts';
+import { H, LAYOUTS, THEMES, W, addPart, addSlide, applyContent, bindChartReader, bindRangeReader, bindTabCheck, contentOf, drawSlide, findPart, fitText, fromOf, getSlide, getSlides, outline, parseText, plainText, preview, shownParts, slideIds, slidesKit, themeId, themeOf, thumb, updatePart, type Content } from '../src/index.ts';
 import { toPptx } from '../src/pptx.ts';
 import { strFromU8, unzipSync } from 'fflate';
 
@@ -297,5 +297,61 @@ describe('a table that follows a sheet', () => {
     expect(getSlide(doc, slide.id)!.parts.some(p => p.rows?.[0]?.[0] === 'This sheet tab is missing.')).toBe(true);
     expect(getSlides(doc).some(s => s.parts.some(p => p.rows?.[0]?.[0] === 'SECRET'))).toBe(false);
     expect(getSlide(doc, slide.id)!.parts.some(p => p.kind === 'table' && p.rows?.[0]?.[0] === 'Keep')).toBe(true);
+  });
+});
+
+describe('a chart that follows a sheet', () => {
+  const tab = 't_sheet0001';
+  beforeEach(() => {
+    bindTabCheck(id => id === tab);
+    bindChartReader((from, type) => {
+      if (from.tab !== tab) return { svg: '<svg></svg>', summary: 'SECRET' };
+      if (from.range === 'A1:B3') return { svg: `<svg><text>Tea</text><text>4</text><text>${type}</text></svg>`, summary: `It draws 1 series over 2 points: Tea 4, Cake 9. ${type}` };
+      if (from.range === 'A1:B4') return { svg: '<svg><text>Pie</text><text>12</text></svg>', summary: 'It draws 1 series over 3 points: Tea 4, Cake 9, Pie 12.' };
+      if (from.range === 'Z1:Z1') return { svg: '<svg><text>Nothing to draw yet: Z1:Z1 is empty.</text></svg>', summary: 'Nothing to draw yet: Z1:Z1 is empty.' };
+      if (from.range === 'A1:B2') return { svg: '<svg><text>A1:B2 has no numbers to draw.</text></svg>', summary: 'A1:B2 has no numbers to draw.' };
+      if (from.range === 'A1:Z80') return { svg: '<svg><text>only the first 5000 of 8000 points are drawn</text></svg>', summary: 'Note: only the first 5000 of 8000 points are drawn.' };
+      return { svg: '<svg><text>This range is not valid.</text></svg>', summary: 'This range is not valid.' };
+    });
+  });
+  afterEach(() => { bindChartReader(null); bindTabCheck(null); });
+
+  it('stores the link and type, shows the current values, and keeps older decks working', async () => {
+    const doc = blank(slidesKit), slide = addSlide(doc, 'blank');
+    const trial = new Y.Doc(); Y.applyUpdate(trial, Y.encodeStateAsUpdate(doc));
+    const added = run(trial, 'add_element', { slide: slide.id, kind: 'chart', x: 80, y: 80, w: 400, h: 240, from_tab: tab, from_range: 'A1:B3', chart: 'bar' });
+    expect(added.ok, added.message).toBe(true); Y.applyUpdate(doc, Y.encodeStateAsUpdate(trial)); trial.destroy();
+    const id = /\[(el_\w+)\]/.exec(added.message)![1]!;
+    expect(findPart(doc, id)!.part.from).toEqual({ tab, sheet: '', range: 'A1:B3' });
+    expect(findPart(doc, id)!.part.chart).toBe('bar');
+    expect(getSlide(doc, slide.id)!.parts.find(p => p.id === id)!.alt).toContain('Tea 4, Cake 9');
+    expect(run(doc, 'read_slides', {}).message).toContain(`from tab ${tab} sheet first A1:B3`);
+    expect(run(doc, 'read_slides', {}).message).toContain('bar');
+    expect(run(doc, 'read_slides', {}).message).toContain('Tea 4, Cake 9');
+    const again = new Y.Doc(); Y.applyUpdate(again, Y.encodeStateAsUpdate(doc));
+    expect(run(again, 'update_element', { id, from_range: 'A1:B4', chart: 'line' }).ok).toBe(true); Y.applyUpdate(doc, Y.encodeStateAsUpdate(again)); again.destroy();
+    expect(findPart(doc, id)!.part.chart).toBe('line');
+    expect(getSlide(doc, slide.id)!.parts.find(p => p.id === id)!.alt).toContain('Pie 12');
+    const pptx = unzipSync(await toPptx(doc, { asset: async () => null, saveAsset: async () => '' }));
+    expect(strFromU8(pptx['ppt/slides/slide1.xml']!)).toContain('Pie 12');
+    expect(strFromU8(pptx['ppt/media/chart1.svg']!)).toContain('Pie');
+    expect(run(doc, 'update_element', { id, unlink: true }).ok).toBe(true);
+    expect(findPart(doc, id)!.part.from).toBeUndefined();
+    expect(findPart(doc, id)!.part.url).toContain('Pie');
+    expect(run(doc, 'add_element', { slide: slide.id, kind: 'chart', x: 1, y: 1, w: 10, h: 10, from_tab: 't_otherfile1', from_range: 'A1:B3' }).message).toContain('sheet tab of this file');
+    addPart(doc, slide.id, { kind: 'chart', x: 20, y: 200, w: 200, h: 80, chart: 'column', from: { tab: 't_otherfile1', sheet: '', range: 'A1:B3' } });
+    expect(getSlide(doc, slide.id)!.parts.some(p => p.alt === 'This sheet tab is missing.')).toBe(true);
+    expect(getSlides(doc).some(s => s.parts.some(p => (p.alt ?? '').includes('SECRET') || (p.url ?? '').includes('SECRET')))).toBe(false);
+    expect(run(doc, 'add_element', { slide: slide.id, kind: 'chart', x: 40, y: 40, w: 200, h: 120, from_tab: tab, from_range: 'Z1:Z1' }).ok).toBe(true);
+    expect(run(doc, 'read_slides', {}).message).toContain('Z1:Z1 is empty');
+    expect(run(doc, 'add_element', { slide: slide.id, kind: 'chart', x: 40, y: 180, w: 200, h: 120, from_tab: tab, from_range: 'A1:B2' }).ok).toBe(true);
+    expect(run(doc, 'read_slides', {}).message).toContain('no numbers to draw');
+    expect(run(doc, 'add_element', { slide: slide.id, kind: 'chart', x: 40, y: 320, w: 200, h: 120, from_tab: tab, from_range: 'A1:Z80' }).ok).toBe(true);
+    expect(run(doc, 'read_slides', {}).message).toContain('only the first 5000 of 8000 points are drawn');
+    const raw = (doc.getMap('deck').get('slides') as Y.Map<Y.Map<unknown>>).get(slide.id)!.get('parts') as Y.Map<Record<string, unknown>>;
+    raw.set('el_oldch', { id: 'el_oldch', kind: 'chart', x: 10, y: 10, w: 100, h: 40, chart: 'nope', from: { tab: 1, range: 'nope' } });
+    ((doc.getMap('deck').get('slides') as Y.Map<Y.Map<unknown>>).get(slide.id)!.get('z') as Y.Array<string>).push(['el_oldch']);
+    expect(getSlide(doc, slide.id)!.parts.find(p => p.id === 'el_oldch')!.alt).toBe('This chart type is not known.');
+    expect(getSlide(doc, slide.id)!.parts.some(p => p.kind === 'table' || p.role === 'title' || p.kind === 'chart')).toBe(true);
   });
 });

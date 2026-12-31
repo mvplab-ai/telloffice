@@ -15,6 +15,7 @@ export function partLine(p: Part, full = false): string {
   const holds = p.kind === 'text' ? (full ? `\n${(p.text ?? '').split('\n').map(l => `      ${l}`).join('\n')}` : ` ${cut(oneLine(p.text), 200)}`)
     : p.kind === 'image' ? (p.url ? ` a picture${p.alt ? ` (${p.alt})` : ''}` : ` no picture yet${p.alt ? ` (wanted: ${p.alt})` : ''}`)
     : p.kind === 'table' ? ` ${(p.rows ?? []).length} rows: ${cut((p.rows ?? []).map(r => r.join(' | ')).join(' / '), full ? 4000 : 200)}${p.from ? ` (from tab ${p.from.tab} sheet ${p.from.sheet || 'first'} ${p.from.range})` : ''}`
+    : p.kind === 'chart' ? ` ${p.chart ?? 'column'}${p.from ? ` from tab ${p.from.tab} sheet ${p.from.sheet || 'first'} ${p.from.range}` : ''}${p.alt ? `. ${cut(p.alt, full ? 4000 : 200)}` : ''}`
     : p.text ? ` ${cut(oneLine(p.text), 80)}` : '';
   return `${name} [${p.id}]${p.role && !full ? '' : ` ${box(p)}`}:${holds}`;
 }

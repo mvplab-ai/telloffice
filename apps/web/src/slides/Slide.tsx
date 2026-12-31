@@ -16,6 +16,9 @@ export const textStyle = (d: Drawn): CSSProperties => ({ color: d.color, fontFam
 
 /** What is inside the box of a part. The box itself (its place and size) belongs to the caller. */
 export function PartBody({ d, line, hint = true }: { d: Drawn; line: string; hint?: boolean }) {
+  if (d.kind === 'chart') {
+    return <div className="sl-chart" role="img" aria-label={d.alt || 'Chart'} style={{ width: '100%', height: '100%', overflow: 'hidden' }} dangerouslySetInnerHTML={{ __html: d.url ?? '' }} />;
+  }
   if (d.kind === 'image') {
     return d.url
       ? <img src={d.url} alt={d.alt} draggable={false} style={{ width: '100%', height: '100%', objectFit: d.fit, display: 'block' }} />

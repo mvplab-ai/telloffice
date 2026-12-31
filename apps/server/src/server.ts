@@ -10,8 +10,8 @@ import type { Provider } from '@telloffice/kernel';
 import { languageModel, chatgptModel } from '@telloffice/agent';
 import * as Y from 'yjs';
 import { kitFor, saved } from './formats.ts';
-import { bindRangeReader, bindTabCheck, LINK_COLS, LINK_ROWS } from '@telloffice/format-slides';
-import { calcFor, findSheet, parseRange, shown } from '@telloffice/format-sheet';
+import { bindChartReader, bindRangeReader, bindTabCheck, chartNotice, LINK_COLS, LINK_ROWS } from '@telloffice/format-slides';
+import { calcFor, chartSummary, drawChart, findSheet, parseRange, readChart, sceneSvg, shown } from '@telloffice/format-sheet';
 import { openDb } from './db.ts';
 import { Vault } from './secret.ts';
 import { Store } from './store.ts';
@@ -68,6 +68,22 @@ export async function startServer(o: ServerOptions): Promise<Running> {
     if (rows.every(r => r.every(c => c === ''))) return [['This range is empty.']];
     if (rect.r1 > r1 || rect.c1 > c1) rows.push([`A table shows ${LINK_ROWS} rows and ${LINK_COLS} columns at most.`]);
     return rows;
+  });
+  bindChartReader((from, type, _slides, w, h) => {
+    const box = { w: Math.max(120, Math.round(w)), h: Math.max(90, Math.round(h)) };
+    const miss = (text: string) => ({ svg: chartNotice(text, box.w, box.h), summary: text });
+    if (!sameFileSheet(from.tab)) return miss('This sheet tab is missing.');
+    const book = loadDoc(from.tab);
+    if (!book) return miss('This sheet tab is missing.');
+    const id = findSheet(book, from.sheet || null);
+    if (!id) return miss('This sheet is missing.');
+    if (!parseRange(from.range)) return miss('This range is not valid.');
+    const d = { type, range: from.range, x: 0, y: 0, w: box.w, h: box.h };
+    const read = readChart(book, id, d, calcFor(book));
+    let svg = sceneSvg(drawChart(d, read, box));
+    if (read.notes.length) svg = svg.replace('</svg>', `<text x="8" y="${box.h - 6}" font-size="10" fill="#6B6A63">${read.notes.join('; ').replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></svg>`);
+    const values = read.problem ? '' : ` ${read.series.map(s => `${s.name}: ${s.values.map((v, i) => `${read.categories[i]}=${v ?? ''}`).join(', ')}`).join('; ')}`;
+    return { svg, summary: `${chartSummary(d, read)}${values}` };
   });
   for (const id of store.tabsWithoutThumb()) {
     const tab = store.getTab(id), kit = tab && kitFor(tab.format), state = store.loadDocument(id);
