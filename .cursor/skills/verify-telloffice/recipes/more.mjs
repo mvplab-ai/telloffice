@@ -1934,4 +1934,55 @@ export const moreRecipes = {
     if (kept !== 'Amount due') throw new Error(`A1 after reload was ${kept}`);
     await assertClear('reload');
   },
+
+  async 'docs-check'({ page, state, caption }) {
+    const boxes = () => page.locator('[aria-label="Document"] ul[data-check="list"] input[type="checkbox"]');
+    const states = async () => boxes().evaluateAll(els => els.map(el => el.checked));
+    await caption('Make a checklist by hand and tick Buy milk');
+    const made = await api(state, '/files', { json: { name: 'Checklist', format: 'doc' } });
+    if (made.status !== 201) throw new Error(`Create file status ${made.status}`);
+    const tab = made.body.tabs[0].id;
+    await page.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
+    const editor = page.getByLabel('Document'); await editor.click();
+    await armSaveWatch(page); await page.keyboard.type('Buy milk'); await waitSavedAfterEdit(page);
+    await page.getByRole('button', { name: /^Checklist/ }).click(); await boxes().first().waitFor();
+    if (await boxes().count() !== 1) throw new Error(`Hand checklist box count was ${await boxes().count()}`);
+    await page.waitForTimeout(600); await armSaveWatch(page); await boxes().first().click(); await waitSavedAfterEdit(page);
+    await page.keyboard.press('Enter'); await armSaveWatch(page); await page.keyboard.type('Call Sam'); await waitSavedAfterEdit(page);
+    const hand = await states();
+    if (hand.join() !== 'true,false') throw new Error(`Hand ticks were ${JSON.stringify(hand)}`);
+    await caption('Insert a checklist through the agent and tick Pack bag');
+    const inserted = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'insert_blocks', input: { after: 'end', blocks: [{ type: 'checklist', items: ['[ ] Pack bag', '[x] Book train'] }] } }] } });
+    if (inserted.status !== 200) throw new Error(`insert_blocks status ${inserted.status}`);
+    const listed = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'read_document', input: {} }] } });
+    const listing = listed.body.results?.[0]?.message ?? '';
+    if (!listing.includes('checklist:') || !listing.includes('[ ] Pack bag') || !listing.includes('[x] Book train')) throw new Error(`read_document was ${JSON.stringify(listing)}`);
+    const parts = (await api(state, `/tabs/${tab}/parts`)).body.parts;
+    const check = parts.find(p => p.type === 'checklist' && (p.items ?? []).includes('[ ] Pack bag'));
+    if (!check) throw new Error(`Agent checklist missing: ${JSON.stringify(parts)}`);
+    const ticked = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'replace_block', input: { id: check.id, block: { type: 'checklist', items: ['[x] Pack bag', '[x] Book train'] } } }] } });
+    if (ticked.status !== 200) throw new Error(`replace_block status ${ticked.status}`);
+    await page.getByText('Pack bag', { exact: true }).waitFor();
+    await caption('Reload and confirm every box, then check Markdown and HTML');
+    await page.reload({ waitUntil: 'networkidle' });
+    await editor.waitFor();
+    const after = await states();
+    if (after.join() !== 'true,false,true,true') throw new Error(`Reload ticks were ${JSON.stringify(after)}`);
+    const md = (await downloadNamed(page, 'File', 'Download as Markdown (.md)')).bytes.toString('utf8');
+    if (md !== '- [x] Buy milk\n- [ ] Call Sam\n\n- [x] Pack bag\n- [x] Book train\n') throw new Error(`Markdown was ${JSON.stringify(md)}`);
+    const html = (await downloadNamed(page, 'File', 'Download as web page (.html)')).bytes.toString('utf8');
+    const marks = [...html.matchAll(/data-checked="(true|false)"/g)].map(m => m[1]);
+    if (!html.includes('data-check="list"') || marks.join() !== 'true,false,true,true') throw new Error(`HTML ticks were ${JSON.stringify(marks)}`);
+    const txt = (await downloadNamed(page, 'File', 'Download as plain text (.txt)')).bytes.toString('utf8');
+    if (txt !== '[x] Buy milk\n[ ] Call Sam\n\n[x] Pack bag\n[x] Book train') throw new Error(`Plain text was ${JSON.stringify(txt)}`);
+    const plain = await api(state, '/files', { json: { name: 'Rule bounds', format: 'doc' } });
+    await page.goto(`${state.url}/f/${plain.body.id}`, { waitUntil: 'networkidle' });
+    const ed = page.getByLabel('Document'); await ed.click();
+    await page.locator('#tstyle').selectOption('1'); await page.keyboard.type('[ ] Plan');
+    if (await ed.locator('h1').getByText('[ ] Plan', { exact: true }).count() !== 1 || await boxes().count()) throw new Error('Heading changed');
+    await page.keyboard.press('Enter'); await page.locator('#tstyle').selectOption('p');
+    await page.getByRole('button', { name: 'Numbered list' }).click();
+    await page.keyboard.type('First'); await page.keyboard.press('Enter'); await page.keyboard.type('[ ] Second');
+    if (await ed.locator('ol li').count() !== 2 || await ed.locator('ol').getByText('[ ] Second', { exact: true }).count() !== 1 || await boxes().count()) throw new Error('Numbered list changed');
+  },
 };

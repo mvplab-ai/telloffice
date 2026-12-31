@@ -20,7 +20,7 @@ import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { api, download, go } from './lib.ts';
 import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, type MenuItem } from './ui.tsx';
 import type { ViewProps } from './views.tsx';
-import { DocImage, DocRule, NoteMarks, TableParts, TablePicker, insertImages, insertPageBreak, insertTable, notices, pickImage, plainDownload, showNotes } from './doc/parts.tsx';
+import { CheckKeys, DocBulletList, DocImage, DocListItem, DocRule, NoteMarks, TableParts, TablePicker, bindCheckDoc, inChecklist, insertImages, insertPageBreak, insertTable, notices, pickImage, plainDownload, showNotes, tickCurrent, toBullets, toggleChecklist } from './doc/parts.tsx';
 import { FindBar, FindMarks } from './doc/find.tsx';
 import './doc/doc.css';
 
@@ -248,6 +248,7 @@ function Menus({ editor, doc, view, tabId, onComment, onFind, onPage }: { editor
     }));
     const setup = readPage(doc);
     const sheet = pageHtmlCss(setup) || 'body{max-width:6.5in;margin:1in auto;padding:0 24px;font:12pt/1.5 Georgia,serif;color:#222}';
+    const checks = 'ul[data-check=list]{list-style:none;padding-left:0}ul[data-check=list] li{display:flex;gap:.5em;align-items:flex-start}ul[data-check=list] input{margin-top:.35em}';
     let face = '';
     if (!pageIsDefault(setup)) {
       for (const sheetRules of document.styleSheets) {
@@ -264,7 +265,7 @@ function Menus({ editor, doc, view, tabId, onComment, onFind, onPage }: { editor
         }
       }
     }
-    return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${fileName().replace(/[<&]/g, '')}</title><style>${face}${sheet}h1{font-size:26pt;line-height:1.2}h2{font-size:17pt}h3{font-size:13.5pt}blockquote{margin-left:0;padding-left:14px;border-left:2px solid #ccc;color:#555}table{border-collapse:collapse;width:100%;margin:1em 0}td,th{border:1px solid #aaa;padding:6px 9px;text-align:left;vertical-align:top}th{background:#f3f2ec}td p,th p{margin:0}figure{margin:1em 0}img{max-width:100%;height:auto}figcaption{font-size:.85em;color:#666;margin-top:.4em}[data-break=page]{break-after:page;page-break-after:always}${htmlStylesCss(readStyles(doc))}</style></head><body>\n${page.body.innerHTML}\n</body></html>\n`;
+    return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${fileName().replace(/[<&]/g, '')}</title><style>${face}${sheet}${checks}h1{font-size:26pt;line-height:1.2}h2{font-size:17pt}h3{font-size:13.5pt}blockquote{margin-left:0;padding-left:14px;border-left:2px solid #ccc;color:#555}table{border-collapse:collapse;width:100%;margin:1em 0}td,th{border:1px solid #aaa;padding:6px 9px;text-align:left;vertical-align:top}th{background:#f3f2ec}td p,th p{margin:0}figure{margin:1em 0}img{max-width:100%;height:auto}figcaption{font-size:.85em;color:#666;margin-top:.4em}[data-break=page]{break-after:page;page-break-after:always}${htmlStylesCss(readStyles(doc))}</style></head><body>\n${page.body.innerHTML}\n</body></html>\n`;
   };
   const word = async () => {
     try {
@@ -311,8 +312,9 @@ function Menus({ editor, doc, view, tabId, onComment, onFind, onPage }: { editor
     { label: 'Divider', icon: 'rule', run: () => c().setHorizontalRule().run() },
     { label: 'Page break', hint: key('Enter'), run: () => insertPageBreak(editor) },
     sep,
-    { label: 'Bulleted list', icon: 'ul', on: editor.isActive('bulletList'), run: () => c().toggleBulletList().run() },
+    { label: 'Bulleted list', icon: 'ul', on: editor.isActive('bulletList') && !inChecklist(editor), run: () => toBullets(editor) },
     { label: 'Numbered list', icon: 'ol', on: editor.isActive('orderedList'), run: () => c().toggleOrderedList().run() },
+    { label: 'Checklist', icon: 'check', on: inChecklist(editor), hint: key('9', true), run: () => toggleChecklist(editor) },
     { label: 'Quote', icon: 'quote', on: editor.isActive('blockquote'), run: () => c().toggleBlockquote().run() },
     { label: 'Code block', icon: 'code', on: editor.isActive('codeBlock'), run: () => c().toggleCodeBlock().run() },
   ];
@@ -331,6 +333,8 @@ function Menus({ editor, doc, view, tabId, onComment, onFind, onPage }: { editor
     sep,
     ...['', ...SPACINGS].map(v => ({ label: v ? `Line spacing ${v}` : 'Line spacing normal', on: spacing === v, run: () => setSpacing(editor, v) })),
     sep,
+    { label: 'Checklist', icon: 'check', on: inChecklist(editor), hint: key('9', true), run: () => toggleChecklist(editor) },
+    { label: 'Tick item', disabled: !inChecklist(editor), hint: key('Enter', true), run: () => tickCurrent(editor) },
     { label: 'Clear formatting', icon: 'clear', run: () => clearLook(editor) },
     sep,
     { label: `Update ${STYLE_TITLE[styleAt(editor) ?? 'normal']} to match`, disabled: !editor.isEditable || !styleAt(editor), run: () => updateStyleToMatch(editor, doc) },
@@ -423,7 +427,7 @@ export function DocThumb({ data, page }: { data: { t: string; level?: number; te
         if (l.t === 'table') return <table key={i} style={{ fontFamily: l.font }}><tbody>{(l.rows ?? []).map((r, y) => <tr key={y}>{r.map((cellText, x) => <td key={x}>{cellText}</td>)}</tr>)}</tbody></table>;
         if (l.t === 'image') return <div key={i} className="img" />;
         if (l.t === 'heading') return <div key={i} className={`h${l.level ?? 1}`} style={style}>{l.text}</div>;
-        if (l.t === 'bullet_list' || l.t === 'numbered_list') return <div key={i} className="li" style={style}>{l.text.split('\n').map((x, n) => `${l.t === 'numbered_list' ? `${n + 1}.` : '•'} ${x}`).join('\n')}</div>;
+        if (l.t === 'bullet_list' || l.t === 'numbered_list' || l.t === 'checklist') return <div key={i} className="li" style={style}>{l.text.split('\n').map((x, n) => `${l.t === 'numbered_list' ? `${n + 1}.` : l.t === 'checklist' ? '' : '•'} ${x}`).join('\n')}</div>;
         return <p key={i} className={l.t === 'quote' ? 'q' : undefined} style={style}>{l.text}</p>;
       })}
     </div>
@@ -440,8 +444,8 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
   }, [doc]);
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ undoRedo: false, trailingNode: false, horizontalRule: false, link: { openOnClick: false, autolink: true } }),
-      DocRule,
+      StarterKit.configure({ undoRedo: false, trailingNode: false, horizontalRule: false, bulletList: false, listItem: false, link: { openOnClick: false, autolink: true } }),
+      DocBulletList, DocListItem, CheckKeys, DocRule,
       Collaboration.configure({ document: doc, field: 'default' }),
       UniqueID.configure({ types: ID_NODES, attributeName: 'id', generateID: () => blockId(), filterTransaction: tr => !isChangeOrigin(tr) }),
       TextStyleKit.configure({ lineHeight: false }), // line spacing belongs to the paragraph, as in Word; see LineSpacing
@@ -454,6 +458,7 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
     shouldRerenderOnTransaction: true,
   }, [doc]);
   useEffect(() => { onEditor(editor); return () => onEditor(null); }, [editor, onEditor]);
+  useEffect(() => { if (editor) bindCheckDoc(editor, doc); }, [editor, doc]);
   useEffect(() => { if (editor && doc.share.has(PAGE_ROOT)) trackPage(editor, doc); }, [editor, doc]);
   return (
     <>
@@ -533,8 +538,9 @@ export function Toolbar({ editor, doc, view, onComment, onFind }: { editor: Edit
       <B n="alignj" label="Justify" on={align === 'justify'} run={() => c().setTextAlign('justify').run()} />
       <Pop icon="spacing" label="Line spacing">{close => <div className="col">{[['', 'Normal'], ...SPACINGS.map(v => [v, v])].map(([v, name]) => <button key={v} type="button" className={`mi${spacing === v ? ' on' : ''}`} onMouseDown={e => e.preventDefault()} onClick={() => { setSpacing(editor, v!); close(); }}>{name}</button>)}</div>}</Pop>
       <span className="sep" />
-      <B n="ul" label="Bulleted list" on={editor.isActive('bulletList')} run={() => c().toggleBulletList().run()} />
+      <B n="ul" label="Bulleted list" on={editor.isActive('bulletList') && !inChecklist(editor)} run={() => toBullets(editor)} />
       <B n="ol" label="Numbered list" on={editor.isActive('orderedList')} run={() => c().toggleOrderedList().run()} />
+      <B n="check" label={`Checklist (${key('9', true)})`} on={inChecklist(editor)} run={() => toggleChecklist(editor)} />
       <span className="sep" />
       <Pop icon="table" label="Insert a table" width={196}>{close => <TablePicker onPick={(rows, cols) => { insertTable(editor, rows, cols, doc); close(); }} />}</Pop>
       <B n="image" label="Insert a picture from this computer" run={() => pickImage(f => { void insertImages(editor, [f]); })} />
