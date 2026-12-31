@@ -1344,6 +1344,10 @@ export const moreRecipes = {
 
   async 'docs-break'({ page, state, caption }) {
     const marker = () => page.locator('[aria-label="Document"] hr[data-break="page"]');
+    try { execFileSync('pdftotext', ['-v'], { stdio: 'ignore' }); } catch {
+      try { execFileSync('sudo', ['apt-get', 'install', '-y', 'poppler-utils'], { stdio: 'ignore' }); }
+      catch { execFileSync('apt-get', ['install', '-y', 'poppler-utils'], { stdio: 'ignore' }); }
+    }
     const pagesOf = raw => {
       const dir = mkdtempSync(join(tmpdir(), 'telloffice-break-')), pdf = join(dir, 'page.pdf'), txt = join(dir, 'page.txt');
       writeFileSync(pdf, raw);
