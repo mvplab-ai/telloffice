@@ -287,13 +287,7 @@ Builds slides from a doc tab of the same file. The answer has the status 201 and
 | `from_tab` | Text, optional | The id of the doc tab. Leave out to use this tab when it is a doc, or the only doc tab of the file. |
 | `into_tab` | Text, optional | The id of a slides tab of this file. Leave out to make a new slides tab. |
 
-The first Title or Heading 1, or else the tab name, is the title slide. Each later Heading 1 starts a slide, or each Heading 2 when there is no Heading 1. Paragraphs and list items become bullets. Nested items stay nested. A picture or a table becomes its own slide. A long section continues on the next slide.
-
-| Error | Status |
-| --- | --- |
-| "That tab does not exist." | 404 |
-| "This doc is empty. There is nothing to put on slides." | 400 |
-| "A deck can only be made from a doc tab of this file." | 400 |
+The first Title or Heading 1, or else the tab name, is the title slide. Each later Heading 1 starts a slide, or each Heading 2 when there is no Heading 1. A long section continues on the next slide. An empty doc or a doc of another file is refused.
 
 ## Open and download
 

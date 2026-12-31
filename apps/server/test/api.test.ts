@@ -452,14 +452,7 @@ describe('a deck from a doc', () => {
     const tab = file.tabs[0]!.id;
     const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), ch => ch.charCodeAt(0));
     const pic = await (await fetch(`${server.url}/api/assets`, { method: 'POST', headers: { 'content-type': 'image/png' }, body: png })).json() as { url: string };
-    await api(`/tabs/${tab}/parts`, { method: 'POST', json: { parts: [
-      { type: 'heading', level: 1, text: 'Spring plan' },
-      { type: 'heading', level: 1, text: 'Goals' },
-      { type: 'paragraph', text: 'Plant more' },
-      { type: 'bullet_list', items: ['Water', '  Daily'] },
-      { type: 'image', url: pic.url, alt: 'Beds', caption: 'North beds' },
-      { type: 'table', rows: [['Item', 'Cost'], ['Tea', '4']], header: true },
-    ] } });
+    await api(`/tabs/${tab}/parts`, { method: 'POST', json: { parts: [{ type: 'heading', level: 1, text: 'Spring plan' }, { type: 'heading', level: 1, text: 'Goals' }, { type: 'paragraph', text: 'Plant more' }, { type: 'bullet_list', items: ['Water', '  Daily'] }, { type: 'image', url: pic.url, alt: 'Beds', caption: 'North beds' }, { type: 'table', rows: [['Item', 'Cost'], ['Tea', '4']], header: true }] } });
     const before = (await api<{ parts: Part[] }>(`/tabs/${tab}/parts`)).body.parts;
     const made = await api<{ file: FileSummary; tab: { id: string }; message: string }>(`/tabs/${tab}/deck-from-doc`, { method: 'POST', json: {} });
     expect(made.status).toBe(201);
@@ -499,6 +492,21 @@ describe('a deck from a doc', () => {
     for (let i = 0; i < 40 && (await api<Run>(`/runs/${run.id}`)).body.status === 'running'; i++) await settle(50);
     expect((await api<Run>(`/runs/${run.id}`)).body).toMatchObject({ status: 'done', summary: 'Made a deck from the doc.' });
     expect((await api<FileSummary>(`/files/${file.id}`)).body.tabs.filter(t => t.format === 'slides').length).toBeGreaterThanOrEqual(3);
+  });
+  it('lets the demo model make a deck from a doc without writing into the doc', async () => {
+    const data = mkdtempSync(join(tmpdir(), 'telloffice-demo-deck-')), s = await startServer({ dataDir: data, port: 0, demo: true }), get = caller(() => s.url);
+    await get('/providers', { method: 'POST', json: { kind: 'mock', label: 'Demo', model: 'scripted' } });
+    const file = (await get<FileSummary>('/files', { method: 'POST', json: { name: 'Demo deck', format: 'doc' } })).body, tab = file.tabs[0]!.id;
+    await get(`/tabs/${tab}/parts`, { method: 'POST', json: { parts: [{ type: 'heading', level: 1, text: 'Spring plan' }, { type: 'paragraph', text: 'Plant more' }] } });
+    const before = (await get<{ parts: Part[] }>(`/tabs/${tab}/parts`)).body.parts;
+    const run = (await get<Run>(`/tabs/${tab}/runs`, { method: 'POST', json: { instruction: 'make a deck from this doc' } })).body;
+    for (let i = 0; i < 40 && (await get<Run>(`/runs/${run.id}`)).body.status === 'running'; i++) await settle(50);
+    expect((await get<Run>(`/runs/${run.id}`)).body.status).toBe('done');
+    expect((await get<{ parts: Part[] }>(`/tabs/${tab}/parts`)).body.parts).toEqual(before);
+    const decks = (await get<FileSummary>(`/files/${file.id}`)).body.tabs.filter(t => t.format === 'slides');
+    expect(decks).toHaveLength(1);
+    expect((await get<{ slides: unknown[] }>(`/tabs/${decks[0]!.id}/slides`)).body.slides.length).toBeGreaterThan(0);
+    await s.close(); rmSync(data, { recursive: true, force: true });
   });
 });
 

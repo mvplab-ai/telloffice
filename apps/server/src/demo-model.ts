@@ -18,6 +18,10 @@ export function demoModel(delayMs = 350): LanguageModel {
       const has = (name: string) => !!tools?.some(t => t.name === name);
       const call = (id: string, toolName: string, input: unknown) => ({ content: [{ type: 'tool-call' as const, toolCallId: id, toolName, input: JSON.stringify(input) }], finishReason: { unified: 'tool-calls' as const, raw: undefined }, usage, warnings: [] });
       const say = (text: string) => ({ content: [{ type: 'text' as const, text }], finishReason: { unified: 'stop' as const, raw: undefined }, usage, warnings: [] });
+      if (has('deck_from_doc') && /\b(make|turn|convert)\b/i.test(instruction) && /\bdoc\b/i.test(instruction) && /\b(slides?|deck)\b/i.test(instruction)) {
+        if (toolTurns === 0) return call('demo-1', 'deck_from_doc', {});
+        return say('Made a deck from the doc.');
+      }
       if (has('add_slide')) {
         if (toolTurns === 0) return call('demo-1', 'add_slide', { layout: 'title', title: 'Demo deck', subtitle: `You asked: ${instruction}` });
         if (toolTurns === 1) return call('demo-2', 'add_slide', { layout: 'content', title: 'This is the demo model', body: '- A fixed script wrote these slides, with no AI in it\n- Connect a real model on the Models screen\n- Use Undo to remove these slides in one step', notes: 'The demo model always writes the same two slides.' });

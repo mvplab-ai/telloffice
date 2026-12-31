@@ -18,10 +18,24 @@ function fits(layout: string, content: Content): boolean {
   const over = drawSlide(themeOf(themeId(doc)), getSlide(doc, addSlide(doc, layout, content).id)!).parts.some(p => p.over && p.role !== 'deco');
   doc.destroy(); return !over;
 }
+function pieces(title: string, line: string): string[] {
+  if (fits('content', { title, body: line })) return [line];
+  const mark = /^(\s*-\s+)/.exec(line)?.[1] ?? '', rest = line.slice(mark.length), sentences = rest.split(/(?<=[.!?])\s+/).filter(Boolean);
+  if (sentences.length > 1) return sentences.flatMap(s => pieces(title, mark + s));
+  const words = rest.split(/\s+/).filter(Boolean);
+  if (words.length > 1) {
+    const out: string[] = []; let cur = mark;
+    for (const w of words) { const next = cur === mark ? mark + w : `${cur} ${w}`; if (cur !== mark && !fits('content', { title, body: next })) { out.push(...pieces(title, cur)); cur = mark + w; } else cur = next; }
+    return cur === mark ? out : [...out, ...pieces(title, cur)];
+  }
+  const out: string[] = [];
+  for (let i = 0; i < rest.length; ) { let lo = 1, hi = rest.length - i, best = 1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (fits('content', { title, body: mark + rest.slice(i, i + mid) })) { best = mid; lo = mid + 1; } else hi = mid - 1; } out.push(mark + rest.slice(i, i + best)); i += best; }
+  return out;
+}
 function splitBody(title: string, lines: string[]): MadeSlide[] {
   const out: MadeSlide[] = []; let chunk: string[] = [];
   const push = () => { if (chunk.length) out.push({ layout: 'content', content: { title, body: chunk.join('\n') } }); chunk = []; };
-  for (const line of lines) { if (chunk.length && !fits('content', { title, body: [...chunk, line].join('\n') })) push(); chunk.push(line); }
+  for (const line of lines.flatMap(l => pieces(title, l))) { if (chunk.length && !fits('content', { title, body: [...chunk, line].join('\n') })) push(); chunk.push(line); }
   push(); return out.length ? out : [{ layout: 'content', content: { title } }];
 }
 function tableSlides(title: string, rows: string[][], header: boolean): MadeSlide[] {

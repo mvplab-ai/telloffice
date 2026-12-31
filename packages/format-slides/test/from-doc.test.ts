@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { addSlide, ensureDeck, getSlides } from '../src/deck.ts';
+import { drawSlide } from '../src/render.ts';
+import { themeOf } from '../src/themes.ts';
 import { EMPTY_DOC, slidesFromDoc, type DocBlock } from '../src/from-doc.ts';
 
 const deckOf = (blocks: DocBlock[], title = 'Plan') => {
@@ -33,5 +35,14 @@ describe('a deck from a doc', () => {
     expect(slides[0]!.parts.find(p => p.role === 'title')?.text).toBe('Garden');
     expect(slides.length).toBeGreaterThan(2);
     expect(slides.slice(1).every(s => s.parts.find(p => p.role === 'title')?.text === 'Notes')).toBe(true);
+  });
+  it('splits an 800-word paragraph, a giant sentence and a giant word so no text overflows', () => {
+    for (const text of [Array.from({ length: 800 }, (_, i) => `word${i}`).join(' '), `${Array.from({ length: 800 }, (_, i) => `word${i}`).join(' ')}.`, 'x'.repeat(4000)]) {
+      const slides = deckOf([{ type: 'heading', level: 1, text: 'Long' }, { type: 'paragraph', text }]);
+      if ('error' in slides) throw new Error(slides.error);
+      expect(slides.length).toBeGreaterThan(2);
+      expect(slides.slice(1).every(s => s.parts.find(p => p.role === 'title')?.text === 'Long')).toBe(true);
+      for (const s of slides) for (const p of drawSlide(themeOf('plain'), s).parts) expect(p.over, `${s.layout} ${p.role}`).toBe(false);
+    }
   });
 });
