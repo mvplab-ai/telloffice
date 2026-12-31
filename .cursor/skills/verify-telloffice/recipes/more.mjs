@@ -1066,6 +1066,8 @@ export const moreRecipes = {
     writeFileSync(path, fixture);
     await openHome(page, state, caption, 'Open the PowerPoint fixture from Home');
     await page.locator('input[type=file]').setInputFiles(path);
+    await page.getByRole('status').filter({ hasText: '2 items were not imported: 1 picture, 1 chart' }).waitFor();
+    await page.getByRole('button', { name: 'Open the deck' }).click();
     await page.locator('.sl-stage').getByText('Hello', { exact: false }).waitFor();
     if ((await page.locator('.sl-stage').innerText()).includes('*') || await page.locator('.sl-stage img').evaluate(img => img.naturalWidth) !== 1) throw new Error('Home import missed formatted text or the picture');
     if ((await page.locator('#sl-notes').inputValue()) !== 'Say hello') throw new Error('Home import missed the notes');
@@ -1073,6 +1075,9 @@ export const moreRecipes = {
     const home = (await api(state, '/files')).body.find(f => f.id === homeId);
     if (!home) throw new Error('Home import made no file');
     assertImportedDeck((await api(state, `/tabs/${home.tabs[0].id}/slides`)).body, 'Home');
+    writeFileSync(join(dir, 'clean.pptx'), Buffer.from(zipSync({ 'ppt/presentation.xml': strToU8('<?xml version="1.0"?><p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/></p:presentation>'), 'ppt/_rels/presentation.xml.rels': strToU8('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/></Relationships>'), 'ppt/slides/slide1.xml': strToU8('<?xml version="1.0"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="T"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1000000" cy="400000"/></a:xfrm></p:spPr><p:txBody><a:p><a:r><a:t>Clean deck</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>') })));
+    await openHome(page, state, caption, 'Open a clean PowerPoint file from Home'); await page.locator('input[type=file]').setInputFiles(join(dir, 'clean.pptx'));
+    await page.locator('.sl-stage').getByText('Clean deck').waitFor(); if (await page.getByRole('status').filter({ hasText: 'not imported' }).count()) throw new Error('Clean pptx showed a skip notice');
     const exported = await api(state, `/tabs/${imported.body.tabs[0].id}/export/pptx`);
     if (exported.status !== 200) throw new Error(`Export imported deck ${exported.status}`);
     const again = await api(state, '/import', { method: 'POST', headers: { 'x-file-name': 'round.pptx', 'content-type': 'application/octet-stream' }, body: exported.bytes });
@@ -1082,11 +1087,7 @@ export const moreRecipes = {
     const plain = s => s.parts.filter(p => p.kind === 'text').map(p => (p.text ?? '').replace(/\*/g, '')).join('|');
     if (plain(back.slides[0]) !== plain(deck.slides[0]) || plain(back.slides[1]) !== plain(deck.slides[1])) throw new Error('Round trip text changed');
     if (back.slides[0].parts.filter(p => p.kind === 'image').length !== 1) throw new Error('Round trip picture count');
-    const near = (a, b) => Math.abs(a - b) <= 1;
-    for (let i = 0; i < 2; i++) for (let j = 0; j < deck.slides[i].parts.length; j++) {
-      const p = deck.slides[i].parts[j], q = back.slides[i].parts[j];
-      if (!q || !near(p.x, q.x) || !near(p.y, q.y) || !near(p.w, q.w) || !near(p.h, q.h)) throw new Error(`Round trip place ${JSON.stringify({ p, q })}`);
-    }
+    for (let i = 0; i < 2; i++) for (let j = 0; j < deck.slides[i].parts.length; j++) { const p = deck.slides[i].parts[j], q = back.slides[i].parts[j]; if (!q || Math.abs(p.x - q.x) > 1 || Math.abs(p.y - q.y) > 1 || Math.abs(p.w - q.w) > 1 || Math.abs(p.h - q.h) > 1) throw new Error(`Round trip place ${JSON.stringify({ p, q })}`); }
   },
 
   async 'convert-fill'({ page, state, caption }) {

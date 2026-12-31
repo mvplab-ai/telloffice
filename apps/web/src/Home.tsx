@@ -27,12 +27,14 @@ export function Home() {
     setError('');
     try {
       const res = await fetch('/api/import', { method: 'POST', headers: { 'x-file-name': encodeURIComponent(file.name), 'content-type': 'application/octet-stream' }, body: file });
-      const body = await res.json().catch(() => ({})) as { id?: string; error?: string };
+      const body = await res.json().catch(() => ({})) as { id?: string; error?: string; skipped?: number; skippedKinds?: Record<string, number> };
       if (!res.ok || !body.id) throw new Error(body.error ?? 'That file could not be opened.');
-      go(`/f/${body.id}`);
+      if (body.skipped) { const kinds = Object.entries(body.skippedKinds ?? {}).map(([k, n]) => `${n} ${k}`).join(', '); setSkip({ id: body.id, text: `${body.skipped} item${body.skipped === 1 ? ' was' : 's were'} not imported${kinds ? `: ${kinds}` : ''}.` }); }
+      else go(`/f/${body.id}`);
     } catch (e) { setError((e as Error).message); }
     if (picker.current) picker.current.value = '';
   }
+  const [skip, setSkip] = useState<{ id: string; text: string } | null>(null);
   const [files, setFiles] = useState<FileSummary[] | null>(null);
   const [templates, setTemplates] = useState<TemplateCard[]>([]);
   const [format, setFormat] = useState<Format>('doc');
@@ -79,6 +81,7 @@ export function Home() {
       </div>
       {providers !== null && !current && <p className="notice" style={{ marginTop: 14 }}><I n="alert" s={16} style={{ marginTop: 1 }} /><span>The agent needs a model before it can write. <a {...link('/models')}>Connect a model</a>, using your own key or a model on this machine.</span></p>}
       {error && <p className="notice err" role="alert" style={{ marginTop: 14 }}><I n="alert" s={16} style={{ marginTop: 1 }} />{error}</p>}
+      {skip && <p className="notice" role="status" style={{ marginTop: 14 }}><I n="alert" s={16} style={{ marginTop: 1 }} /><span>{skip.text} <button className="btn sm" onClick={() => go(`/f/${skip.id}`)}>Open the deck</button></span></p>}
       <div className="row" style={{ gap: 6, marginTop: 14, flexWrap: 'wrap' }}>
         <span className="muted" style={{ fontSize: 12.5, marginRight: 4 }}>Try</span>
         {(UI[format]?.examples ?? []).map(t => <button key={t} className="ghost try" onClick={() => { setText(t); box.current?.focus(); }}>{t}</button>)}

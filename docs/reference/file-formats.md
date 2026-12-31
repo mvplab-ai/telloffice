@@ -215,15 +215,7 @@ You can open a PowerPoint file as a new deck of slides, and you can download a d
 
 TellOffice reads each slide in order.
 
-| Kept | Not kept |
-| --- | --- |
-| Text boxes, with bold, italic, size and colour of the first run, and mixed bold or italic as marks in the text | Size or colour that changes from run to run. The first run sets the box. |
-| The place and the size of each text box and picture, scaled to 960 by 540 points | Rotation. The box stays, with no turn. |
-| PNG, JPEG and GIF pictures that are inside the file | Pictures of other types, and pictures that the file only links to |
-| Speaker notes | Charts, tables, SmartArt, video and animations |
-| Text inside a group, at the place on the slide | The group itself |
-
-The answer of `POST /api/import` has `skipped`: the number of parts that were left out. A file with a password, a damaged file, a file with no slides, or a file over the limits is refused. No TellOffice file is made.
+Kept: text boxes with bold, italic, size and colour of the first run, places scaled to 960 by 540, PNG JPEG and GIF pictures inside the file, speaker notes, and text inside a group. Not kept: mixed run size or colour, rotation, linked pictures, charts, tables, SmartArt, video, animations, and AlternateContent. If some parts were left out, Home says how many and of which kinds. `POST /api/import` has the same count in `skipped`. A password, damaged, empty or over-cap file is refused. No TellOffice file is made.
 
 ### What goes into the file
 

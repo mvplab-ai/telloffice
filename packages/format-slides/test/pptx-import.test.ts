@@ -36,14 +36,12 @@ describe('a PowerPoint file as a deck', () => {
   it('keeps text, runs, pictures, places, notes and grouped text, and counts skipped parts', async () => {
     const { ctx } = store(), doc = new Y.Doc(), bytes = fixture();
     expect(bytes.byteLength).toBeLessThan(50 * 1024);
-    expect((await fromPptx(bytes, doc, ctx)).skipped).toBe(2);
+    expect(await fromPptx(bytes, doc, ctx)).toEqual({ skipped: 2, kinds: { picture: 1, chart: 1 } });
     const slides = getSlides(doc), title = slides[0]!.parts.find(p => p.kind === 'text')!, pic = slides[0]!.parts.filter(p => p.kind === 'image');
     expect(slides).toHaveLength(2); expect(slides[0]!.notes).toBe('Say hello');
     expect(title).toMatchObject({ text: '**Hello** *world*', size: 28, color: '#C00000' });
-    expect(near(title.x, 56) && near(title.y, 44) && near(title.w, 400) && near(title.h, 80)).toBe(true);
-    expect(pic).toHaveLength(1); expect(pic[0]!.alt).toBe('A dot'); expect(near(pic[0]!.x, 500)).toBe(true);
-    expect(slides[1]!.parts[0]).toMatchObject({ text: 'Inside group' });
-    expect(near(slides[1]!.parts[0]!.x, 110) && near(slides[1]!.parts[0]!.y, 220)).toBe(true);
+    expect(near(title.x, 56) && near(title.y, 44) && near(title.w, 400) && near(title.h, 80) && pic.length === 1 && pic[0]!.alt === 'A dot' && near(pic[0]!.x, 500)).toBe(true);
+    expect(slides[1]!.parts[0]).toMatchObject({ text: 'Inside group' }); expect(near(slides[1]!.parts[0]!.x, 110) && near(slides[1]!.parts[0]!.y, 220)).toBe(true);
   });
 
   it('scales places to the 960 by 540 page', async () => {
@@ -59,10 +57,12 @@ describe('a PowerPoint file as a deck', () => {
     expect(b).toHaveLength(a.length); expect(b[0]!.notes).toBe('Say hello');
     expect(b.map(s => s.parts.filter(p => p.kind === 'text').map(p => p.text?.replace(/\*/g, '')))).toEqual(a.map(s => s.parts.filter(p => p.kind === 'text').map(p => p.text?.replace(/\*/g, ''))));
     expect(b.map(s => s.parts.filter(p => p.kind === 'image').length)).toEqual([1, 0]);
-    for (let i = 0; i < a.length; i++) for (let j = 0; j < a[i]!.parts.length; j++) {
-      const p = a[i]!.parts[j]!, q = b[i]!.parts[j]!;
-      expect(near(p.x, q.x) && near(p.y, q.y) && near(p.w, q.w) && near(p.h, q.h)).toBe(true);
-    }
+    for (let i = 0; i < a.length; i++) for (let j = 0; j < a[i]!.parts.length; j++) { const p = a[i]!.parts[j]!, q = b[i]!.parts[j]!; expect(near(p.x, q.x) && near(p.y, q.y) && near(p.w, q.w) && near(p.h, q.h)).toBe(true); }
+  });
+
+  it('counts AlternateContent as skipped', async () => {
+    const bytes = zipSync({ 'ppt/presentation.xml': strToU8(`${HEAD}<p:presentation ${NS}><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>`), 'ppt/_rels/presentation.xml.rels': strToU8(rels(rel('rId1', 'slide', 'slides/slide1.xml'))), 'ppt/slides/slide1.xml': strToU8(`${HEAD}<p:sld ${NS} xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="T"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm></p:spPr><p:txBody><a:p><a:r><a:t>Kept</a:t></a:r></a:p></p:txBody></p:sp><mc:AlternateContent><mc:Fallback/></mc:AlternateContent></p:spTree></p:cSld></p:sld>`) });
+    const doc = new Y.Doc(); expect(await fromPptx(bytes, doc, store().ctx)).toEqual({ skipped: 1, kinds: { other: 1 } }); expect(getSlides(doc)[0]!.parts.map(p => p.text)).toEqual(['Kept']);
   });
 
   it('refuses empty, damaged, old, empty-deck and over-cap files, and leaves the document empty', async () => {

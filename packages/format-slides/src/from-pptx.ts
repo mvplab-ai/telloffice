@@ -13,7 +13,8 @@ const MIME: Record<string, string> = { png: 'image/png', jpeg: 'image/jpeg', gif
 interface X { name: string; attrs: Record<string, string>; kids: X[]; text: string }
 interface Box { x: number; y: number; w: number; h: number }
 interface Group { box: Box; ch: Box }
-interface Pack { files: Record<string, Uint8Array>; ctx: FileContext; skipped: number; theme: Record<string, string>; kx: number; ky: number }
+interface Pack { files: Record<string, Uint8Array>; ctx: FileContext; skipped: number; kinds: Record<string, number>; theme: Record<string, string>; kx: number; ky: number }
+const skip = (pack: Pack, kind: string) => { pack.skipped++; pack.kinds[kind] = (pack.kinds[kind] ?? 0) + 1; };
 type Item = { kind: 'text' | 'image'; box: Box; text?: string; size?: number; color?: string; bold?: boolean; italic?: boolean; align?: 'left' | 'center' | 'right'; url?: string; alt?: string };
 
 const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -127,30 +128,30 @@ function notesOf(pack: Pack, path: string | undefined) {
 }
 async function picture(pack: Pack, rels: ReturnType<typeof relsOf>, pic: X) {
   const id = deep(pic, 'blip')?.attrs.embed, path = id ? rels.id.get(id) : undefined, bytes = path ? pack.files[path] : undefined;
-  if (!bytes) { pack.skipped++; return null; }
+  if (!bytes) { skip(pack, 'picture'); return null; }
   if (bytes.byteLength > MAX_IMAGE) throw new Error('A picture in this PowerPoint file is larger than 10 MB.');
-  const size = pictureSize(bytes); if (!size) { pack.skipped++; return null; }
+  const size = pictureSize(bytes); if (!size) { skip(pack, 'picture'); return null; }
   return { url: await pack.ctx.saveAsset(bytes, MIME[size.ext]!), alt: deep(pic, 'cNvPr')?.attrs.descr || deep(pic, 'cNvPr')?.attrs.name || '' };
 }
 async function walkSp(pack: Pack, node: X, rels: ReturnType<typeof relsOf>, ph: Map<string, Box>, group: Group | null, parts: Item[]): Promise<void> {
   if (node.name === 'grpSp') { const next = groupOf(node), mapped = next && group ? { box: mapBox(next.box, group), ch: next.ch } : next; for (const k of node.kids) await walkSp(pack, k, rels, ph, mapped ?? group, parts); return; }
-  if (node.name === 'pic') { const box = boxOf(deep(kid(node, 'spPr'), 'xfrm')), pic = await picture(pack, rels, node); if (pic && box) parts.push({ kind: 'image', box: scale(pack, mapBox(box, group)), ...pic }); else if (pic) pack.skipped++; return; }
+  if (node.name === 'pic') { const box = boxOf(deep(kid(node, 'spPr'), 'xfrm')), pic = await picture(pack, rels, node); if (pic && box) parts.push({ kind: 'image', box: scale(pack, mapBox(box, group)), ...pic }); else if (pic) skip(pack, 'picture'); return; }
   if (node.name === 'sp') {
     const p = deep(kid(node, 'nvSpPr'), 'ph');
     let box = boxOf(deep(kid(node, 'spPr'), 'xfrm'));
     if (!box && p) box = ph.get(`${p.attrs.type ?? 'body'}:${p.attrs.idx ?? '0'}`) ?? ph.get(`${p.attrs.type ?? 'body'}:0`) ?? null;
     const look = textOf(pack, node);
-    if (!look.text.trim()) { if (!(kid(node, 'txBody') || p)) pack.skipped++; return; }
-    if (!box) { pack.skipped++; return; }
+    if (!look.text.trim()) { if (!(kid(node, 'txBody') || p)) skip(pack, 'shape'); return; }
+    if (!box) { skip(pack, 'text'); return; }
     parts.push({ kind: 'text', box: scale(pack, mapBox(box, group)), ...look }); return;
   }
-  if (node.name === 'graphicFrame' || node.name === 'cxnSp' || node.name === 'contentPart') { pack.skipped++; return; }
+  if (node.name === 'graphicFrame' || node.name === 'cxnSp' || node.name === 'contentPart' || node.name === 'AlternateContent') { skip(pack, node.name === 'graphicFrame' ? (deep(node, 'tbl') ? 'table' : 'chart') : node.name === 'AlternateContent' ? 'other' : 'shape'); return; }
   if (node.name === 'spTree' || node.name === 'cSld' || node.name === 'sld' || node.name === '#root') for (const k of node.kids) await walkSp(pack, k, rels, ph, group, parts);
 }
 
 /** Read a PowerPoint file into an empty deck. Throws a sentence a person can act on when the file cannot be opened. */
-export async function fromPptx(bytes: Uint8Array, doc: Y.Doc, ctx: FileContext): Promise<{ skipped: number }> {
-  const pack: Pack = { files: unpack(bytes), ctx, skipped: 0, theme: {}, kx: 1, ky: 1 };
+export async function fromPptx(bytes: Uint8Array, doc: Y.Doc, ctx: FileContext): Promise<{ skipped: number; kinds: Record<string, number> }> {
+  const pack: Pack = { files: unpack(bytes), ctx, skipped: 0, kinds: {}, theme: {}, kx: 1, ky: 1 };
   const root = kid(xml(pack, 'ppt/presentation.xml'), 'presentation'); if (!root) throw new Error(NOT);
   const links = relsOf(pack, 'ppt/presentation.xml'); pack.theme = themeOf(pack, links.kind('theme'));
   const sz = kid(root, 'sldSz'); pack.kx = W / (pt(sz?.attrs.cx) || W); pack.ky = H / (pt(sz?.attrs.cy) || H);
@@ -163,7 +164,7 @@ export async function fromPptx(bytes: Uint8Array, doc: Y.Doc, ctx: FileContext):
     const rels = relsOf(pack, path), layout = rels.kind('slideLayout'), ph = placeholders(layout ? xml(pack, layout) : undefined);
     if (layout) { const master = relsOf(pack, layout).kind('slideMaster'); if (master) for (const [k, v] of placeholders(xml(pack, master))) if (!ph.has(k)) ph.set(k, v); }
     const parts: Item[] = []; await walkSp(pack, slide, rels, ph, null, parts);
-    if (parts.length > MAX_PARTS) { pack.skipped += parts.length - MAX_PARTS; parts.length = MAX_PARTS; }
+    if (parts.length > MAX_PARTS) { for (let i = MAX_PARTS; i < parts.length; i++) skip(pack, 'other'); parts.length = MAX_PARTS; }
     built.push({ notes: notesOf(pack, rels.kind('notesSlide')), background: colour(pack, deep(kid(kid(slide, 'sld') ?? slide, 'bg'), 'solidFill')) ?? null, parts });
   }
   doc.transact(() => {
@@ -174,5 +175,5 @@ export async function fromPptx(bytes: Uint8Array, doc: Y.Doc, ctx: FileContext):
       for (const p of s.parts) addPart(doc, made.id, p.kind === 'image' ? { kind: 'image', ...p.box, url: p.url, alt: p.alt, fit: 'cover' } : { kind: 'text', ...p.box, text: p.text, size: p.size, color: p.color, bold: p.bold || undefined, italic: p.italic || undefined, align: p.align });
     }
   }, 'import');
-  return { skipped: pack.skipped };
+  return { skipped: pack.skipped, kinds: pack.kinds };
 }

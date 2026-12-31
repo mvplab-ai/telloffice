@@ -35,10 +35,7 @@ TellOffice has no limit on the number of files. The disk space of the data folde
 | CSV file: rows | 50,000 | `packages/format-sheet/src/xlsx.ts` |
 | CSV file: columns | 702 | `packages/format-sheet/src/xlsx.ts` |
 | CSV file: filled cells | 400,000 | `packages/format-sheet/src/xlsx.ts` |
-| PowerPoint file: size after it is unpacked | 80 MB | `packages/format-slides/src/from-pptx.ts` |
-| PowerPoint file: parts in the zip | 2,000 | `packages/format-slides/src/from-pptx.ts` |
-| PowerPoint file: slides | 300 | `packages/format-slides/src/deck.ts` |
-| PowerPoint file: size of each picture | 10 MB | `packages/format-slides/src/from-pptx.ts` |
+| PowerPoint file: unpacked size, zip parts, slides, picture size | 80 MB, 2,000, 300, 10 MB | `packages/format-slides/src/from-pptx.ts` |
 
 If a file is larger than a size limit or a cell limit, TellOffice does not open it. A message tells you which limit the file is over.
 
