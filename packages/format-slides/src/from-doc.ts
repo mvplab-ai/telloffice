@@ -40,7 +40,7 @@ function splitBody(title: string, lines: string[]): MadeSlide[] {
 }
 function tableSlides(title: string, rows: string[][], header: boolean): MadeSlide[] {
   const cut = rows.map(r => r.slice(0, 8)); if (!cut.length) return [];
-  const cols = Math.max(1, ...cut.map(r => r.length)), room = Math.max(4, Math.floor(90 / cols)), cell = (c: string) => { let n = 0, out = ''; for (const ch of c.trim()) { n += ch.charCodeAt(0) > 255 ? 2 : 1; if (n > room) return `${out.trimEnd()}…`; out += ch; } return c.trim(); };
+  const cols = Math.max(1, ...cut.map(r => r.length)), room = Math.max(3, Math.floor((848 / cols - 20) / 12) - 1), cell = (c: string) => { let n = 0, out = ''; for (const ch of c.trim()) { n += ch.charCodeAt(0) > 255 ? 2 : 1; if (n > room) return `${out.trimEnd()}…`; out += ch; } return c.trim(); };
   const fit = cut.map(r => r.map(cell)), head = header ? fit[0] : undefined, body = header ? fit.slice(1) : fit, size = header ? 11 : 12;
   const chunks = body.length ? Array.from({ length: Math.ceil(body.length / size) }, (_, i) => body.slice(i * size, i * size + size)) : [[]];
   return chunks.map(part => ({ layout: 'table', content: { title, rows: head ? [head, ...part] : part, header } }));
