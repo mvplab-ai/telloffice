@@ -30,13 +30,14 @@ function axis(n: number, def: number, custom: [number, number][]) {
   const find = (px: number) => { let lo = 0, hi = n - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (at[mid]! <= px) lo = mid; else hi = mid - 1; } return lo; };
   return { at, find };
 }
-export function metrics(doc: Y.Doc, id: string, hidden?: Set<number>): Metrics {
+export function metrics(doc: Y.Doc, id: string, hidden?: Set<number>, preview?: { axis: 'col' | 'row'; from: number; to: number; px: number } | null): Metrics {
   const e = extent(doc, id, true);
   // Always some empty rows and columns past the content, as people expect of a spreadsheet.
   const nRows = Math.min(MAX_ROWS, Math.max(1000, e.rows + 200)), nCols = Math.min(MAX_COLS, Math.max(26, e.cols + 8));
-  const heights = customSizes(doc, id, 'row');
+  const widths = customSizes(doc, id, 'col'), heights = customSizes(doc, id, 'row');
+  if (preview) for (let i = preview.from; i <= preview.to; i++) (preview.axis === 'col' ? widths : heights).push([i, preview.px]);
   if (hidden) for (const r of hidden) heights.push([r, 0]);
-  const cols = axis(nCols, DEF_W, customSizes(doc, id, 'col')), rows = axis(nRows, DEF_H, heights), fz = freezeOf(doc, id);
+  const cols = axis(nCols, DEF_W, widths), rows = axis(nRows, DEF_H, heights), fz = freezeOf(doc, id);
   const x = (c: number) => cols.at[Math.max(0, Math.min(nCols, c))]!, y = (r: number) => rows.at[Math.max(0, Math.min(nRows, r))]!;
   return { nCols, nRows, W: x(nCols), H: y(nRows), fr: Math.min(fz.rows, nRows - 1), fc: Math.min(fz.cols, nCols - 1), x, y, w: c => x(c + 1) - x(c), h: r => y(r + 1) - y(r), col: cols.find, row: rows.find };
 }

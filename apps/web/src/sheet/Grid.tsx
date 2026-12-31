@@ -22,6 +22,8 @@ export interface GridOn {
   /** A click while a formula is being typed. True when it was used to put a reference into the formula. */
   pick(p: Pos, drag: boolean): boolean;
   resize(axis: 'col' | 'row', index: number, px: number | 'fit'): void;
+  /** Live size while a header edge is dragged. Null when the drag ends. */
+  resizePreview?(axis: 'col' | 'row', index: number, px: number | null): void;
   /** The fill handle was dragged so that the selection now covers `to`. */
   fill(to: Rect): void;
   menu(x: number, y: number, p: Pos, zone: 'cell' | 'col' | 'row'): void;
@@ -144,7 +146,8 @@ export function Grid({ ref, doc, id, calc, m, rect, active, merges, notes, tints
       track(ev => {
         next = Math.round(Math.max(col ? MIN_W : MIN_H, Math.min(col ? MAX_W : MAX_H, size + (col ? ev.clientX : ev.clientY) - start)));
         setGuide({ axis: col ? 'col' : 'row', at: edge + next });
-      }, () => { setGuide(null); if (next !== size) live.current.on.resize(col ? 'col' : 'row', i, next); });
+        live.current.on.resizePreview?.(col ? 'col' : 'row', i, next);
+      }, () => { setGuide(null); live.current.on.resizePreview?.(col ? 'col' : 'row', i, null); if (next !== size) live.current.on.resize(col ? 'col' : 'row', i, next); });
       return;
     }
     if (t.dataset.fill !== undefined) {

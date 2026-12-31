@@ -55,8 +55,9 @@ function Book({ tabId, doc, tinted, dock, menus, onScope, onEmpty, onWhere, note
   const calc = useMemo(() => calcFor(doc), [doc, ver]);
   // The rows the filter hides have no height, so they are never drawn and can never be pointed at.
   const hidden = useMemo(() => hiddenRows(doc, id, calc), [doc, id, calc]);
+  const [preview, setPreview] = useState<{ axis: 'col' | 'row'; from: number; to: number; px: number } | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const m = useMemo(() => metrics(doc, id, hidden), [doc, id, ver, hidden]);
+  const m = useMemo(() => metrics(doc, id, hidden, preview), [doc, id, ver, hidden, preview]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const merges = useMemo(() => mergesOf(doc, id), [doc, id, ver]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -345,6 +346,11 @@ function Book({ tabId, doc, tinted, dock, menus, onScope, onEmpty, onWhere, note
     const span = axis === 'col' ? (wholeCols && index >= rect.c0 && index <= rect.c1 ? [rect.c0, rect.c1] : [index, index]) : (wholeRows && index >= rect.r0 && index <= rect.r1 ? [rect.r0, rect.r1] : [index, index]);
     hand(() => { for (let i = span[0]!; i <= span[1]!; i++) setSize(doc, id, axis, i, px === 'fit' ? (axis === 'col' ? fitCol(i) : fitHeight(doc, id, i, calc)) : px); });
   }
+  function resizePreview(axis: 'col' | 'row', index: number, px: number | null) {
+    if (px === null) { setPreview(null); return; }
+    const span = axis === 'col' ? (wholeCols && index >= rect.c0 && index <= rect.c1 ? [rect.c0, rect.c1] : [index, index]) : (wholeRows && index >= rect.r0 && index <= rect.r1 ? [rect.r0, rect.r1] : [index, index]);
+    setPreview({ axis, from: span[0]!, to: span[1]!, px });
+  }
   /** The width that shows everything in a column, measured with the real fonts. */
   function fitCol(c: number): number {
     let w = 0;
@@ -506,7 +512,7 @@ function Book({ tabId, doc, tinted, dock, menus, onScope, onEmpty, onWhere, note
     open: p => { const g = merges.length ? mergeAt(merges, p.c, p.r) : undefined; if ((g ? g.c0 : p.c) === A.c && (g ? g.r0 : p.r) === A.r && !ed.current) begin(null); },
     filter: (c, at) => { if (ed.current) commit(); setCtx(null); setFp(now => (now?.c === c ? null : { c, ...at })); },
     note: note => onNote?.(note),
-    pick: pickRef, resize, fill: fillTo,
+    pick: pickRef, resize, resizePreview, fill: fillTo,
     menu: (x, y, p, zone) => {
       // A right-click outside the selection moves the selection there first, so the menu acts on what was clicked.
       const inside = p.c >= rect.c0 && p.c <= rect.c1 && p.r >= rect.r0 && p.r <= rect.r1;
