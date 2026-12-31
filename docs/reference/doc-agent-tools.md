@@ -233,7 +233,7 @@ This tool has no inputs.
 
 ### `set_columns`
 
-Set 1, 2 or 3 columns on the named blocks. Count 1 returns those blocks to one column. Give line true to draw a line between columns. The gap is 0.5 inch. Headings, paragraphs, lists, tables and pictures in the stretch keep their text.
+Set 1, 2 or 3 columns on the named blocks. A doc uses one column count and one line setting. Count 1 returns those blocks to one column. Give line true to draw a line between columns. The gap is 0.5 inch. Headings, paragraphs, lists, tables and pictures in the stretch keep their text.
 
 | Input | Type | Required | Description |
 | --- | --- | --- | --- |

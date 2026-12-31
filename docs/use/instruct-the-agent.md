@@ -177,7 +177,7 @@ In a doc, the agent can do these things:
 - Change 1 cell, row or column of a table, and set its header row and cell colours
 - Change the size, position, caption and alt text of a picture
 - Read and change the named styles Title, Heading, Subheading, Normal text and Quote
-- Read and change the page size, the orientation and the margins, and columns on a stretch of the doc
+- Read and change the page size, the orientation and the margins, and columns on a stretch of the doc. One doc uses one column count.
 
 In a sheet, the agent can do these things:
 

@@ -16,7 +16,7 @@ import { readStyles, type StyleDef } from './styles.ts';
 import { pageIsDefault, pageTwips, readPage } from './page.ts';
 import { paraBoxFromTwips, paraBoxTwips, readParaBox, PARA_BOX, type ParaBox } from './format.ts';
 import { grid } from './table.ts';
-import { colRuns } from './columns.ts';
+import { colRuns, unifyCols } from './columns.ts';
 
 /** The text width of a letter page with 1 inch margins, in CSS pixels (96 to the inch). Pictures and columns are measured against it. */
 const PAGE_PX = 624;
@@ -537,5 +537,5 @@ export async function fromDocx(bytes: Uint8Array, doc: Y.Doc, ctx: FileContext):
   };
   for (const k of body.kids) { if (k.name === 'w:sectPr') { await flush(k); continue; } chunk.push(k); const sect = k.name === 'w:p' ? kid(kid(k, 'w:pPr'), 'w:sectPr') : undefined; if (sect) await flush(sect); }
   if (chunk.length) await flush(undefined);
-  doc.transact(() => { if (out.length) fragment(doc).insert(fragment(doc).length, out); ensureIds(doc); });
+  doc.transact(() => { if (out.length) fragment(doc).insert(fragment(doc).length, out); ensureIds(doc); unifyCols(topLevel(doc)); });
 }

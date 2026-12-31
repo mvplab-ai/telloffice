@@ -72,11 +72,8 @@
 .ProseMirror[data-run-cols="2"],.ProseMirror[data-run-cols="3"]{column-gap:.5in;column-fill:balance}
 .ProseMirror[data-run-cols="2"]{column-count:2}
 .ProseMirror[data-run-cols="3"]{column-count:3}
-.ProseMirror[data-run-cols="2"]>:not([data-cols="2"]),.ProseMirror[data-run-cols="3"]>:not([data-cols="3"]){column-span:all}
+.ProseMirror[data-run-cols="2"]>:not([data-cols]),.ProseMirror[data-run-cols="3"]>:not([data-cols]){column-span:all}
 .ProseMirror[data-run-line="on"]{column-rule:1px solid var(--line2)}
-.ProseMirror[data-run-cols="mix"]>[data-cols="2"]{column-count:2;column-gap:.5in;column-fill:balance}
-.ProseMirror[data-run-cols="mix"]>[data-cols="3"]{column-count:3;column-gap:.5in;column-fill:balance}
-.ProseMirror[data-run-cols="mix"]>[data-col-line="on"]{column-rule:1px solid var(--line2)}
 .ProseMirror[data-run-cols] table,.ProseMirror[data-run-cols] img,.ProseMirror[data-run-cols] .tableWrapper{max-width:100%}
 
 /* A manual page break: a labelled rule on screen, a new page when printed */

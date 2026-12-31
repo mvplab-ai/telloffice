@@ -15,7 +15,7 @@ import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import type { FileSummary } from '@telloffice/kernel';
 import { ID_NODES, blockId, toMarkdown } from '@telloffice/format-doc/model';
-import { cleanParaBox, COL_HTML_CSS, COL_ORIGIN, contentWidth, findBlock, htmlStylesCss, MARGIN_MAX, MARGIN_MIN, PAGE_DEFAULT, PAGE_ROOT, PARA_BOX, paraBoxProblem, paraBoxStyle, pageCss, pageHtmlCss, pageIsDefault, pageProblem, paperInches, putCols, putPage, putStyle, readCols, readPage, readPageValue, readParaBox, readStyles, STYLE_DEFAULT, STYLE_TITLE, STYLES_ROOT, styleFromLook, stylesCss, wrapColHtml, type ColCount, type PageSetup, type ParaBox, type StyleName } from '@telloffice/format-doc';
+import { cleanParaBox, COL_HTML_CSS, COL_ORIGIN, colsClash, contentWidth, findBlock, htmlStylesCss, MARGIN_MAX, MARGIN_MIN, PAGE_DEFAULT, PAGE_ROOT, PARA_BOX, paraBoxProblem, paraBoxStyle, pageCss, pageHtmlCss, pageIsDefault, pageProblem, paperInches, putCols, putPage, putStyle, readCols, readPage, readPageValue, readParaBox, readStyles, STYLE_DEFAULT, STYLE_TITLE, STYLES_ROOT, styleFromLook, stylesCss, wrapColHtml, type ColCount, type PageSetup, type ParaBox, type StyleName } from '@telloffice/format-doc';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { api, download, go } from './lib.ts';
 import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, type MenuItem } from './ui.tsx';
@@ -183,6 +183,7 @@ function trackCols(editor: Editor) {
 function applyCols(editor: Editor, doc: Y.Doc, count: ColCount, line = false) {
   if (!editor.isEditable) return;
   const ids = colTargets(editor); if (!ids.length) { notices.dispatchEvent(new CustomEvent('note', { detail: 'Click in a block, or select the blocks to put in columns.' })); return; }
+  const clash = colsClash(doc, ids, count, line && count > 1); if (clash) { notices.dispatchEvent(new CustomEvent('note', { detail: clash })); return; }
   const um = trackCols(editor); um?.stopCapturing();
   putCols(doc, ids, count, line && count > 1, COL_ORIGIN); um?.stopCapturing();
 }

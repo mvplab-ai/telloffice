@@ -27,16 +27,10 @@ addIcons({
 class DocTableView extends TableView {
   constructor(node: PMNode, cellMinWidth: number, view?: EditorView, attrs?: Record<string, unknown>) {
     super(node, cellMinWidth, view, attrs);
-    if (node.attrs.id) this.dom.setAttribute('data-id', String(node.attrs.id));
-    if (node.attrs.cols === '2' || node.attrs.cols === '3') this.dom.setAttribute('data-cols', String(node.attrs.cols));
-    if (node.attrs.colLine === 'on') this.dom.setAttribute('data-col-line', 'on');
+    if (node.attrs.id) this.dom.setAttribute('data-id', String(node.attrs.id)); this.markCols(node);
   }
-  update(node: PMNode): boolean {
-    const kept = super.update(node);
-    if (kept && node.attrs.id) this.dom.setAttribute('data-id', String(node.attrs.id));
-    if (kept) { if (node.attrs.cols === '2' || node.attrs.cols === '3') this.dom.setAttribute('data-cols', String(node.attrs.cols)); else this.dom.removeAttribute('data-cols'); if (node.attrs.colLine === 'on') this.dom.setAttribute('data-col-line', 'on'); else this.dom.removeAttribute('data-col-line'); }
-    return kept;
-  }
+  update(node: PMNode): boolean { const kept = super.update(node); if (kept && node.attrs.id) this.dom.setAttribute('data-id', String(node.attrs.id)); if (kept) this.markCols(node); return kept; }
+  markCols(node: PMNode) { if (node.attrs.cols === '2' || node.attrs.cols === '3') this.dom.setAttribute('data-cols', String(node.attrs.cols)); else this.dom.removeAttribute('data-cols'); if (node.attrs.colLine === 'on') this.dom.setAttribute('data-col-line', 'on'); else this.dom.removeAttribute('data-col-line'); }
 }
 const hex = (css: string): string | null => {
   const m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(css);
@@ -567,12 +561,12 @@ export function showNotes(editor: Editor, notes: ViewNote[]) {
 }
 
 const runCols = (n: { attrs: Record<string, unknown> }) => (n.attrs.cols === '2' || n.attrs.cols === '3' ? String(n.attrs.cols) : null);
-/** Mark the editor with one column count when every stretch shares it. Does not move ProseMirror DOM. */
+/** Mark the editor with the first stretch's column count. Mixed stored counts still render as that one count. Does not move ProseMirror DOM. */
 export function markColRuns(view: EditorView) {
-  const root = view.dom as HTMLElement; let count: string | null = null, line: boolean | null = null, mix = false;
-  view.state.doc.forEach(node => { const c = runCols(node); if (!c) return; const l = node.attrs.colLine === 'on'; if (count === null) { count = c; line = l; } else if (count !== c || line !== l) mix = true; });
+  const root = view.dom as HTMLElement; let count: string | null = null, line = false;
+  view.state.doc.forEach(node => { if (count) return; const c = runCols(node); if (!c) return; count = c; line = node.attrs.colLine === 'on'; });
   if (!count) { delete root.dataset.runCols; delete root.dataset.runLine; return; }
-  root.dataset.runCols = mix ? 'mix' : count; if (!mix && line) root.dataset.runLine = 'on'; else delete root.dataset.runLine;
+  root.dataset.runCols = count; if (line) root.dataset.runLine = 'on'; else delete root.dataset.runLine;
 }
 const colAttr = (name: 'cols' | 'colLine', data: string, ok: (v: string | null) => string | null) => ({ default: null, keepOnSplit: true, parseHTML: (el: HTMLElement) => ok(el.getAttribute(data)), renderHTML: (a: Record<string, string | null>) => (ok(a[name] ?? null) ? { [data]: a[name] } : {}) });
 /** Columns stored as cols=2|3 and colLine=on. Paste reads only those data attributes. */

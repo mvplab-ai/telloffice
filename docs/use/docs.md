@@ -341,13 +341,13 @@ The Home screen has 8 doc templates, for example **Project proposal** and **Meet
 
 ## Columns
 
-A stretch of the doc can use 2 or 3 columns. The gap is 0.5 inch. You can draw a line between the columns. Headings, paragraphs, lists, checklists, tables and pictures in the stretch stay as they are.
+A stretch of the doc can use 2 or 3 columns. The gap is 0.5 inch. You can draw a line between the columns. One doc uses one column count and one line setting. A different count in the same doc comes later with sections. Headings, paragraphs, lists, checklists, tables and pictures in the stretch stay as they are.
 
 1. Select the blocks, or click in 1 block.
 2. Click **Format** > **Two columns**, **Two columns with a line**, **Three columns** or **Three columns with a line**.
 3. To return the stretch to 1 column, click **Format** > **One column**.
 
-The editor shows the columns at once. Text flows from 1 column to the next. Print, HTML and Word use the same columns. One **Undo** reverts the change. The agent uses `read_columns` and `set_columns`.
+The editor shows the columns at once. Text flows from 1 column to the next. Print, HTML and Word use the same columns. One **Undo** reverts the change. The agent uses `read_columns` and `set_columns`. If the doc already uses a different column setting, TellOffice keeps the current setting and says so.
 
 ## Page setup
 

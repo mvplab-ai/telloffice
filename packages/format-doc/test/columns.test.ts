@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { strFromU8, unzipSync } from 'fflate';
+import { Document, Packer, Paragraph, SectionType, TextRun } from 'docx';
 import { applyTool, docKit, findBlock, listBlocks, outline, plainText, readCols, topLevel } from '../src/index.ts';
 
 const RUN = { run: 'test' }, fresh = () => new Y.Doc();
@@ -61,5 +62,10 @@ describe('columns', () => {
     expect(topLevel(b)[1]!.getAttribute('colLine')).toBe('on');
     const plain = fresh(); run(plain, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Only one' }] });
     expect((await xmlOf(plain)).includes('w:num="2"') || (await xmlOf(plain)).includes('w:num="3"')).toBe(false);
+    const ids2 = run(plain, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Two A' }, { type: 'paragraph', text: 'Three A' }] }).changed;
+    run(plain, 'set_columns', { ids: [ids2[0]!], count: 2 }); expect(applyTool(plain, 'set_columns', { ids: [ids2[1]!], count: 3 }, RUN).ok).toBe(false);
+    const mixed = await Packer.toBuffer(new Document({ sections: [{ properties: { type: SectionType.CONTINUOUS, column: { count: 2, space: 720 } }, children: [new Paragraph({ children: [new TextRun('Keep two')] })] }, { properties: { type: SectionType.CONTINUOUS, column: { count: 3, space: 720 } }, children: [new Paragraph({ children: [new TextRun('Keep three')] })] }] }));
+    const imported = fresh(); await fromWord.read(new Uint8Array(mixed), imported, store());
+    expect(plainText(imported)).toBe('Keep two\nKeep three'); expect(topLevel(imported).map(n => n.getAttribute('cols') ?? null)).toEqual(['2', '2']); expect((await xmlOf(imported)).includes('w:num="3"')).toBe(false);
   });
 });

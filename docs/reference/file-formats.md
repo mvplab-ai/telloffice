@@ -55,7 +55,7 @@ TellOffice reads the main text of the document.
 | Alignment and line spacing | |
 | Left, right, first-line and hanging indents, and spacing before and after | |
 | Page breaks | |
-| Two or three columns, with an optional line between | Four or more columns. The text stays. |
+| Two or three columns, with an optional line between. A mixed file keeps the first count. | Four or more columns. The text stays. |
 
 For a document with tracked changes, TellOffice keeps the inserted text and leaves out the deleted text.
 

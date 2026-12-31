@@ -1,6 +1,6 @@
 # Doc columns
 
-A person sets two or three columns on a stretch from the Format menu, with an optional line between, and can return the stretch to one column. The agent stores the same attributes. The editor, print, HTML and Word show the column boxes. Reload keeps them.
+A person sets two or three columns on a stretch from the Format menu, with an optional line between, and can return the stretch to one column. One doc uses one column count. The agent stores the same attributes. The editor, print, HTML and Word show the column boxes. Reload keeps them.
 
 Recipe: docs-columns
 Covers: apps/web/src/DocEditor.tsx, apps/web/src/doc/parts.tsx, apps/web/src/doc/doc.css, packages/format-doc/src/columns.ts, packages/format-doc/src/tools.ts, packages/format-doc/src/docx.ts, packages/format-doc/src/model.ts
@@ -20,6 +20,7 @@ Preconditions: doctor reports a healthy demo server.
 - **Agent.** `set_columns` with count 2 and line true. `read_columns` and `read_document` name `2 columns, line between`. A second editor shows `data-run-cols="2"`.
 - **Print, HTML, Word.** Print media keeps the two-column boxes. The PDF text includes `COLSTART`, `Milk` and `Tea`, and the text starts in two x positions. The HTML download wraps the stretch and shows the same boxes. Word export has `w:num="2"` and `w:val="continuous"`.
 - **Reload, paste, clear.** Reload keeps two columns. Pasted HTML with CSS `column-count` and no `data-cols` stays one column. `set_columns` count 1 removes the column layout. Count 4 returns 400.
+- **One count.** With two columns already set, Format > Three columns shows a message and leaves the stored count at 2. `set_columns` count 3 returns 400. A mixed Word file stores the first count, keeps every character, and editor, print, HTML and Word agree.
 
 ## Gotchas
 
