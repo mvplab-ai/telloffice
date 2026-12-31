@@ -76,6 +76,33 @@ describe('Word files', () => {
     expect(new Set(back).size).toBe(back.length);
   });
 
+  it('writes the doc page size, orientation and margins, and keeps today\'s section when unset', async () => {
+    const sect = async (doc: Y.Doc) => strFromU8(unzipSync(await toWord.make(doc, store()))['word/document.xml']!);
+    const plain = await sect(new Y.Doc());
+    expect(plain).toMatch(/<w:pgSz[^>]*w:w="12240"[^>]*w:h="15840"/);
+    expect(plain).not.toMatch(/w:orient="landscape"/);
+    expect(plain).toMatch(/<w:pgMar[^>]*w:top="1440"[^>]*w:right="1440"[^>]*w:bottom="1440"[^>]*w:left="1440"/);
+    const letterLand = new Y.Doc();
+    run(letterLand, 'set_page', { orientation: 'landscape' });
+    const letterXml = await sect(letterLand);
+    expect(letterXml).toMatch(/<w:pgSz[^>]*w:w="15840"[^>]*w:h="12240"[^>]*w:orient="landscape"/);
+    const a4 = new Y.Doc();
+    run(a4, 'set_page', { size: 'A4', orientation: 'portrait', margin: 0.75 });
+    const a4Xml = await sect(a4);
+    expect(a4Xml).toMatch(/<w:pgSz[^>]*w:w="11906"[^>]*w:h="16838"/);
+    expect(a4Xml).toMatch(/<w:pgMar[^>]*w:top="1080"[^>]*w:right="1080"[^>]*w:bottom="1080"[^>]*w:left="1080"/);
+    const uneven = new Y.Doc();
+    run(uneven, 'set_page', { size: 'A4', orientation: 'landscape', top: 0.5, right: 1.75, bottom: 1.25, left: 0.35 });
+    const unevenXml = await sect(uneven);
+    expect(unevenXml).toMatch(/<w:pgSz[^>]*w:w="16838"[^>]*w:h="11906"[^>]*w:orient="landscape"/);
+    expect(unevenXml).toMatch(/<w:pgMar[^>]*w:top="720"[^>]*w:right="2520"[^>]*w:bottom="1800"[^>]*w:left="504"/);
+    const bad = new Y.Doc();
+    bad.getMap('page').set('size', 'tabloid'); bad.getMap('page').set('top', 9); bad.getMap('page').set('left', 'wide');
+    const badXml = await sect(bad);
+    expect(badXml).toMatch(/<w:pgSz[^>]*w:w="12240"[^>]*w:h="15840"/);
+    expect(badXml).toMatch(/<w:pgMar[^>]*w:top="1440"[^>]*w:right="1440"[^>]*w:bottom="1440"[^>]*w:left="1440"/);
+  });
+
   it('writes an empty document, and keeps the place of a picture Word cannot show', async () => {
     const empty = await toWord.make(new Y.Doc(), store());
     const b = new Y.Doc();

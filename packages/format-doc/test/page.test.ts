@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { restoreRoots, rootTypes } from '@telloffice/kernel/kit';
-import { applyTool, PAGE_DEFAULT, pageCss, putPage, readPage } from '../src/index.ts';
+import { applyTool, docThumb, PAGE_DEFAULT, pageCss, pageHtmlCss, pageTwips, putPage, readPage, readPageValue } from '../src/index.ts';
 import { docKit } from '../src/kit.ts';
 
 const RUN = { run: 'test' };
@@ -46,5 +46,24 @@ describe('page setup', () => {
     applyTool(doc, 'set_page', { size: 'A4' }, RUN);
     doc.transact(() => restoreRoots(doc, snap, docKit.roots));
     expect(readPage(doc)).toMatchObject({ size: 'letter', orientation: 'landscape' });
+  });
+
+  it('falls back to defaults for invalid stored values and keeps default HTML and Word sizes', () => {
+    expect(readPageValue({ size: 'tabloid', orientation: 'sideways', top: 9, left: 'wide' })).toEqual(PAGE_DEFAULT);
+    expect(pageHtmlCss(PAGE_DEFAULT)).toBe('');
+    expect(pageTwips(PAGE_DEFAULT)).toEqual({ width: 12240, height: 15840, top: 1440, right: 1440, bottom: 1440, left: 1440 });
+    expect(pageTwips({ size: 'a4', orientation: 'portrait', top: 0.75, right: 0.75, bottom: 0.75, left: 0.75 })).toEqual({ width: 11906, height: 16838, top: 1080, right: 1080, bottom: 1080, left: 1080 });
+    expect(pageHtmlCss({ size: 'a4', orientation: 'landscape', top: 0.5, right: 0.5, bottom: 0.5, left: 0.5 })).toContain('@page{size:841.92pt 594.96pt;margin:0.5in 0.5in 0.5in 0.5in}');
+    expect(pageHtmlCss({ size: 'a4', orientation: 'landscape', top: 0.5, right: 0.5, bottom: 0.5, left: 0.5 })).toContain('Newsreader Variable');
+    const doc = fresh();
+    expect(docThumb(doc)).toEqual([]);
+    applyTool(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'paragraph', text: 'Thumb' }] }, RUN);
+    expect(Array.isArray(docThumb(doc))).toBe(true);
+    applyTool(doc, 'set_page', { size: 'A4', orientation: 'landscape', margin: 0.5 }, RUN);
+    expect(docThumb(doc)).toMatchObject({ page: { size: 'a4', orientation: 'landscape', top: 0.5, right: 0.5, bottom: 0.5, left: 0.5 } });
+    const bad = fresh();
+    bad.getMap('page').set('size', 'tabloid'); bad.getMap('page').set('top', 9); bad.getMap('page').set('left', 'wide');
+    expect(readPage(bad)).toEqual(PAGE_DEFAULT);
+    expect(Array.isArray(docThumb(bad))).toBe(true);
   });
 });

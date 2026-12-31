@@ -55,9 +55,9 @@ The zoom control in the toolbar has these steps: 50%, 75%, 90%, 100%, 125%, 150%
 | Item | What it does |
 | --- | --- |
 | **New doc** | Makes a new empty doc in a new file. |
-| **Download as Word (.docx)** | Saves the doc as a Word file. The named styles of the doc are in the file. |
+| **Download as Word (.docx)** | Saves the doc as a Word file. The page size, the orientation and the margins of the doc are in the file. The named styles of the doc are in the file. |
 | **Download as Markdown (.md)** | Saves the doc as a Markdown file. |
-| **Download as web page (.html)** | Saves the doc as 1 HTML file with its pictures inside. The named styles of the doc are in the file. |
+| **Download as web page (.html)** | Saves the doc as 1 HTML file with its pictures inside. The page size, the orientation and the margins of the doc are in the file. The named styles of the doc are in the file. |
 | **Download as plain text (.txt)** | Saves only the text. |
 | **Page setup** | Sets the page size, the orientation and the margins of this doc. |
 | **Print or save as PDF** | Opens the print window of the browser. |
@@ -327,7 +327,7 @@ Each doc keeps its own page size, orientation and margins. A doc with no setting
 4. Type each margin in inches, from 0.25 to 2.
 5. Click **Apply**.
 
-The page on screen takes the new width and margins. One **Undo** reverts the change. A person who can only read the doc cannot change the page setup. The agent uses the same setting.
+The page on screen takes the new width and margins. The Word download, the web page download and the Home thumbnail use the same setup. One **Undo** reverts the change. A person who can only read the doc cannot change the page setup. The agent uses the same setting.
 
 ## Print and PDF
 

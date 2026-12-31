@@ -1145,6 +1145,77 @@ export const moreRecipes = {
     await assertBox(816, 96, 'Default Letter page');
     const defaultLine = await firstLine(page);
     if (!defaultLine || defaultLine === line || !line.startsWith(defaultLine)) throw new Error(`Default first line was ${JSON.stringify(defaultLine)}`);
+    const wordSect = bytes => {
+      const xml = unzipText(bytes);
+      const sz = /<w:pgSz\b[^>]*>/.exec(xml)?.[0] ?? '', mar = /<w:pgMar\b[^>]*>/.exec(xml)?.[0] ?? '';
+      const attr = (tag, name) => new RegExp(`${name}="([^"]*)"`).exec(tag)?.[1] ?? '';
+      return { w: attr(sz, 'w:w'), h: attr(sz, 'w:h'), orient: attr(sz, 'w:orient') || 'portrait', top: attr(mar, 'w:top'), right: attr(mar, 'w:right'), bottom: attr(mar, 'w:bottom'), left: attr(mar, 'w:left') };
+    };
+    const assertWord = (got, want, label) => {
+      for (const k of ['w', 'h', 'orient', 'top', 'right', 'bottom', 'left']) if (got[k] !== want[k]) throw new Error(`${label} Word ${k} was ${got[k]}, expected ${want[k]}`);
+    };
+    const pdfBox = raw => {
+      const m = /\/MediaBox\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(Buffer.from(raw).toString('latin1'));
+      if (!m) throw new Error('PDF had no MediaBox');
+      return { w: Math.round(Number(m[3]) - Number(m[1])), h: Math.round(Number(m[4]) - Number(m[2])) };
+    };
+    const pdfLine = async raw => {
+      const text = Buffer.from(raw).toString('latin1');
+      const streams = [...text.matchAll(/stream\r?\n([\s\S]*?)endstream/g)].map(m => { try { return inflateSync(Buffer.from(m[1], 'latin1')).toString('latin1'); } catch { return m[1]; } });
+      const map = new Map();
+      for (const cmap of streams.filter(s => s.includes('begincmap'))) {
+        for (const block of cmap.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) for (let i = parseInt(m[1], 16); i <= parseInt(m[2], 16); i++) map.set(i.toString(16).toUpperCase().padStart(m[1].length, '0'), String.fromCharCode(parseInt(m[3], 16) + i - parseInt(m[1], 16)));
+        for (const block of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) map.set(m[1].toUpperCase(), String.fromCharCode(parseInt(m[2], 16)));
+      }
+      const decode = hex => {
+        const key = hex.toUpperCase();
+        if (map.has(key)) return map.get(key);
+        const width = [...map.keys()][0]?.length ?? 2;
+        let out = '';
+        for (let i = 0; i < key.length; i += width) out += map.get(key.slice(i, i + width)) ?? '';
+        return out;
+      };
+      const content = streams.find(s => s.includes('BT') && s.includes('Tj')) ?? '';
+      let y = null, line = '';
+      for (const m of content.matchAll(/(?:1 0 0 -1 [\d.\-]+ ([\d.\-]+) Tm)|<([0-9A-Fa-f]+)>\s*Tj/g)) {
+        if (m[1] !== undefined) { if (y === null) y = m[1]; else if (m[1] !== y) break; }
+        if (m[2]) line += decode(m[2]);
+      }
+      return line.trimEnd();
+    };
+    const htmlPdf = async html => {
+      const dir = mkdtempSync(join(tmpdir(), 'telloffice-page-html-'));
+      const file = join(dir, 'page.html');
+      writeFileSync(file, html);
+      const tab = await page.context().newPage();
+      await tab.goto(`file://${file}`, { waitUntil: 'load' });
+      await tab.evaluate(() => document.fonts.ready);
+      const raw = await tab.pdf({ preferCSSPageSize: true });
+      await tab.close();
+      return raw;
+    };
+    const thumbBox = async () => {
+      const card = page.locator(`a[aria-label="Open Page setup"][href="/f/${made.body.id}"]`);
+      await card.scrollIntoViewIfNeeded();
+      return card.evaluate(node => {
+        const thumb = node.querySelector('.thumb'), el = node.querySelector('.pm');
+        const box = thumb.getBoundingClientRect(), r = el.getBoundingClientRect(), s = getComputedStyle(el);
+        return { tw: box.width, w: r.width, h: r.height, padT: parseFloat(s.paddingTop), padR: parseFloat(s.paddingRight), padB: parseFloat(s.paddingBottom), padL: parseFloat(s.paddingLeft), styled: !!el.getAttribute('style') };
+      });
+    };
+    await caption('A doc with no setting keeps today\'s Word, HTML and thumbnail');
+    const defaultDocx = await downloadNamed(page, 'File', 'Download as Word (.docx)');
+    assertWord(wordSect(defaultDocx.bytes), { w: '12240', h: '15840', orient: 'portrait', top: '1440', right: '1440', bottom: '1440', left: '1440' }, 'Default');
+    const defaultHtml = (await downloadNamed(page, 'File', 'Download as web page (.html)')).bytes.toString('utf8');
+    if (!defaultHtml.includes('body{max-width:6.5in;margin:1in auto;padding:0 24px;font:12pt/1.5 Georgia,serif;color:#222}')) throw new Error('Default HTML download lost today\'s body CSS');
+    await page.goto(state.url, { waitUntil: 'networkidle' });
+    const defaultThumb = await thumbBox();
+    if (defaultThumb.styled) throw new Error('Default thumbnail had a custom page style');
+    if (Math.abs(defaultThumb.padT / defaultThumb.tw - 0.11) > 0.005) throw new Error(`Default thumbnail top inset was ${defaultThumb.padT / defaultThumb.tw}`);
+    if (Math.abs(defaultThumb.padL / defaultThumb.tw - 0.10) > 0.005) throw new Error(`Default thumbnail left inset was ${defaultThumb.padL / defaultThumb.tw}`);
+    if (Math.abs(defaultThumb.w / defaultThumb.tw - 0.70) > 0.01) throw new Error(`Default thumbnail paper width was ${defaultThumb.w / defaultThumb.tw}`);
+    await page.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
+    await editor.getByText(line, { exact: true }).waitFor();
     await caption('Change page setup by hand to A4 portrait with 0.75 inch margins');
     await page.getByRole('button', { name: 'File', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Page setup', exact: true }).click();
@@ -1170,6 +1241,32 @@ export const moreRecipes = {
     await assertBox(a4w, 72, 'Hand A4 portrait');
     const handLine = await firstLine(page);
     if (!handLine || handLine === defaultLine) throw new Error(`Hand A4 first line stayed ${JSON.stringify(handLine)}`);
+    await caption('Hand A4 Word, HTML PDF and Home thumbnail follow the page setup');
+    assertWord(wordSect((await downloadNamed(page, 'File', 'Download as Word (.docx)')).bytes), { w: '11906', h: '16838', orient: 'portrait', top: '1080', right: '1080', bottom: '1080', left: '1080' }, 'Hand A4');
+    const editorPrint = await pdfLine(await page.pdf({ preferCSSPageSize: true }));
+    const handHtml = (await downloadNamed(page, 'File', 'Download as web page (.html)')).bytes.toString('utf8');
+    if (!handHtml.includes('@page{size:594.96pt 841.92pt;margin:0.75in 0.75in 0.75in 0.75in}')) throw new Error('Hand A4 HTML missed the print page CSS');
+    const handHtmlPdf = await htmlPdf(handHtml);
+    const handBox = pdfBox(handHtmlPdf);
+    if (handBox.w !== 595 || handBox.h !== 842) throw new Error(`Hand A4 HTML PDF size was ${handBox.w}x${handBox.h}`);
+    const handHtmlLine = await pdfLine(handHtmlPdf);
+    if (!editorPrint || handHtmlLine !== editorPrint) throw new Error(`Hand A4 wrap editor ${JSON.stringify(editorPrint)} HTML ${JSON.stringify(handHtmlLine)}`);
+    await page.waitForFunction(async id => {
+      const files = await fetch('/api/files').then(r => r.json());
+      return files.find(f => f.id === id)?.thumb?.page?.size === 'a4';
+    }, made.body.id);
+    for (let i = 0; i < 20; i++) {
+      await page.goto(state.url, { waitUntil: 'networkidle' });
+      if (await page.locator(`a[aria-label="Open Page setup"][href="/f/${made.body.id}"] .pm[style]`).count()) break;
+      if (i === 19) throw new Error('Hand A4 Home thumbnail never took the page setup');
+      await page.waitForTimeout(250);
+    }
+    const handThumb = await thumbBox();
+    if (Math.abs(handThumb.w / handThumb.h - 210 / 297) > 0.02) throw new Error(`Hand A4 thumbnail aspect was ${handThumb.w / handThumb.h}`);
+    if (Math.abs(handThumb.padL / handThumb.w - 0.75 / (210 / 25.4)) > 0.02) throw new Error(`Hand A4 thumbnail left inset was ${handThumb.padL / handThumb.w}`);
+    if (Math.abs(handThumb.padT / handThumb.h - 0.75 / (297 / 25.4)) > 0.02) throw new Error(`Hand A4 thumbnail top inset was ${handThumb.padT / handThumb.h}`);
+    await page.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
+    await editor.getByText(line, { exact: true }).waitFor();
     await caption('Change page setup through the agent path to A4 landscape with 0.5 inch margins');
     const agent = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'set_page', input: { orientation: 'landscape', margin: 0.5 } }] } });
     if (agent.status !== 200) throw new Error(`set_page status ${agent.status} ${JSON.stringify(agent.body)}`);
@@ -1177,6 +1274,31 @@ export const moreRecipes = {
     await assertBox(a4h, 48, 'Agent A4 landscape');
     const agentLine = await firstLine(page);
     if (!agentLine || agentLine === handLine) throw new Error(`Agent landscape first line stayed ${JSON.stringify(agentLine)}`);
+    await caption('Agent A4 landscape Word, HTML PDF and Home thumbnail follow the page setup');
+    assertWord(wordSect((await downloadNamed(page, 'File', 'Download as Word (.docx)')).bytes), { w: '16838', h: '11906', orient: 'landscape', top: '720', right: '720', bottom: '720', left: '720' }, 'Agent landscape');
+    const landHtml = (await downloadNamed(page, 'File', 'Download as web page (.html)')).bytes.toString('utf8');
+    const landHtmlPdf = await htmlPdf(landHtml);
+    const landBox = pdfBox(landHtmlPdf);
+    if (landBox.w !== 842 || landBox.h !== 595) throw new Error(`Agent landscape HTML PDF size was ${landBox.w}x${landBox.h}`);
+    const landEditorPrint = await pdfLine(await page.pdf({ preferCSSPageSize: true }));
+    const landHtmlLine = await pdfLine(landHtmlPdf);
+    if (!landEditorPrint || landHtmlLine !== landEditorPrint) throw new Error(`Agent landscape wrap editor ${JSON.stringify(landEditorPrint)} HTML ${JSON.stringify(landHtmlLine)}`);
+    await page.waitForFunction(async id => {
+      const files = await fetch('/api/files').then(r => r.json());
+      return files.find(f => f.id === id)?.thumb?.page?.orientation === 'landscape';
+    }, made.body.id);
+    for (let i = 0; i < 20; i++) {
+      await page.goto(state.url, { waitUntil: 'networkidle' });
+      if (await page.locator(`a[aria-label="Open Page setup"][href="/f/${made.body.id}"] .pm[style]`).count()) break;
+      if (i === 19) throw new Error('Landscape Home thumbnail never took the page setup');
+      await page.waitForTimeout(250);
+    }
+    const landThumb = await thumbBox();
+    if (Math.abs(landThumb.w / landThumb.h - 297 / 210) > 0.02) throw new Error(`Agent landscape thumbnail aspect was ${landThumb.w / landThumb.h}`);
+    if (Math.abs(landThumb.padL / landThumb.w - 0.5 / (297 / 25.4)) > 0.02) throw new Error(`Agent landscape thumbnail left inset was ${landThumb.padL / landThumb.w}`);
+    if (Math.abs(landThumb.padT / landThumb.h - 0.5 / (210 / 25.4)) > 0.02) throw new Error(`Agent landscape thumbnail top inset was ${landThumb.padT / landThumb.h}`);
+    await page.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
+    await editor.getByText(line, { exact: true }).waitFor();
     await caption('A second editor shows the same page width and margins');
     const other = await page.context().newPage();
     await other.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
@@ -1191,6 +1313,7 @@ export const moreRecipes = {
     await page.waitForFunction(want => Math.abs(parseFloat(getComputedStyle(document.querySelector('article.doc')).width) - want) < 1, a4w);
     const portScreen = await firstLine(page), portPdf = await pdfFirst();
     if (!portScreen || portPdf !== portScreen.trimEnd()) throw new Error(`A4 portrait wrap screen ${JSON.stringify(portScreen)} PDF ${JSON.stringify(portPdf)}`);
+    assertWord(wordSect((await downloadNamed(page, 'File', 'Download as Word (.docx)')).bytes), { w: '11906', h: '16838', orient: 'portrait', top: '720', right: '2520', bottom: '1800', left: '504' }, 'Unequal margins');
     await caption('Undo the agent change and confirm the hand page setup returns');
     await page.waitForTimeout(600);
     const activity = await openActivity(page);

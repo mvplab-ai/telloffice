@@ -150,6 +150,8 @@ describe('named styles', () => {
     applyTool(a, 'set_style', { style: 'Normal text', color: '#0F766E', size: 13 }, RUN);
     applyTool(a, 'format', { ids: [listBlocks(a).find(x => x.text === 'Alpha')!.id], color: '#B42318' }, RUN);
     const thumb = docThumb(a);
+    expect(Array.isArray(thumb)).toBe(true);
+    if (!Array.isArray(thumb)) throw new Error('styles thumbnail was not a line list');
     expect(thumb[0]).toMatchObject({ t: 'heading', text: 'Alpha', font: fontCss('Lora'), color: '#B42318', size: 22, bold: false, italic: true });
     expect(thumb[1]).toMatchObject({ t: 'paragraph', text: 'Body line', color: '#0F766E', size: 13 });
     expect(thumb[2]).toMatchObject({ t: 'quote', text: 'Said' });
@@ -157,7 +159,8 @@ describe('named styles', () => {
     expect(thumb[3]).toMatchObject({ t: 'code', text: 'x = 1' });
     expect(thumb[3]!.color).toBeUndefined();
     expect(thumb[3]!.font).toBeUndefined();
-    expect(docThumb(b)[0]).toEqual({ t: 'heading', level: 2, text: 'Other' });
+    const other = docThumb(b);
+    expect(Array.isArray(other) && other[0]).toEqual({ t: 'heading', level: 2, text: 'Other' });
     expect(docThumb(fresh())).toEqual([]);
   });
 });

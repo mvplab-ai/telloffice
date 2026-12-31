@@ -145,8 +145,11 @@ describe('templates and blocks that carry a look', () => {
     for (const t of DOC_TEMPLATES) {
       const doc = fromTemplate(docKit, t);
       expect(listBlocks(doc).length, t.name).toBeGreaterThan(8);
-      expect(docThumb(doc)[0]!.text.length, t.name).toBeGreaterThan(0);
-      expect(JSON.stringify(docThumb(doc)).length, t.name).toBeLessThan(6000);
+      const thumb = docThumb(doc);
+      expect(Array.isArray(thumb), t.name).toBe(true);
+      if (!Array.isArray(thumb)) throw new Error(`${t.name} thumbnail was not a line list`);
+      expect(thumb[0]!.text.length, t.name).toBeGreaterThan(0);
+      expect(JSON.stringify(thumb).length, t.name).toBeLessThan(6000);
     }
   });
   it('gives a new block the alignment, font, size and colour it asks for, and refuses a colour that is not one', () => {

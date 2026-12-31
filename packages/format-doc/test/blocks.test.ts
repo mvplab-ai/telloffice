@@ -212,7 +212,8 @@ describe('tables', () => {
     expect(listBlocks(doc)[1]!.id).toBe(id);
     expect(toMarkdown(doc)).toContain('| Phase | Weeks |\n| --- | --- |\n| Build \\| test | 6 |');
     expect(plainText(doc)).toContain('Phase Weeks');
-    expect(docThumb(doc)[1]).toMatchObject({ t: 'table', text: '', rows: [['Phase', 'Weeks'], ['Build | test', '6']] });
+    const tableThumb = docThumb(doc);
+    expect(Array.isArray(tableThumb) && tableThumb[1]).toMatchObject({ t: 'table', text: '', rows: [['Phase', 'Weeks'], ['Build | test', '6']] });
     const undo = new Y.UndoManager(doc.getXmlFragment('default'), { trackedOrigins: new Set(['t']) });
     edit(doc, id, { action: 'add_row', cells: ['Pilot', '2'] });
     undo.undo();
@@ -232,7 +233,8 @@ describe('images', () => {
     expect(outline(doc)).toContain('image {right, 60%}: alt text "A bar chart of sales", caption "Figure 1. Sales by month", url /api/assets/a_123');
     expect(toMarkdown(doc)).toBe('![A bar chart of sales](/api/assets/a_123)\n\n*Figure 1. Sales by month*\n');
     expect(plainText(doc)).toContain('Figure 1');
-    expect(docThumb(doc)[0]).toMatchObject({ t: 'image' });
+    const imageThumb = docThumb(doc);
+    expect(Array.isArray(imageThumb) && imageThumb[0]).toMatchObject({ t: 'image' });
   });
   it('changes size, position, caption and alt text without touching the rest', () => {
     const doc = new Y.Doc();
