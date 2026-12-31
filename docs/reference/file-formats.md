@@ -74,7 +74,7 @@ In a doc, select **File**, then **Download as Word (.docx)**.
 | Links | |
 | Alignment and line spacing | |
 
-The Word file has a US Letter page with margins of 1 inch. The default font is Georgia.
+The Word file has a US Letter page with margins of 1 inch. The default font is Georgia. Named styles of the doc go into the Word style definitions. Direct formatting still wins.
 
 ## Markdown (`.md`)
 
@@ -107,7 +107,7 @@ When you download a doc as text (**File**, then **Download as plain text (.txt)*
 
 ## Web page (`.html`)
 
-In a doc, select **File**, then **Download as web page (.html)**. The download is one file. The pictures are in the file itself, so the file works without the server.
+In a doc, select **File**, then **Download as web page (.html)**. The download is one file. The pictures are in the file itself, so the file works without the server. The file carries the named styles of the doc. Direct formatting still wins.
 
 TellOffice does not open `.html` files.
 

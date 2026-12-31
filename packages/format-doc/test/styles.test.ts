@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { restoreRoots, rootTypes } from '@telloffice/kernel/kit';
-import { applyTool, cleanDef, listBlocks, putStyle, readStyles, STYLE_DEFAULT, styleFromLook, stylesCss } from '../src/index.ts';
+import { applyTool, cleanDef, docThumb, htmlStylesCss, listBlocks, putStyle, readStyles, STYLE_DEFAULT, styleFromLook, stylesCss } from '../src/index.ts';
 import { fontCss } from '@telloffice/kernel/look';
 import { docKit } from '../src/kit.ts';
 
@@ -116,5 +116,48 @@ describe('named styles', () => {
     expect(STYLE_DEFAULT.heading).toMatchObject({ size: 17, bold: true, italic: false, color: '#141413' });
     expect(styleFromLook({ font: STYLE_DEFAULT.heading.font, size: 17, color: '#141413', bold: true, italic: false }, {}, STYLE_DEFAULT.heading)).toEqual({});
     expect(styleFromLook({ font: fontCss('Lora'), size: 22, color: '#1D4ED8', bold: false, italic: false }, { font: fontCss('Lora') }, STYLE_DEFAULT.heading)).toEqual({ font: fontCss('Lora'), size: 22, color: '#1D4ED8', bold: false });
+  });
+
+  it('writes exact HTML CSS for every style and ignores invalid stored values', () => {
+    const lora = fontCss('Lora');
+    const sheet = {
+      title: { font: lora, size: 28, color: '#1D4ED8', bold: false, italic: true },
+      heading: { font: lora, size: 22, color: '#B42318', bold: true, italic: false },
+      subheading: { font: lora, size: 16, color: '#0F766E', bold: false, italic: true },
+      normal: { font: lora, size: 13, color: '#7C4A2D', bold: true, italic: false },
+      quote: { font: lora, size: 14, color: '#6D28D9', bold: false, italic: true },
+    };
+    expect(htmlStylesCss(sheet)).toBe(
+      `h1{font-family:${lora};font-size:28pt;color:#1D4ED8;font-weight:400;font-style:italic}h1 strong,h1 em{color:inherit}`
+      + `h2{font-family:${lora};font-size:22pt;color:#B42318;font-weight:700;font-style:normal}h2 strong,h2 em{color:inherit}`
+      + `h3{font-family:${lora};font-size:16pt;color:#0F766E;font-weight:400;font-style:italic}h3 strong,h3 em{color:inherit}`
+      + `body>p,li>p,td p,th p{font-family:${lora};font-size:13pt;color:#7C4A2D;font-weight:700;font-style:normal}body>p strong,body>p em,li>p strong,li>p em,td p strong,td p em,th p strong,th p em{color:inherit}`
+      + `blockquote,blockquote p{font-family:${lora};font-size:14pt;color:#6D28D9;font-weight:400;font-style:italic}blockquote strong,blockquote em,blockquote p strong,blockquote p em{color:inherit}`,
+    );
+    expect(htmlStylesCss({})).toBe('');
+    expect(htmlStylesCss({ title: { size: 'huge' as unknown as number, color: 'nope', font: 3 as unknown as string, bold: 'yes' as unknown as boolean } })).toBe('');
+    expect(htmlStylesCss({ normal: { color: '#0F766E' } })).toBe('body>p,li>p,td p,th p{color:#0F766E}body>p strong,body>p em,li>p strong,li>p em,td p strong,td p em,th p strong,th p em{color:inherit}');
+    expect(htmlStylesCss({ normal: { color: '#0F766E' } })).not.toContain('h1');
+    expect(htmlStylesCss({ normal: { color: '#0F766E' } })).not.toContain('blockquote');
+    expect(htmlStylesCss({ normal: { color: '#0F766E' } })).not.toContain('pre');
+  });
+
+  it('puts named styles on the thumbnail and keeps one doc from changing another', () => {
+    const a = fresh(), b = fresh();
+    insert(a, [{ type: 'heading', level: 2, text: 'Alpha' }, { type: 'paragraph', text: 'Body line' }, { type: 'quote', text: 'Said' }, { type: 'code', text: 'x = 1' }]);
+    insert(b, [{ type: 'heading', level: 2, text: 'Other' }]);
+    applyTool(a, 'set_style', { style: 'Heading', font: 'Lora', size: 22, color: '#1D4ED8', bold: false, italic: true }, RUN);
+    applyTool(a, 'set_style', { style: 'Normal text', color: '#0F766E', size: 13 }, RUN);
+    applyTool(a, 'format', { ids: [listBlocks(a).find(x => x.text === 'Alpha')!.id], color: '#B42318' }, RUN);
+    const thumb = docThumb(a);
+    expect(thumb[0]).toMatchObject({ t: 'heading', text: 'Alpha', font: fontCss('Lora'), color: '#B42318', size: 22, bold: false, italic: true });
+    expect(thumb[1]).toMatchObject({ t: 'paragraph', text: 'Body line', color: '#0F766E', size: 13 });
+    expect(thumb[2]).toMatchObject({ t: 'quote', text: 'Said' });
+    expect(thumb[2]!.color).toBeUndefined();
+    expect(thumb[3]).toMatchObject({ t: 'code', text: 'x = 1' });
+    expect(thumb[3]!.color).toBeUndefined();
+    expect(thumb[3]!.font).toBeUndefined();
+    expect(docThumb(b)[0]).toEqual({ t: 'heading', level: 2, text: 'Other' });
+    expect(docThumb(fresh())).toEqual([]);
   });
 });

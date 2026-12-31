@@ -3,22 +3,32 @@ import type * as Y from 'yjs';
 import type { FormatKit } from '@telloffice/kernel/kit';
 import { describe, ensureIds, outline, plainText, toMarkdown, topLevel } from './model.ts';
 import { lookOf } from './format.ts';
+import { readStyles, type StyleName } from './styles.ts';
 import { DOC_SYSTEM_PROMPT, DOC_TOOLS } from './tools.ts';
 import { DOC_TEMPLATES } from './templates.ts';
 
 /** One line of a doc's miniature picture. */
-export interface DocThumbLine { t: string; level?: number; text: string; align?: string; font?: string; color?: string; size?: number; /** A table's first few cells. */ rows?: string[][] }
+export interface DocThumbLine { t: string; level?: number; text: string; align?: string; font?: string; color?: string; size?: number; bold?: boolean; italic?: boolean; /** A table's first few cells. */ rows?: string[][] }
+const styleOf = (node: Y.XmlElement): StyleName | null => {
+  if (node.nodeName === 'heading') { const level = Number(node.getAttribute('level') ?? 1); return level === 1 ? 'title' : level === 3 ? 'subheading' : 'heading'; }
+  if (node.nodeName === 'blockquote') return 'quote';
+  if (node.nodeName === 'codeBlock' || node.nodeName === 'horizontalRule' || node.nodeName === 'image') return null;
+  return 'normal';
+};
 export function docThumb(doc: Y.Doc, max = 16): DocThumbLine[] {
+  const sheet = readStyles(doc);
   return topLevel(doc).slice(0, max).map(node => {
-    const b = describe(node), look = lookOf(node);
+    const b = describe(node), look = lookOf(node), name = styleOf(node), named = name ? sheet[name] : undefined;
     const bare = (t: string) => t.replace(/[*_`~]|<\/?u>/g, '');
     const line: DocThumbLine = { t: b.type, text: bare(b.rows ? '' : b.items ? b.items.slice(0, 4).join('\n') : b.text).slice(0, 160) };
     if (b.rows) line.rows = b.rows.slice(0, 4).map(r => r.slice(0, 4).map(c => bare(c).slice(0, 16)));
     if (b.level) line.level = b.level;
     if (look.align) line.align = look.align;
-    if (look.font) line.font = look.font;
-    if (look.color) line.color = look.color;
-    if (look.size) line.size = parseFloat(look.size);
+    if (look.font) line.font = look.font; else if (named?.font) line.font = named.font;
+    if (look.color) line.color = look.color; else if (named?.color) line.color = named.color;
+    if (look.size) line.size = parseFloat(look.size); else if (named?.size) line.size = named.size;
+    if (named?.bold !== undefined) line.bold = named.bold;
+    if (named?.italic !== undefined) line.italic = named.italic;
     return line;
   });
 }

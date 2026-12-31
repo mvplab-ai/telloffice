@@ -34,6 +34,11 @@ const SELECTOR: Record<StyleName, string> = {
   normal: '.ProseMirror>p,.ProseMirror li p,.ProseMirror td p,.ProseMirror th p',
   quote: '.ProseMirror blockquote,.ProseMirror blockquote p',
 };
+const HTML_SELECTOR: Record<StyleName, string> = {
+  title: 'h1', heading: 'h2', subheading: 'h3',
+  normal: 'body>p,li>p,td p,th p',
+  quote: 'blockquote,blockquote p',
+};
 
 export function styleName(input: string): StyleName | null {
   return ALIAS[input.trim().toLowerCase().replace(/[_-]+/g, ' ')] ?? null;
@@ -108,6 +113,21 @@ const rule = (sel: string, d: StyleDef): string => {
 /** CSS for the current definitions. Empty when the doc has none, so the default look stays. */
 export function stylesCss(sheet: StyleSheet): string {
   return STYLE_NAMES.map(name => (sheet[name] ? rule(SELECTOR[name], sheet[name]!) : '')).join('');
+}
+
+const cleanedSheet = (sheet: StyleSheet): StyleSheet => {
+  const out: StyleSheet = {};
+  for (const name of STYLE_NAMES) {
+    const def = cleanDef(sheet[name]);
+    if (Object.keys(def).length) out[name] = def;
+  }
+  return out;
+};
+
+/** CSS for a downloaded web page. Selectors stay off headings, quotes and code unless that style is the one named. */
+export function htmlStylesCss(sheet: StyleSheet): string {
+  const clean = cleanedSheet(sheet);
+  return STYLE_NAMES.map(name => (clean[name] ? rule(HTML_SELECTOR[name], clean[name]!) : '')).join('');
 }
 
 const idsFor = (doc: Y.Doc, name: StyleName): string[] => topLevel(doc).flatMap(n => {
