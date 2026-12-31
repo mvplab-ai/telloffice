@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { applyTool, blank, fromTemplate } from '@telloffice/kernel/kit';
 import { FONTS } from '@telloffice/kernel/look';
-import { H, LAYOUTS, THEMES, W, addSlide, applyContent, contentOf, drawSlide, findPart, fitText, getSlide, getSlides, outline, parseText, plainText, preview, slideIds, slidesKit, themeId, themeOf, thumb, updatePart, type Content } from '../src/index.ts';
+import { H, LAYOUTS, THEMES, W, addSlide, applyContent, contentOf, drawSlide, findPart, fitText, getSlide, getSlides, outline, parseText, plainText, preview, shownParts, slideIds, slidesKit, themeId, themeOf, thumb, updatePart, type Content } from '../src/index.ts';
 
 const run = (doc: Y.Doc, tool: string, input: unknown) => applyTool(slidesKit.tools, doc, tool, input, 'test');
 const FULL: Content = { title: 'A title', subtitle: 'A subtitle', body: '- one\n- two', left: 'Left text', right: 'Right text', left_heading: 'Before', right_heading: 'After', picture_alt: 'A team at work', caption: 'A caption', number: '42%', label: 'of people', quote: 'It works.', attribution: 'Ada', items: [{ heading: 'One', text: 'First' }, { heading: 'Two', text: 'Second' }, { heading: 'Three', text: 'Third' }], rows: [['A', 'B'], ['1', '2']] };
@@ -79,6 +79,25 @@ describe('the deck', () => {
     expect(contentOf(getSlide(doc, b.id)!)).toEqual({ title: 'Why', body: '- one\n- two' });
     expect(findPart(doc, b.parts[1]!.id)).toMatchObject({ slide: b.id, part: { role: 'body' } });
     expect(getSlide(doc, addSlide(doc, 'section', { title: 'Part 2' }).id)!.background).toBe('accent');
+    expect(getSlide(doc, a.id)).toMatchObject({ transition: 'fade', steps: [] });
+  });
+
+  it('reads a missing transition as fade, an unknown one as none, and keeps only real step ids', () => {
+    const doc = blank(slidesKit), s = addSlide(doc, 'content', { title: 'Plan', body: 'One' }), slide = getSlide(doc, s.id)!;
+    const map = doc.getMap('deck').get('slides') as Y.Map<Y.Map<unknown>>, raw = map.get(s.id)!;
+    expect(getSlide(doc, s.id)).toMatchObject({ transition: 'fade', steps: [] });
+    raw.set('transition', 'slide');
+    raw.set('steps', [slide.parts[1]!.id, 'el_gone', 3, slide.parts[0]!.id]);
+    expect(getSlide(doc, s.id)).toMatchObject({ transition: 'slide', steps: [slide.parts[1]!.id, slide.parts[0]!.id] });
+    raw.set('transition', 'zoom');
+    raw.set('steps', 'nope');
+    expect(getSlide(doc, s.id)).toMatchObject({ transition: 'none', steps: [] });
+    raw.set('transition', '');
+    expect(getSlide(doc, s.id)!.transition).toBe('none');
+    expect(shownParts(getSlide(doc, s.id)!, 0).map(p => p.id)).toEqual(slide.parts.map(p => p.id));
+    raw.set('steps', [slide.parts[1]!.id]);
+    expect(shownParts(getSlide(doc, s.id)!, 0).map(p => p.role)).toEqual(['title']);
+    expect(shownParts(getSlide(doc, s.id)!, 1).map(p => p.role)).toEqual(['title', 'body']);
   });
 
   it('changes the words of a slide and keeps what a person changed by hand', () => {
@@ -149,6 +168,17 @@ describe('the tools', () => {
     expect(contentOf(getSlides(doc)[1]!)).toEqual({ title: 'Our new plan', subtitle: 'Spring 2027' });
     expect(run(doc, 'set_slide', { slide: 2, background: 'default' }).ok).toBe(true);
     expect(getSlides(doc)[1]!.background).toBeNull();
+    const bodyId = getSlides(doc)[1]!.parts.find(p => p.role === 'title')!.id;
+    expect(run(doc, 'set_slide', { slide: 2, transition: 'slide', steps: [bodyId] }).ok).toBe(true);
+    expect(getSlides(doc)[1]).toMatchObject({ transition: 'slide', steps: [bodyId] });
+    expect(run(doc, 'read_slides', { slides: [2] }).message).toContain('transition: slide');
+    expect(run(doc, 'read_slides', { slides: [2] }).message).toContain(`steps: ${bodyId}`);
+    const copy2 = run(doc, 'duplicate_slide', { slide: 2 });
+    expect(copy2.ok).toBe(true);
+    const copySlide = getSlides(doc)[2]!, copyTitle = copySlide.parts.find(p => p.role === 'title')!.id;
+    expect(copySlide).toMatchObject({ transition: 'slide', steps: [copyTitle] });
+    expect(copyTitle).not.toBe(bodyId);
+    expect(run(doc, 'delete_slides', { slides: [3] }).ok).toBe(true);
 
     const text = run(doc, 'add_element', { slide: 3, kind: 'text', x: 600, y: 440, w: 300, h: 50, text: 'A note', color: 'red', size: 14 });
     const id = /\[(el_\w+)\]/.exec(text.message)![1]!;
@@ -188,6 +218,8 @@ describe('the tools', () => {
       ['set_slide', { slide: 'sl_nothing', title: 'x' }, 'There is no slide "sl_nothing"'],
       ['set_slide', { slide: 1 }, 'Nothing to change'],
       ['set_slide', { slide: 1, background: 'sparkly' }, 'is not a colour I know'],
+      ['set_slide', { slide: 1, transition: 'zoom' }, 'The input for set_slide is not valid'],
+      ['set_slide', { slide: 1, steps: ['el_nothing'] }, 'There is no part'],
       ['add_element', { slide: 1, kind: 'text', x: 0, y: 0, w: 10, h: 10 }, 'A text box needs "text".'],
       ['add_element', { slide: 1, kind: 'text', x: 0, y: 0, w: 10, h: 10, text: 'x', color: 'sparkly' }, 'is not a colour I know'],
       ['update_element', { id: 'el_nothing', text: 'x' }, 'There is no part with the id "el_nothing"'],

@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } fro
 import { createPortal } from 'react-dom';
 import * as Y from 'yjs';
 import { SOFT_COLOURS, fontCss, fontName } from '@telloffice/kernel/look';
-import { H, LAYOUTS, PAD, SHAPES, THEMES, W, addPart, addSlide, applyContent, deckOf, deleteSlide, drawSlide, duplicateSlide, getSlide, getSlides, moveSlide, orderPart, plainText, removePart, setNotes, setTheme, slideIds, themeId, themeOf, updatePart, type Content, type Drawn, type Part, type Shape, type Slide } from '@telloffice/format-slides/model';
+import { H, LAYOUTS, PAD, SHAPES, THEMES, TRANSITIONS, W, addPart, addSlide, applyContent, deckOf, deleteSlide, drawSlide, duplicateSlide, getSlide, getSlides, moveSlide, orderPart, plainText, removePart, setNotes, setSteps, setTheme, setTransition, slideIds, themeId, themeOf, updatePart, type Content, type Drawn, type Part, type Shape, type Slide, type Transition } from '@telloffice/format-slides/model';
 import type { ViewProps } from '../views.tsx';
 import { useYjs } from '../live.ts';
 import { I } from '../icons.tsx';
@@ -88,6 +88,15 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
   // The slide that is open is in view in the list.
   useEffect(() => { rail.current?.querySelector('.sl-thumb.on')?.scrollIntoView({ block: 'nearest' }); }, [cur]);
   useEffect(() => { onEmpty(empty); }, [empty, onEmpty]);
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (show !== null || empty) return;
+      if (e.key === 'F5') { e.preventDefault(); setShow(0); }
+      else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); setShow(Math.max(0, at)); }
+    };
+    addEventListener('keydown', on);
+    return () => removeEventListener('keydown', on);
+  }, [show, empty, at]);
   useEffect(() => { if (selId && !part) setSel(null); if (editing && !slide?.parts.some(p => p.id === editing)) setEditing(null); }, [selId, part, editing, slide]);
 
   // ----- slides
@@ -98,6 +107,8 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
   const dropSlide = () => { if (!cur) return; const next = ids[at + 1] ?? ids[at - 1] ?? null; hand(() => deleteSlide(doc, cur)); setWant(next); setSel(null); };
   const shiftSlide = (by: number) => { if (cur) hand(() => moveSlide(doc, cur, at + by)); };
   const setLayout = (layoutId: string) => { if (cur) hand(() => { applyContent(doc, cur, {}, layoutId); }); };
+  const putTransition = (transition: Transition) => { if (cur) hand(() => setTransition(doc, cur, transition)); };
+  const toggleStep = () => { if (!cur || !part) return; const steps = slide?.steps ?? []; hand(() => setSteps(doc, cur, steps.includes(part.id) ? steps.filter(id => id !== part.id) : [...steps, part.id])); };
 
   // ----- parts
   const change = (patch: Partial<Record<keyof Part, unknown>>, id = part?.id) => { if (id) hand(() => { updatePart(doc, id, patch); }); };
@@ -232,6 +243,9 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
     { sep: true },
     { label: 'Move slide up', icon: 'up', disabled: at <= 0, run: () => shiftSlide(-1) },
     { label: 'Move slide down', icon: 'down', disabled: at < 0 || at >= ids.length - 1, run: () => shiftSlide(1) },
+    { sep: true },
+    ...TRANSITIONS.map(t => ({ label: `Transition: ${t}`, on: (slide?.transition ?? 'fade') === t, disabled: !cur, run: () => putTransition(t) })),
+    { label: part && (slide?.steps ?? []).includes(part.id) ? 'Show this part with the slide' : 'Show this part as a step', disabled: !part, run: toggleStep },
   ];
   const insertMenu: MenuItem[] = [
     { label: 'Text box', icon: 'sl-text', disabled: !cur, run: addText },
@@ -259,8 +273,8 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
     { label: 'Print, or save as PDF', icon: 'print', hint: key('P'), disabled: empty, run: () => setPrinting(true) },
   ];
   const viewMenu: MenuItem[] = [
-    { label: 'Present from the first slide', icon: 'play', disabled: empty, run: () => setShow(0) },
-    { label: 'Present from this slide', icon: 'play', disabled: empty, run: () => setShow(Math.max(0, at)) },
+    { label: 'Present from the first slide', icon: 'play', hint: 'F5', disabled: empty, run: () => setShow(0) },
+    { label: 'Present from this slide', icon: 'play', hint: key('Enter'), disabled: empty, run: () => setShow(Math.max(0, at)) },
     { sep: true },
     { label: 'Speaker notes', on: notesOpen, run: () => setNotesOpen(o => !o) },
   ];
@@ -269,7 +283,7 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
 
   return (
     <div className="work" style={themeVars(theme)}>
-      {menus && createPortal(<><Menu label="File" items={fileMenu} width={268} /><Menu label="Edit" items={editMenu} /><Menu label="View" items={viewMenu} width={252} /><Menu label="Insert" items={insertMenu} /><Menu label="Slide" items={slideMenu} /></>, menus)}
+      {menus && createPortal(<><Menu label="File" items={fileMenu} width={268} /><Menu label="Edit" items={editMenu} /><Menu label="View" items={viewMenu} width={252} /><Menu label="Insert" items={insertMenu} /><Menu label="Slide" items={slideMenu} width={280} /></>, menus)}
       <div className="toolrow">
         <div className="tools" role="toolbar" aria-label="Slide tools">
           <B n="undo" label={`Undo (${key('Z')})`} disabled={!undo?.undoStack.length} run={() => undo?.undo()} />

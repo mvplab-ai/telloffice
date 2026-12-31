@@ -163,21 +163,27 @@ Write what you say on a slide in **Speaker notes**, below the slide. Each slide 
 ## Present
 
 1. Select **Present** at the right of the toolbar. The slide fills the screen.
-2. Press the Right arrow key or Space for the next slide.
+2. Press the Right arrow key or Space for the next step, or for the next slide when the slide has no more steps.
 3. Press Esc to end.
 
 | Key | What it does |
 | --- | --- |
-| Right arrow, Down arrow, Space, Enter, or a click | The next slide |
-| Left arrow, Up arrow, Backspace | The slide before |
+| Right arrow, Down arrow, Space, Enter, Page Down, or a click | The next step, or the next slide |
+| Left arrow, Up arrow, Page Up, Backspace | The step before, or the slide before |
 | Home | The first slide |
 | End | The last slide |
 | S | Shows or hides the speaker view |
 | Esc | Ends the show |
+| F5 | Starts at slide 1 |
+| Ctrl+Enter (⌘Enter on a Mac) | Starts at the open slide |
 
 The speaker view shows the slide, the next slide, your notes and the time since the start. Use it when you present from one screen and only you see that screen.
 
 **View > Present from the first slide** starts at slide 1. The **Present** button starts at the open slide.
+
+Each slide has a transition: **none**, **fade** or **slide**. A slide with no stored transition uses fade. Select **Slide** and then the transition. The agent sets the same value with `set_slide`. If the computer asks for less motion, the slide appears with no animation.
+
+A step is a part that appears when you go forward, and hides when you go back. Select the part, select **Slide**, and select **Show this part as a step**. The agent sets the list of part ids with `set_slide`.
 
 ## Download as PowerPoint
 
@@ -206,7 +212,6 @@ Select **File > Print, or save as PDF**. The print window of the browser opens. 
 
 - TellOffice cannot open `.pptx` files.
 - A slide has no charts. Make a chart in a sheet tab.
-- A slide has no steps: all its parts show at the same time.
 - You cannot turn a part, and you cannot put parts in a group.
 - A line goes from the top left to the bottom right of its box.
 - A comment is for a full slide or a part. The slide does not mark the commented part.

@@ -30,4 +30,8 @@ export interface Part extends Look {
   rows?: string[][]; header?: boolean;
 }
 
-export interface Slide { id: string; layout: string; notes: string; background: string | null; parts: Part[] }
+/** How a slide enters in present mode. A missing value is fade, which is how present mode already moved. */
+export const TRANSITIONS = ['none', 'fade', 'slide'] as const;
+export type Transition = (typeof TRANSITIONS)[number];
+
+export interface Slide { id: string; layout: string; notes: string; background: string | null; parts: Part[]; transition?: Transition; steps?: string[] }
