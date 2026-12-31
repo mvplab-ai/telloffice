@@ -44,6 +44,7 @@ Each feature file starts with an H1 and one paragraph. It then uses `Sub-feature
 - [Doc formatting](./docs-format.md) applies bold, italic, a heading, Lora, a table row and a picture.
 - [Doc table font](./docs-table-font.md) checks that a new table takes the font of the doc.
 - [Doc blocks](./docs-blocks.md) adds lists, a quote, a code block, a divider, a link and an outline heading.
+- [Doc checklists](./docs-check.md) makes a checklist by hand and through the agent, ticks items, and checks Markdown and HTML.
 - [Doc find and replace](./docs-find.md) finds text, counts matches, replaces every match and undoes that replace.
 - [Doc named styles](./docs-styles.md) changes the Heading style, updates it by hand, and checks two headings, one paragraph, direct colour, undo, reload, the HTML download and the Home thumbnail.
 - [Doc page setup](./docs-page.md) changes page size, orientation and margins by hand and through the agent, then checks print, Word, HTML, the Home thumbnail, undo and reload.

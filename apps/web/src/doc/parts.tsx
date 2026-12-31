@@ -1,14 +1,15 @@
 // What the Doc editor adds to plain text: tables, pictures, and the marks that show where comments are.
 // Each stores exactly what the agent's tools store (see packages/format-doc), so either can change the other's work.
 import { useEffect, useRef, useState } from 'react';
-import { Extension, Node, mergeAttributes, nodeInputRule, type Editor } from '@tiptap/core';
+import { Extension, InputRule, Node, mergeAttributes, nodeInputRule, wrappingInputRule, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import { Table, TableCell, TableHeader, TableRow, TableView } from '@tiptap/extension-table';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import type * as Y from 'yjs';
-import { findBlock, fontAround, takeDocFont, topLevel } from '@telloffice/format-doc';
+import * as Y from 'yjs';
+import { CHECK_LIST, findBlock, fontAround, takeDocFont, topLevel } from '@telloffice/format-doc';
+import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { I, addIcons } from '../icons.tsx';
 import type { ViewNote } from '../views.tsx';
 
@@ -329,13 +330,170 @@ export function insertPageBreak(editor: Editor) {
 }
 /** Plain-text download. A doc with no break keeps the main getText output. */
 export function plainDownload(editor: Editor) {
-  let broken = false;
-  editor.state.doc.forEach(n => { if (n.type.name === 'horizontalRule' && n.attrs.break === 'page') broken = true; });
-  if (!broken) return editor.getText({ blockSeparator: '\n\n' });
+  let special = false;
+  editor.state.doc.forEach(n => { if ((n.type.name === 'horizontalRule' && n.attrs.break === 'page') || n.attrs.check === CHECK_LIST) special = true; });
+  if (!special) return editor.getText({ blockSeparator: '\n\n' });
   const bits: string[] = [];
-  editor.state.doc.forEach(n => { bits.push(n.type.name === 'horizontalRule' && n.attrs.break === 'page' ? '[page break]' : n.textBetween(0, n.content.size, '\n\n')); });
+  const walk = (n: PMNode, depth: number) => {
+    if (n.type.name === 'horizontalRule' && n.attrs.break === 'page') { bits.push('[page break]'); return; }
+    if (n.type.name === 'bulletList' && n.attrs.check === CHECK_LIST) {
+      const lines: string[] = [];
+      const items = (list: PMNode, d: number) => list.forEach(li => {
+        lines.push(`${'  '.repeat(d)}[${li.attrs.checked === 'true' ? 'x' : ' '}] ${li.firstChild?.textContent ?? ''}`);
+        li.forEach(c => { if (c.type.name === 'bulletList' || c.type.name === 'orderedList') items(c, d + 1); });
+      });
+      items(n, depth); bits.push(lines.join('\n'));
+      return;
+    }
+    bits.push(n.textBetween(0, n.content.size, '\n\n'));
+  };
+  editor.state.doc.forEach(n => walk(n, 0));
   return bits.join('\n\n');
 }
+
+export const CHECK_ORIGIN = 'telloffice-check';
+const checkedOf = (v: unknown) => (v === true || v === 'true' ? 'true' : v === false || v === 'false' ? 'false' : null);
+const checkOf = (v: unknown) => (v === CHECK_LIST ? CHECK_LIST : null);
+
+/** Bullet lists, including checklists stored as `check="list"` on the same node. */
+export const DocBulletList = Node.create({
+  name: 'bulletList', group: 'block list', content: 'listItem+',
+  addAttributes() { return { check: { default: null, parseHTML: (el: HTMLElement) => checkOf(el.getAttribute('data-check')), renderHTML: (a: { check?: string | null }) => (a.check === CHECK_LIST ? { 'data-check': CHECK_LIST } : {}) } }; },
+  parseHTML() { return [{ tag: 'ul[data-check="list"]', priority: 51 }, { tag: 'ul' }]; },
+  renderHTML({ HTMLAttributes }) { return ['ul', mergeAttributes(HTMLAttributes), 0]; },
+  addCommands() { return { toggleBulletList: () => ({ commands }) => commands.toggleList(this.name, 'listItem') }; },
+  addKeyboardShortcuts() { return { 'Mod-Shift-8': () => this.editor.commands.toggleBulletList() }; },
+  addInputRules() {
+    return [
+      wrappingInputRule({ find: /^\s*([-+*])\s$/, type: this.type }),
+      new InputRule({
+        find: /^\s*\[([ xX])\]\s$/,
+        handler: ({ chain, range, match }) => {
+          chain().deleteRange(range).toggleBulletList().updateAttributes('bulletList', { check: CHECK_LIST }).updateAttributes('listItem', { checked: match[1]!.toLowerCase() === 'x' ? 'true' : 'false' }).run();
+        },
+      }),
+    ];
+  },
+});
+
+export const DocListItem = Node.create({
+  name: 'listItem', content: 'paragraph block*', defining: true,
+  addAttributes() { return { checked: { default: null, keepOnSplit: false, parseHTML: (el: HTMLElement) => checkedOf(el.getAttribute('data-checked')), renderHTML: (a: { checked?: string | null }) => (a.checked === 'true' || a.checked === 'false' ? { 'data-checked': a.checked } : {}) } }; },
+  parseHTML() { return [{ tag: 'li[data-checked]', priority: 51 }, { tag: 'li' }]; },
+  renderHTML({ node, HTMLAttributes }) {
+    if (node.attrs.checked !== 'true' && node.attrs.checked !== 'false') return ['li', mergeAttributes(HTMLAttributes), 0];
+    return ['li', mergeAttributes(HTMLAttributes), ['label', { contenteditable: 'false' }, ['input', { type: 'checkbox', ...(node.attrs.checked === 'true' ? { checked: 'checked' } : {}) }]], ['div', 0]];
+  },
+  addNodeView() {
+    return ({ node, HTMLAttributes, getPos, editor }) => {
+      if (node.attrs.checked !== 'true' && node.attrs.checked !== 'false') {
+        const li = document.createElement('li');
+        Object.entries(HTMLAttributes).forEach(([k, v]) => { if (v != null) li.setAttribute(k, String(v)); });
+        return { dom: li, contentDOM: li };
+      }
+      const li = document.createElement('li'), label = document.createElement('label'), box = document.createElement('input'), body = document.createElement('div');
+      label.contentEditable = 'false'; box.type = 'checkbox'; box.checked = node.attrs.checked === 'true';
+      box.setAttribute('aria-label', `Tick ${node.textContent || 'item'}`);
+      box.addEventListener('mousedown', e => e.preventDefault());
+      box.addEventListener('change', () => {
+        if (!editor.isEditable || typeof getPos !== 'function') { box.checked = !box.checked; return; }
+        const pos = getPos(); if (typeof pos !== 'number') return;
+        tickAt(editor, pos, box.checked);
+      });
+      li.dataset.checked = node.attrs.checked; label.append(box); li.append(label, body);
+      Object.entries(HTMLAttributes).forEach(([k, v]) => { if (v != null) li.setAttribute(k, String(v)); });
+      return {
+        dom: li, contentDOM: body,
+        update: (next: PMNode) => {
+          if (next.type !== this.type || (next.attrs.checked !== 'true' && next.attrs.checked !== 'false')) return false;
+          li.dataset.checked = next.attrs.checked; box.checked = next.attrs.checked === 'true';
+          box.setAttribute('aria-label', `Tick ${next.textContent || 'item'}`);
+          return true;
+        },
+      };
+    };
+  },
+  addKeyboardShortcuts() { return { Enter: () => this.editor.commands.splitListItem(this.name), Tab: () => this.editor.commands.sinkListItem(this.name), 'Shift-Tab': () => this.editor.commands.liftListItem(this.name) }; },
+  addInputRules() { return []; },
+});
+
+export const CheckKeys = Extension.create({
+  name: 'checkKeys',
+  addKeyboardShortcuts() { return { 'Mod-Shift-9': () => toggleChecklist(this.editor as Editor), 'Mod-Shift-Enter': () => tickCurrent(this.editor as Editor) }; },
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      appendTransaction(trs, _old, state) {
+        if (!trs.some(tr => tr.docChanged)) return null;
+        let tr = state.tr, changed = false;
+        state.doc.descendants((node, pos) => {
+          if (node.type.name !== 'bulletList') return;
+          let ticks = node.attrs.check === CHECK_LIST;
+          node.forEach(li => { if (li.attrs.checked === 'true' || li.attrs.checked === 'false') ticks = true; });
+          if (!ticks) return;
+          if (node.attrs.check !== CHECK_LIST) { tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, check: CHECK_LIST }); changed = true; }
+          node.forEach((li, off) => {
+            if (li.type.name === 'listItem' && li.attrs.checked !== 'true' && li.attrs.checked !== 'false') { tr = tr.setNodeMarkup(pos + 1 + off, undefined, { ...li.attrs, checked: 'false' }); changed = true; }
+          });
+        });
+        return changed ? tr : null;
+      },
+    })];
+  },
+});
+
+function markList(editor: Editor, check: boolean) {
+  const { $from } = editor.state.selection;
+  for (let d = $from.depth; d > 0; d--) {
+    if ($from.node(d).type.name !== 'bulletList') continue;
+    const pos = $from.before(d), list = $from.node(d);
+    let tr = editor.state.tr.setNodeMarkup(pos, undefined, { ...list.attrs, check: check ? CHECK_LIST : null });
+    list.forEach((li, off) => { tr = tr.setNodeMarkup(pos + 1 + off, undefined, { ...li.attrs, checked: check ? (li.attrs.checked === 'true' ? 'true' : 'false') : null }); });
+    editor.view.dispatch(tr);
+    return true;
+  }
+  return false;
+}
+export function toggleChecklist(editor: Editor) {
+  if (!editor.isEditable) return false;
+  if (editor.isActive('bulletList') && editor.getAttributes('bulletList').check === CHECK_LIST) return editor.chain().focus().toggleBulletList().run();
+  if (editor.isActive('bulletList')) return markList(editor, true);
+  if (!editor.chain().focus().toggleBulletList().run()) return false;
+  return markList(editor, true);
+}
+export function toBullets(editor: Editor) {
+  if (editor.isActive('bulletList') && editor.getAttributes('bulletList').check === CHECK_LIST) return markList(editor, false);
+  return editor.chain().focus().toggleBulletList().run();
+}
+function yAt(doc: Y.Doc, editor: Editor, pos: number): Y.XmlElement | null {
+  const $pos = editor.state.doc.resolve(pos), path: number[] = [];
+  for (let d = 0; d <= $pos.depth; d++) path.push($pos.index(d));
+  let node: Y.XmlElement | Y.XmlFragment = doc.getXmlFragment('default');
+  for (const i of path) {
+    const child: unknown = node.get(i);
+    if (!(child instanceof Y.XmlElement)) return null;
+    node = child;
+  }
+  return node instanceof Y.XmlElement ? node : null;
+}
+function tickAt(editor: Editor, pos: number, on: boolean) {
+  const node = editor.state.doc.nodeAt(pos); if (!node || node.type.name !== 'listItem') return false;
+  const ydoc = (editor.storage as { checkDoc?: Y.Doc }).checkDoc;
+  const um = yUndoPluginKey.getState(editor.state)?.undoManager;
+  um?.addTrackedOrigin(CHECK_ORIGIN); um?.stopCapturing();
+  const item = ydoc ? yAt(ydoc, editor, pos) : null;
+  if (ydoc && item?.nodeName === 'listItem') ydoc.transact(() => item.setAttribute('checked', on ? 'true' : 'false'), CHECK_ORIGIN);
+  else editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked: on ? 'true' : 'false' }));
+  um?.stopCapturing();
+  return true;
+}
+export function tickCurrent(editor: Editor) {
+  if (!editor.isEditable) return false;
+  const { $from } = editor.state.selection;
+  for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'listItem' && ($from.node(d).attrs.checked === 'true' || $from.node(d).attrs.checked === 'false')) return tickAt(editor, $from.before(d), $from.node(d).attrs.checked !== 'true');
+  return false;
+}
+export function bindCheckDoc(editor: Editor, doc: Y.Doc) { (editor.storage as { checkDoc?: Y.Doc }).checkDoc = doc; }
+export const inChecklist = (editor: Editor) => editor.isActive('bulletList') && editor.getAttributes('bulletList').check === CHECK_LIST;
 
 // ---------------------------------------------------------------- comment marks
 

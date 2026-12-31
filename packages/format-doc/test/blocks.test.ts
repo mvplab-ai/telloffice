@@ -339,3 +339,48 @@ describe('page breaks', () => {
     ]);
   });
 });
+
+describe('checklists', () => {
+  it('stores a checklist as a bullet list with check=list, and older readers still see the item text', () => {
+    const doc = new Y.Doc();
+    const id = run(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'checklist', items: ['Milk', '[x] Eggs', '  [ ] Oat'] }] }).changed[0]!;
+    const list = findBlock(doc, id)!.node;
+    expect(list.nodeName).toBe('bulletList');
+    expect(list.getAttribute('check')).toBe('list');
+    expect((list.get(0) as Y.XmlElement).getAttribute('checked')).toBe('false');
+    expect((list.get(1) as Y.XmlElement).getAttribute('checked')).toBe('true');
+    expect(listBlocks(doc)[0]).toMatchObject({ type: 'checklist', items: ['[ ] Milk', '[x] Eggs', '  [ ] Oat'] });
+    expect(outline(doc)).toContain(`[${id}] checklist:`);
+    expect(outline(doc)).toContain('- [x] Eggs');
+    expect(toMarkdown(doc)).toBe('- [ ] Milk\n- [x] Eggs\n    - [ ] Oat\n');
+    expect(plainText(doc)).toBe('[ ] Milk\n[x] Eggs\n  [ ] Oat');
+    list.setAttribute('check', 'box');
+    expect(listBlocks(doc)[0]!.type).toBe('bullet_list');
+    expect(listBlocks(doc)[0]!.items).toEqual(['Milk', 'Eggs', '  Oat']);
+  });
+
+  it('reads GitHub task lists and leaves ordinary bullets unchanged', () => {
+    expect(markdownBlocks('- [ ] Milk\n- [x] Eggs\n  - [ ] Oat\n\n- Fruit\n')).toEqual([
+      { type: 'checklist', items: ['[ ] Milk', '[x] Eggs', '  [ ] Oat'] },
+      { type: 'bullet_list', items: ['Fruit'] },
+    ]);
+    const a = new Y.Doc();
+    run(a, 'insert_blocks', { after: 'end', blocks: [{ type: 'checklist', items: ['[ ] Milk', '[x] Eggs'] }, { type: 'bullet_list', items: ['Fruit'] }] });
+    const b = new Y.Doc();
+    return docKit.imports!.find(i => i.ext === 'md')!.read(new TextEncoder().encode(toMarkdown(a)), b, { asset: async () => null, saveAsset: async () => '/api/assets/x' }).then(() => {
+      expect(listBlocks(b).map(({ id: _, ...rest }) => rest)).toEqual(listBlocks(a).map(({ id: _, ...rest }) => rest));
+    });
+  });
+
+  it('writes checklist marks into a Word file', async () => {
+    const doc = new Y.Doc();
+    run(doc, 'insert_blocks', { after: 'end', blocks: [{ type: 'checklist', items: ['[ ] Milk', '[x] Eggs'] }] });
+    const bytes = await docKit.exports!.find(e => e.ext === 'docx')!.make(doc, { asset: async () => null, saveAsset: async () => '' });
+    const { unzipSync, strFromU8 } = await import('fflate');
+    const body = strFromU8(unzipSync(bytes)['word/document.xml']!);
+    expect(body).toContain('[ ] ');
+    expect(body).toContain('[x] ');
+    expect(body).toContain('Milk');
+    expect(body).toContain('Eggs');
+  });
+});
