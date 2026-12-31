@@ -84,6 +84,17 @@
 /* A short message from the editor, such as a picture that could not be added */
 .docnote{position:absolute;left:50%;top:14px;z-index:6;transform:translateX(-50%);max-width:min(560px,90%);padding:9px 14px;border-radius:10px;background:var(--ink);color:#fff;font-size:13px;line-height:1.4;box-shadow:0 10px 26px -12px rgba(var(--sh),.5)}
 
+/* Ruler above the page. Off by default so a doc keeps the earlier layout. */
+.druler{margin:0 auto 8px;background:#F7F6F1;box-shadow:inset 0 0 0 1px var(--line);border-radius:3px;user-select:none}
+.druler-track{position:relative;height:28px}
+.druler-w{position:absolute;right:0;top:1px;font:10px/1 var(--sans);color:var(--muted)}
+.druler-tick{position:absolute;top:12px;transform:translateX(-50%);font:10px/1 var(--sans);color:var(--muted)}
+.druler-mk{position:absolute;width:12px;height:12px;padding:0;border:0;background:var(--acc);transform:translateX(-50%);cursor:ew-resize}
+.druler-mk.left{bottom:1px;transform:none;clip-path:polygon(0 100%,100% 100%,50% 0)}
+.druler-mk.right{bottom:1px;transform:translateX(-100%);clip-path:polygon(0 100%,100% 100%,50% 0)}
+.druler-mk.first{top:1px;clip-path:polygon(0 0,100% 0,50% 100%)}
+.druler-mk:disabled{opacity:.4;cursor:default}
+
 /* The miniature on the home page */
 .pm table{width:100%;border-collapse:collapse;table-layout:fixed}
 .pm td{padding:.6cqw 1cqw;border:1px solid var(--line2);font-size:3.2cqw;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -91,7 +102,7 @@
 .pm .img{height:22cqw;border-radius:1cqw;background:linear-gradient(135deg,var(--hover),var(--line))}
 
 @media print{
-  .docnote,.imgbar,.fig .grip,.fig .dim,.fig input.cap:placeholder-shown{display:none!important}
+  .docnote,.imgbar,.fig .grip,.fig .dim,.fig input.cap:placeholder-shown,.druler{display:none!important}
   .ProseMirror .tableWrapper{overflow:visible}
   .ProseMirror td,.ProseMirror th{border:1px solid #999!important}
   .ProseMirror th{background:#eee!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}

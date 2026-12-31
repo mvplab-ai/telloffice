@@ -49,6 +49,7 @@ Each feature file starts with an H1 and one paragraph. It then uses `Sub-feature
 - [Doc named styles](./docs-styles.md) changes the Heading style, updates it by hand, and checks two headings, one paragraph, direct colour, undo, reload, the HTML download and the Home thumbnail.
 - [Doc page setup](./docs-page.md) changes page size, orientation and margins by hand and through the agent, then checks print, Word, HTML, the Home thumbnail, undo and reload.
 - [Doc indents and paragraph spacing](./docs-indent.md) sets left, right, first-line and hanging indents and spacing before and after, then checks measured boxes, Word, HTML, undo and reload.
+- [Doc ruler](./docs-ruler.md) shows the ruler, drags each indent marker, and checks stored values, boxes, Word, HTML, undo and reload.
 - [Doc page break](./docs-break.md) inserts a manual page break by hand and through the agent, then checks print, Word, HTML, undo and reload.
 - [Sheet tools](./sheets-tools.md) adds a sheet, a filter, a rule and a chart.
 - [Sheet filter headers](./sheets-filter-header.md) keeps the filter button clear of aligned header text.

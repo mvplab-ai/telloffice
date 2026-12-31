@@ -44,6 +44,14 @@ The outline shows each title, heading and subheading of the doc. If the doc has 
 
 To show or hide the outline, click **View** > **Show outline**.
 
+### The ruler
+
+The ruler is off until you show it. To show or hide the ruler, click **View** > **Show ruler**. TellOffice remembers this choice in your browser.
+
+The ruler shows the content width of the current page setup, in inches. It also shows the left indent, the first-line or hanging indent, and the right indent of the paragraph or heading at the cursor. If you select more than one paragraph, the ruler shows the first paragraph. A drag then applies to every selected paragraph or heading.
+
+Drag a marker to change that indent. The text moves while you drag. The stored indent changes when you release the marker. Press Escape to cancel the drag. A click with no movement changes nothing. The drag snaps to 1/8 inch. Hold Alt while you drag to use steps of 0.01 inch. The same limits apply as in **Format** > **Paragraph**. One **Undo** reverts the drag. To set the same values from the keyboard, use **Format** > **Paragraph**.
+
 ### Zoom
 
 The zoom control in the toolbar has these steps: 50%, 75%, 90%, 100%, 125%, 150% and 200%. The **View** menu has **Zoom in**, **Zoom out** and **Actual size (100%)**. TellOffice remembers the zoom in your browser.
@@ -75,7 +83,7 @@ The zoom control in the toolbar has these steps: 50%, 75%, 90%, 100%, 125%, 150%
 
 ### View
 
-**Show outline**, **Zoom in**, **Zoom out** and **Actual size (100%)**.
+**Show outline**, **Show ruler**, **Zoom in**, **Zoom out** and **Actual size (100%)**.
 
 ### Insert
 
@@ -204,6 +212,8 @@ Indents and paragraph spacing apply to a paragraph or a heading. They do not cha
 4. Click **Apply**.
 
 First-line indent and hanging indent cannot both be set. A hanging indent needs a left indent that is at least as large. The indents cannot leave less than 0.5 inch of text on the line. Spacing cannot be negative. Click **Clear**, then **Apply**, to put the values back to the default.
+
+You can also drag the indent markers on the ruler. Refer to [The ruler](#the-ruler).
 
 ### Remove formats
 
