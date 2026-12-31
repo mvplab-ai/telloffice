@@ -1560,6 +1560,40 @@ export const moreRecipes = {
     if (!(nestedRead.body.results?.[0]?.message ?? '').includes('page_break')) throw new Error(`Nested read_document was ${JSON.stringify(nestedRead.body.results?.[0]?.message)}`);
   },
 
+  async 'docs-suggest'({ page, state, caption }) {
+    await blankFile(page, state, caption, 'Doc');
+    const editor = page.getByLabel('Document');
+    await editor.click(); await armSaveWatch(page); await page.keyboard.type('Keep this.'); await waitSavedAfterEdit(page);
+    await caption('Turn on Suggesting mode, insert more, and delete Keep');
+    await page.getByRole('button', { name: 'Suggesting mode', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: /^Suggesting$/ }).waitFor();
+    await editor.click(); await page.keyboard.press('End'); await armSaveWatch(page); await page.keyboard.type(' more'); await waitSavedAfterEdit(page);
+    await editor.click(); await page.keyboard.press('Home'); await page.keyboard.down('Shift');
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+    await page.keyboard.up('Shift'); await armSaveWatch(page); await page.keyboard.press('Backspace'); await waitSavedAfterEdit(page);
+    const ins = editor.locator('ins.sg-in'), del = editor.locator('del.sg-out');
+    const insText = (await ins.allInnerTexts()).join(''), delText = (await del.allInnerTexts()).join('');
+    if (insText !== ' more' || delText !== 'Keep') throw new Error(`Marks were ${JSON.stringify({ ins: insText, del: delText })}`);
+    if ((await ins.first().getAttribute('data-author')) !== 'You' || (await del.first().getAttribute('data-author')) !== 'You') throw new Error('A suggestion author was not You');
+    if (!/^\d+$/.test(await ins.first().getAttribute('data-at') ?? '') || !/^\d+$/.test(await del.first().getAttribute('data-at') ?? '')) throw new Error('A suggestion time was not numeric');
+    const md = (await downloadNamed(page, 'File', 'Download as Markdown (.md)')).bytes.toString('utf8');
+    if (md !== 'Keep this.\n') throw new Error(`Accepted Markdown was ${JSON.stringify(md)}`);
+    const txt = (await downloadNamed(page, 'File', 'Download as plain text (.txt)')).bytes.toString('utf8');
+    if (txt !== 'Keep this.') throw new Error(`Accepted plain text was ${JSON.stringify(txt)}`);
+    await caption('A second editor shows the same marks, then accept the insertion and reject the deletion');
+    const other = await page.context().newPage(); await other.goto(page.url(), { waitUntil: 'networkidle' });
+    const remote = other.getByLabel('Document');
+    if ((await remote.locator('ins.sg-in').allInnerTexts()).join('') !== ' more' || (await remote.locator('del.sg-out').allInnerTexts()).join('') !== 'Keep') throw new Error('The second editor missed a suggestion mark');
+    await other.close();
+    await page.getByRole('button', { name: 'Accept insert  more', exact: true }).click();
+    await page.getByRole('button', { name: 'Reject delete Keep', exact: true }).click();
+    if ((await editor.innerText()).replace(/\n/g, '') !== 'Keep this. more') throw new Error(`Final editor text was ${JSON.stringify(await editor.innerText())}`);
+    if (await editor.locator('ins.sg-in, del.sg-out').count()) throw new Error('Suggestion marks remained after accept and reject');
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Suggesting mode', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: /^Suggesting$/ }).waitFor({ state: 'detached' });
+  },
+
   async password({ page, context, caption }) {
     const secret = 'river stone 42';
     const server = await startIsolated({ password: secret, demo: false });

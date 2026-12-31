@@ -2,6 +2,7 @@
 import * as Y from 'yjs';
 import { newId } from '@telloffice/kernel';
 import { parseInline, deltaToMarkdown, deltaToPlain, type DeltaOp } from './inline.ts';
+import { acceptedDelta } from './suggest.ts';
 
 export const blockId = () => newId('b', 8);
 
@@ -28,6 +29,8 @@ export function texts(node: Y.XmlElement | Y.XmlFragment, out: Y.XmlText[] = [])
 }
 export const md = (t: Y.XmlText) => deltaToMarkdown(t.toDelta() as DeltaOp[]);
 export const plain = (t: Y.XmlText) => deltaToPlain(t.toDelta() as DeltaOp[]);
+export const acceptedMd = (t: Y.XmlText) => deltaToMarkdown(acceptedDelta(t.toDelta() as DeltaOp[]));
+export const acceptedPlain = (t: Y.XmlText) => deltaToPlain(acceptedDelta(t.toDelta() as DeltaOp[]));
 /** A copy of an element under another node name, as Yjs cannot rename one in place. */
 export function retyped(node: Y.XmlElement, name: string): Y.XmlElement {
   const copy = new Y.XmlElement(name);

@@ -22,6 +22,7 @@ import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, t
 import type { ViewProps } from './views.tsx';
 import { DocImage, DocRule, NoteMarks, TableParts, TablePicker, insertImages, insertPageBreak, insertTable, notices, pickImage, plainDownload, showNotes } from './doc/parts.tsx';
 import { FindBar, FindMarks } from './doc/find.tsx';
+import { SuggestBar, SuggestDelete, SuggestInsert, Suggesting, acceptedPlainDownload, setSuggesting, suggestingOn, trackSuggest } from './doc/suggest.tsx';
 import './doc/doc.css';
 
 const ZOOMS = [50, 75, 90, 100, 125, 150, 200];
@@ -59,6 +60,8 @@ export function DocView(props: ViewProps) {
   const [rail, setRail] = useState(() => localStorage.getItem('telloffice.outline') !== 'off');
   const [findOpen, setFindOpen] = useState(false);
   const [pageOpen, setPageOpen] = useState(false);
+  const [suggesting, setSuggestingOn] = useState(false);
+  const toggleSuggest = () => { if (!editor) return; const on = !suggestingOn(editor); setSuggesting(editor, on); setSuggestingOn(on); };
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); setFindOpen(true); }
@@ -83,9 +86,10 @@ export function DocView(props: ViewProps) {
   const view = { zoom, setZoom, rail, setRail: (on: boolean) => { setRail(on); localStorage.setItem('telloffice.outline', on ? 'on' : 'off'); } };
   return (
     <div className="work">
-      {editor && menus && createPortal(<Menus editor={editor} doc={doc} view={view} tabId={tabId} onComment={onComment} onFind={() => setFindOpen(true)} onPage={() => setPageOpen(true)} />, menus)}
+      {editor && menus && createPortal(<Menus editor={editor} doc={doc} view={view} tabId={tabId} onComment={onComment} onFind={() => setFindOpen(true)} onPage={() => setPageOpen(true)} suggesting={suggesting} onSuggest={toggleSuggest} />, menus)}
       {editor && pageOpen && <PageDialog editor={editor} doc={doc} onClose={() => setPageOpen(false)} />}
-      {editor && <div className="toolrow"><Toolbar editor={editor} doc={doc} view={view} onComment={onComment} onFind={() => setFindOpen(true)} /></div>}
+      {editor && <div className="toolrow"><Toolbar editor={editor} doc={doc} view={view} onComment={onComment} onFind={() => setFindOpen(true)} suggesting={suggesting} onSuggest={toggleSuggest} /></div>}
+      {editor && <SuggestBar editor={editor} doc={doc} />}
       {editor && findOpen && <FindBar editor={editor} onClose={() => setFindOpen(false)} />}
       <div className="cols">
         {rail && <nav className="rail" aria-label="Outline">
@@ -230,7 +234,7 @@ async function setLink(editor: Editor) {
 const LinkKey = Extension.create({ name: 'linkKey', addKeyboardShortcuts() { return { 'Mod-Shift-k': () => { void setLink(this.editor as Editor); return true; } }; } });
 
 /** File, Edit, View, Insert, Format. Every command here also has a toolbar button, a shortcut, or can be asked of the agent. */
-function Menus({ editor, doc, view, tabId, onComment, onFind, onPage }: { editor: Editor; doc: Y.Doc; view: ViewState; tabId: string; onComment(): void; onFind(): void; onPage(): void }) {
+function Menus({ editor, doc, view, tabId, onComment, onFind, onPage, suggesting, onSuggest }: { editor: Editor; doc: Y.Doc; view: ViewState; tabId: string; onComment(): void; onFind(): void; onPage(): void; suggesting: boolean; onSuggest(): void }) {
   const c = () => editor.chain().focus();
   const align = (['center', 'right', 'justify'] as const).find(a => editor.isActive({ textAlign: a })) ?? 'left';
   const spacing = String(editor.getAttributes('paragraph').lineHeight ?? editor.getAttributes('heading').lineHeight ?? '');
@@ -283,7 +287,7 @@ function Menus({ editor, doc, view, tabId, onComment, onFind, onPage }: { editor
     { label: 'Download as Word (.docx)', run: () => { void word(); } },
     { label: 'Download as Markdown (.md)', run: () => download(`${fileName()}.md`, toMarkdown(doc).replaceAll('](/api/assets/', `](${location.origin}/api/assets/`), 'text/markdown') },
     { label: 'Download as web page (.html)', run: () => { void html().then(page => download(`${fileName()}.html`, page, 'text/html')); } },
-    { label: 'Download as plain text (.txt)', run: () => download(`${fileName()}.txt`, plainDownload(editor), 'text/plain') },
+    { label: 'Download as plain text (.txt)', run: () => download(`${fileName()}.txt`, acceptedPlainDownload(editor, plainDownload(editor)), 'text/plain') },
     sep,
     { label: 'Page setup', disabled: !editor.isEditable, run: () => { if (editor.isEditable) onPage(); } },
     { label: 'Print or save as PDF', icon: 'print', hint: key('P'), run: () => print() },
@@ -294,6 +298,8 @@ function Menus({ editor, doc, view, tabId, onComment, onFind, onPage }: { editor
     sep,
     { label: 'Select all', hint: key('A'), run: () => c().selectAll().run() },
     { label: 'Find and replace', icon: 'search', hint: key('F'), run: onFind },
+    sep,
+    { label: 'Suggesting mode', on: suggesting, run: onSuggest },
   ];
   const see: MenuItem[] = [
     { label: 'Show outline', on: view.rail, run: () => view.setRail(!view.rail) },
@@ -447,7 +453,7 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
       TextStyleKit.configure({ lineHeight: false }), // line spacing belongs to the paragraph, as in Word; see LineSpacing
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       LineSpacing, LookOff, LookKeys(doc), LinkKey, Subscript, Superscript,
-      ...TableParts, DocImage, NoteMarks, FindMarks,
+      ...TableParts, DocImage, NoteMarks, FindMarks, SuggestInsert, SuggestDelete, Suggesting,
       Placeholder.configure({ placeholder: 'Write here, or tell the agent what to make in the box below' }),
     ],
     editorProps: { attributes: { 'aria-label': 'Document', spellcheck: 'true' } },
@@ -455,6 +461,7 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
   }, [doc]);
   useEffect(() => { onEditor(editor); return () => onEditor(null); }, [editor, onEditor]);
   useEffect(() => { if (editor && doc.share.has(PAGE_ROOT)) trackPage(editor, doc); }, [editor, doc]);
+  useEffect(() => { if (editor) trackSuggest(editor, doc); }, [editor, doc]);
   return (
     <>
       {named && <style>{named}</style>}
@@ -474,7 +481,7 @@ const LineSpacing = Extension.create({
 });
 
 /** Hand controls for text, in the order word processors use. Everything here can also be asked of the agent, which stores the same formatting. */
-export function Toolbar({ editor, doc, view, onComment, onFind }: { editor: Editor; doc: Y.Doc; view: ViewState; onComment?(): void; onFind?(): void }) {
+export function Toolbar({ editor, doc, view, onComment, onFind, suggesting, onSuggest }: { editor: Editor; doc: Y.Doc; view: ViewState; onComment?(): void; onFind?(): void; suggesting?: boolean; onSuggest?(): void }) {
   const style = editor.isActive('heading', { level: 1 }) ? '1' : editor.isActive('heading', { level: 2 }) ? '2' : editor.isActive('heading', { level: 3 }) ? '3' : 'p';
   const look = lookAt(editor, doc);
   const ts = editor.getAttributes('textStyle') as Ts;
@@ -539,6 +546,7 @@ export function Toolbar({ editor, doc, view, onComment, onFind }: { editor: Edit
       <Pop icon="table" label="Insert a table" width={196}>{close => <TablePicker onPick={(rows, cols) => { insertTable(editor, rows, cols, doc); close(); }} />}</Pop>
       <B n="image" label="Insert a picture from this computer" run={() => pickImage(f => { void insertImages(editor, [f]); })} />
       <B n="comment" label="Comment on the selection" disabled={editor.state.selection.empty} run={() => onComment?.()} />
+      <B text="Suggest" label="Suggesting mode" on={!!suggesting} run={() => onSuggest?.()} />
       {editor.isActive('table') && <ColourPick icon="fill" label="Cell background" value={(editor.getAttributes('tableCell').backgroundColor ?? editor.getAttributes('tableHeader').backgroundColor ?? null) as string | null} colours={SOFT_COLOURS} none="No fill" onPick={v => { c().setCellAttribute('backgroundColor', v).run(); }} />}
       {/* The last group folds into a "More" button when the toolbar is too narrow to show it. */}
       <span className="xtra">{rest}</span>

@@ -1,7 +1,7 @@
 // The Doc format's data shape: a Yjs XML fragment in the structure the editor (Tiptap/ProseMirror) uses.
 // Every top-level node is a "block" with a stable id. Agent tools address blocks by that id.
 import * as Y from 'yjs';
-import { blockId, el, kids, md, para, plain, textNode, texts } from './nodes.ts';
+import { acceptedMd, acceptedPlain, blockId, el, kids, para, plain, textNode, texts } from './nodes.ts';
 import { lookNote } from './format.ts';
 import { buildTable, pipeRows, tableInfo, tableLines } from './table.ts';
 
@@ -63,7 +63,7 @@ function listItems(list: Y.XmlElement, depth = 0, out: string[] = []): string[] 
   for (const li of kids(list)) {
     const own: Y.XmlText[] = [], inner: Y.XmlElement[] = [];
     for (const c of li.toArray()) { if (c instanceof Y.XmlText) own.push(c); else if (c instanceof Y.XmlElement) { if (isList(c)) inner.push(c); else texts(c, own); } }
-    out.push('  '.repeat(depth) + own.map(md).join(' '));
+    out.push('  '.repeat(depth) + own.map(acceptedMd).join(' '));
     for (const n of inner) listItems(n, depth + 1, out);
   }
   return out;
@@ -104,7 +104,7 @@ export function describe(node: Y.XmlElement): BlockInfo {
     const get = (k: string) => { const v = node.getAttribute(k) as unknown; return typeof v === 'string' && v ? v : undefined; };
     return { id, type, text: get('caption') ?? get('alt') ?? '', url: get('src') ?? '', alt: get('alt'), caption: get('caption'), width: get('width'), align: get('align') ?? 'center' };
   }
-  const text = texts(node).map(type === 'code' ? plain : md).join('\n');
+  const text = texts(node).map(type === 'code' ? acceptedPlain : acceptedMd).join('\n');
   return type === 'heading' ? { id, type, level: Number(node.getAttribute('level') ?? 1), text } : { id, type, text };
 }
 
@@ -169,7 +169,7 @@ export function toMarkdown(doc: Y.Doc): string {
 export function plainText(doc: Y.Doc, max = 600): string {
   let out = '';
   for (const n of topLevel(doc)) {
-    const words = n.nodeName === 'image' ? [n.getAttribute('caption'), n.getAttribute('alt')].filter(Boolean).join(' ') : isPageBreak(n) ? '[page break]' : texts(n).map(plain).join(' ');
+    const words = n.nodeName === 'image' ? [n.getAttribute('caption'), n.getAttribute('alt')].filter(Boolean).join(' ') : isPageBreak(n) ? '[page break]' : texts(n).map(acceptedPlain).join(' ');
     out += words + '\n';
     if (out.length > max) break;
   }

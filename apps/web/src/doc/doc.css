@@ -74,6 +74,16 @@
 .ProseMirror .findhit{background:#FBE7A1;border-radius:2px}
 .ProseMirror .findhit.on{background:#F5C84B}
 
+/* Suggesting mode: pending insertions and deletions */
+.ProseMirror ins.sg-in{color:#1D4ED8;text-decoration:underline;background:#E8F0FE}
+.ProseMirror del.sg-out{color:#B42318;text-decoration:line-through;background:#FDECEC}
+.sgbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 12px 8px;padding:6px 8px;border-radius:10px;background:var(--raised);box-shadow:inset 0 0 0 1px var(--line2)}
+.sgon{font:600 12.5px var(--sans);color:var(--acc-ink);background:var(--acc-tint);padding:2px 8px;border-radius:999px}
+.sgrow{display:inline-flex;align-items:center;gap:6px;padding:2px 6px;border-radius:8px;background:var(--hover)}
+.sgrow.insert .sgtxt{color:#1D4ED8;text-decoration:underline}
+.sgrow.delete .sgtxt{color:#B42318;text-decoration:line-through}
+.sgwho{font-size:12px;color:var(--muted)}
+
 /* A short message from the editor, such as a picture that could not be added */
 .docnote{position:absolute;left:50%;top:14px;z-index:6;transform:translateX(-50%);max-width:min(560px,90%);padding:9px 14px;border-radius:10px;background:var(--ink);color:#fff;font-size:13px;line-height:1.4;box-shadow:0 10px 26px -12px rgba(var(--sh),.5)}
 
