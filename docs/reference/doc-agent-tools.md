@@ -1,6 +1,6 @@
 ---
 title: Doc agent tools
-description: The 11 tools that the agent uses to read and change a doc, with the inputs of each tool.
+description: The 13 tools that the agent uses to read and change a doc, with the inputs of each tool.
 section: Reference
 order: 2
 ---
@@ -39,6 +39,8 @@ For the same operations done by hand, see [Docs](../use/docs.md).
 | [`move_block`](#move_block) | Rearranging |
 | [`read_styles`](#read_styles) | Reading the styles |
 | [`set_style`](#set_style) | Changing a style |
+| [`read_page`](#read_page) | Reading the page setup |
+| [`set_page`](#set_page) | Changing the page setup |
 
 ## Tools
 
@@ -194,6 +196,26 @@ Change one named style of this doc. Every block that uses the style follows, inc
 | `color` | text or null | No | Text colour as #RRGGBB or a plain name, or null for the built-in colour |
 | `bold` | true or false or null | No |  |
 | `italic` | true or false or null | No |  |
+
+### `read_page`
+
+Return the page setup of this doc: size (Letter or A4), orientation (portrait or landscape) and the four margins in inches. A doc with no setting is Letter, portrait, with 1 inch margins.
+
+This tool has no inputs.
+
+### `set_page`
+
+Change the page setup of this doc. Size is Letter or A4. Orientation is portrait or landscape. Margins are in inches, from 0.25 to 2. Give margin to set all four sides, or give top, right, bottom or left. The page on screen and the printed page use this setup.
+
+| Input | Type | Required | Description |
+| --- | --- | --- | --- |
+| `size` | text | No | Letter or A4 |
+| `orientation` | text | No | portrait or landscape |
+| `margin` | number | No | All four margins in inches, from 0.25 to 2 |
+| `top` | number | No | Top margin in inches, from 0.25 to 2 |
+| `right` | number | No | Right margin in inches, from 0.25 to 2 |
+| `bottom` | number | No | Bottom margin in inches, from 0.25 to 2 |
+| `left` | number | No | Left margin in inches, from 0.25 to 2 |
 
 ## The tool that the server adds
 

@@ -1,6 +1,6 @@
 // The Doc editor: a Tiptap editor bound to the tab's live document, laid out the way word processors are:
 // a menu bar, a toolbar docked across the top, an outline at the side and a real page on a canvas.
-import { useEffect, useReducer, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type * as Y from 'yjs';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
@@ -15,7 +15,7 @@ import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import type { FileSummary } from '@telloffice/kernel';
 import { ID_NODES, blockId, toMarkdown } from '@telloffice/format-doc/model';
-import { htmlStylesCss, putStyle, readStyles, STYLE_DEFAULT, STYLE_TITLE, STYLES_ROOT, styleFromLook, stylesCss, type StyleName } from '@telloffice/format-doc';
+import { htmlStylesCss, MARGIN_MAX, MARGIN_MIN, PAGE_ROOT, pageCss, pageProblem, putPage, putStyle, readPage, readStyles, STYLE_DEFAULT, STYLE_TITLE, STYLES_ROOT, styleFromLook, stylesCss, type PageSetup, type StyleName } from '@telloffice/format-doc';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { api, download, go } from './lib.ts';
 import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, type MenuItem } from './ui.tsx';
@@ -58,6 +58,7 @@ export function DocView(props: ViewProps) {
   const [zoom, setZoomState] = useState(() => Number(localStorage.getItem('telloffice.zoom')) || 100);
   const [rail, setRail] = useState(() => localStorage.getItem('telloffice.outline') !== 'off');
   const [findOpen, setFindOpen] = useState(false);
+  const [pageOpen, setPageOpen] = useState(false);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); setFindOpen(true); }
@@ -82,7 +83,8 @@ export function DocView(props: ViewProps) {
   const view = { zoom, setZoom, rail, setRail: (on: boolean) => { setRail(on); localStorage.setItem('telloffice.outline', on ? 'on' : 'off'); } };
   return (
     <div className="work">
-      {editor && menus && createPortal(<Menus editor={editor} doc={doc} view={view} tabId={tabId} onComment={onComment} onFind={() => setFindOpen(true)} />, menus)}
+      {editor && menus && createPortal(<Menus editor={editor} doc={doc} view={view} tabId={tabId} onComment={onComment} onFind={() => setFindOpen(true)} onPage={() => setPageOpen(true)} />, menus)}
+      {editor && pageOpen && <PageDialog editor={editor} doc={doc} onClose={() => setPageOpen(false)} />}
       {editor && <div className="toolrow"><Toolbar editor={editor} doc={doc} view={view} onComment={onComment} onFind={() => setFindOpen(true)} /></div>}
       {editor && findOpen && <FindBar editor={editor} onClose={() => setFindOpen(false)} />}
       <div className="cols">
@@ -107,6 +109,7 @@ const fileName = () => document.title.replace(/ · TellOffice$/, '').replace(/[\
 const MARKS = ['bold', 'italic', 'underline', 'strike', 'code', 'subscript', 'superscript', 'textStyle'];
 const clearLook = (editor: Editor) => { let ch = editor.chain().focus(); for (const m of MARKS) ch = ch.unsetMark(m); ch.run(); };
 const STYLE_ORIGIN = 'telloffice-style';
+const PAGE_ORIGIN = 'telloffice-page';
 const LookOff = Extension.create({
   name: 'lookOff',
   addGlobalAttributes() {
@@ -145,6 +148,18 @@ function trackStyles(editor: Editor, doc: Y.Doc) {
   const um = yUndoPluginKey.getState(editor.state)?.undoManager;
   um?.addTrackedOrigin(STYLE_ORIGIN); um?.addToScope(doc.getMap(STYLES_ROOT));
   return um;
+}
+function trackPage(editor: Editor, doc: Y.Doc) {
+  const um = yUndoPluginKey.getState(editor.state)?.undoManager;
+  um?.addTrackedOrigin(PAGE_ORIGIN); um?.addToScope(doc.getMap(PAGE_ROOT));
+  return um;
+}
+function applyPage(editor: Editor, doc: Y.Doc, setup: PageSetup) {
+  if (!editor.isEditable) return;
+  const problem = pageProblem(setup);
+  if (problem) { notices.dispatchEvent(new CustomEvent('note', { detail: problem })); return; }
+  const um = trackPage(editor, doc); um?.stopCapturing();
+  putPage(doc, setup, PAGE_ORIGIN); um?.stopCapturing();
 }
 function stripAbsorbed(editor: Editor, look: NonNullable<ReturnType<typeof lookAt>>) {
   const { state } = editor, mark = state.schema.marks.textStyle, tr = state.tr;
@@ -215,7 +230,7 @@ async function setLink(editor: Editor) {
 const LinkKey = Extension.create({ name: 'linkKey', addKeyboardShortcuts() { return { 'Mod-Shift-k': () => { void setLink(this.editor as Editor); return true; } }; } });
 
 /** File, Edit, View, Insert, Format. Every command here also has a toolbar button, a shortcut, or can be asked of the agent. */
-function Menus({ editor, doc, view, tabId, onComment, onFind }: { editor: Editor; doc: Y.Doc; view: ViewState; tabId: string; onComment(): void; onFind(): void }) {
+function Menus({ editor, doc, view, tabId, onComment, onFind, onPage }: { editor: Editor; doc: Y.Doc; view: ViewState; tabId: string; onComment(): void; onFind(): void; onPage(): void }) {
   const c = () => editor.chain().focus();
   const align = (['center', 'right', 'justify'] as const).find(a => editor.isActive({ textAlign: a })) ?? 'left';
   const spacing = String(editor.getAttributes('paragraph').lineHeight ?? editor.getAttributes('heading').lineHeight ?? '');
@@ -252,6 +267,7 @@ function Menus({ editor, doc, view, tabId, onComment, onFind }: { editor: Editor
     { label: 'Download as web page (.html)', run: () => { void html().then(page => download(`${fileName()}.html`, page, 'text/html')); } },
     { label: 'Download as plain text (.txt)', run: () => download(`${fileName()}.txt`, editor.getText({ blockSeparator: '\n\n' }), 'text/plain') },
     sep,
+    { label: 'Page setup', disabled: !editor.isEditable, run: onPage },
     { label: 'Print or save as PDF', icon: 'print', hint: key('P'), run: () => print() },
   ];
   const edit: MenuItem[] = [
@@ -323,6 +339,33 @@ function Menus({ editor, doc, view, tabId, onComment, onFind }: { editor: Editor
   return <><Menu label="File" items={file} width={268} /><Menu label="Edit" items={edit} /><Menu label="View" items={see} /><Menu label="Insert" items={insert} width={252} /><Menu label="Format" items={format} width={260} /><Menu label="Table" items={table} /></>;
 }
 
+function PageDialog({ editor, doc, onClose }: { editor: Editor; doc: Y.Doc; onClose(): void }) {
+  const start = readPage(doc);
+  const box = useRef<HTMLDialogElement>(null);
+  const [size, setSize] = useState(start.size), [orientation, setOrientation] = useState(start.orientation);
+  const [top, setTop] = useState(String(start.top)), [right, setRight] = useState(String(start.right)), [bottom, setBottom] = useState(String(start.bottom)), [left, setLeft] = useState(String(start.left));
+  useEffect(() => { if (box.current && !box.current.open) box.current.showModal(); }, []);
+  const n = (v: string) => Math.round(Number(v) * 100) / 100;
+  const next = (): PageSetup => ({ size, orientation, top: n(top), right: n(right), bottom: n(bottom), left: n(left) });
+  const apply = () => { const setup = next(); applyPage(editor, doc, setup); if (!pageProblem(setup)) { box.current?.close(); onClose(); } };
+  const shut = () => { box.current?.close(); onClose(); };
+  const field = (id: string, label: string, value: string, set: (v: string) => void) => (
+    <div className="fld"><label htmlFor={id}>{label} (inches)</label><input className="inp" id={id} type="number" min={MARGIN_MIN} max={MARGIN_MAX} step={0.05} value={value} onChange={e => set(e.target.value)} /></div>
+  );
+  return (
+    <dialog ref={box} className="ask" aria-labelledby="page-t" onCancel={e => { e.preventDefault(); shut(); }}>
+      <form noValidate onSubmit={e => { e.preventDefault(); apply(); }}>
+        <h2 id="page-t">Page setup</h2>
+        <div className="fld"><label htmlFor="page-size">Size</label><select className="inp" id="page-size" value={size} onChange={e => setSize(e.target.value as PageSetup['size'])}><option value="letter">Letter</option><option value="a4">A4</option></select></div>
+        <div className="fld"><label htmlFor="page-orient">Orientation</label><select className="inp" id="page-orient" value={orientation} onChange={e => setOrientation(e.target.value as PageSetup['orientation'])}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></div>
+        {field('page-top', 'Top margin', top, setTop)}{field('page-bottom', 'Bottom margin', bottom, setBottom)}
+        {field('page-left', 'Left margin', left, setLeft)}{field('page-right', 'Right margin', right, setRight)}
+        <div className="row ask-b"><button type="button" className="btn" onClick={shut}>Cancel</button><button type="submit" className="btn pri">Apply</button></div>
+      </form>
+    </dialog>
+  );
+}
+
 /** The table the cursor is in, if any. */
 function tableAt(editor: Editor) {
   const { $from } = editor.state.selection;
@@ -361,8 +404,9 @@ export function DocThumb({ data }: { data: { t: string; level?: number; text: st
 
 function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEditor(e: Editor | null): void }) {
   const [named, setNamed] = useState(() => stylesCss(readStyles(doc)));
+  const [sheet, setSheet] = useState(() => pageCss(readPage(doc)));
   useEffect(() => {
-    const sync = () => setNamed(stylesCss(readStyles(doc)));
+    const sync = () => { setNamed(stylesCss(readStyles(doc))); setSheet(pageCss(readPage(doc))); };
     doc.on('update', sync); sync();
     return () => { doc.off('update', sync); };
   }, [doc]);
@@ -381,9 +425,11 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
     shouldRerenderOnTransaction: true,
   }, [doc]);
   useEffect(() => { onEditor(editor); return () => onEditor(null); }, [editor, onEditor]);
+  useEffect(() => { if (editor && doc.share.has(PAGE_ROOT)) trackPage(editor, doc); }, [editor, doc]);
   return (
     <>
       {named && <style>{named}</style>}
+      {sheet && <style>{sheet}</style>}
       {tinted.length > 0 && <style>{`${tinted.map(id => `.ProseMirror>[data-id="${CSS.escape(id)}"]`).join(',')}{background:var(--acc-tint);box-shadow:-10px 0 0 var(--acc-tint),10px 0 0 var(--acc-tint)}`}</style>}
       <EditorContent editor={editor} />
     </>
