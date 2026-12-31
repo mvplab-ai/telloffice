@@ -13,6 +13,7 @@ Each user-facing feature is covered by a recipe, covered by an existing test, a 
 | Docs: checklists | covered | recipe `docs-check` |
 | Docs: find and replace | covered | recipe `docs-find` |
 | Docs: indents and paragraph spacing | covered | recipe `docs-indent` |
+| Docs: ruler | covered | recipe `docs-ruler` |
 | Sheets: formula result | covered | recipe `sheets` |
 | Sheets: charts, filters, rules, extra sheets | covered | recipe `sheets-tools` |
 | Sheets: charts follow row and column sizes | covered | recipe `sheets-chart-grid` |

@@ -61,6 +61,50 @@ export function paraBoxFromTwips(left?: number, right?: number, first?: number, 
   if (box.hang && !box.left) box.left = box.hang;
   return cleanParaBox(box);
 }
+export type RulerMark = 'left' | 'first' | 'right';
+/** Snap a drag to 1/8 inch, or to 0.01 inch when fine is true. Values at or below 0 become 0. */
+export function snapInch(n: number, fine = false): number {
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return inch2(fine ? n : Math.round(n * 8) / 8);
+}
+/** Marker positions in inches from the left of the content box. */
+export function rulerMarks(box: ParaBox, width: number): { left: number; first: number; right: number } {
+  const left = box.left ?? 0;
+  return { left, first: box.hang ? left - box.hang : left + (box.first ?? 0), right: width - (box.right ?? 0) };
+}
+function fitDrag(box: ParaBox, width: number, mark: RulerMark): ParaBox {
+  const next: ParaBox = { ...box };
+  const cap = (k: 'left' | 'right' | 'first' | 'hang') => { if (next[k] === undefined) return; const v = Math.min(width, Math.max(0, inch2(next[k]!))); if (v) next[k] = v; else delete next[k]; };
+  cap('left'); cap('right'); cap('first'); cap('hang');
+  if (next.first && next.hang) delete next.hang;
+  if (next.hang && (next.left ?? 0) < next.hang) next.left = next.hang;
+  const room = () => (next.left ?? 0) + (next.right ?? 0) + (next.first ?? 0), max = width - 0.5;
+  if (room() > max) {
+    const over = inch2(room() - max);
+    if (mark === 'left') { const v = inch2((next.left ?? 0) - over); if (v > 0) next.left = v; else delete next.left; if (next.hang && (next.left ?? 0) < next.hang) { if (next.left) next.hang = next.left; else delete next.hang; } }
+    else if (mark === 'right') { const v = inch2((next.right ?? 0) - over); if (v > 0) next.right = v; else delete next.right; }
+    else if (next.hang) { const v = inch2(next.hang - over); if (v > 0) next.hang = v; else delete next.hang; }
+    else { const v = inch2((next.first ?? 0) - over); if (v > 0) next.first = v; else delete next.first; }
+  }
+  return next;
+}
+/** Next indent box after dragging one ruler marker to `at` inches from the content left. Spacing stays. */
+export function dragRuler(mark: RulerMark, at: number, box: ParaBox, width: number, fine = false): ParaBox {
+  const next: ParaBox = { ...(box.left ? { left: box.left } : {}), ...(box.right ? { right: box.right } : {}), ...(box.first ? { first: box.first } : {}), ...(box.hang ? { hang: box.hang } : {}), ...(box.before !== undefined ? { before: box.before } : {}), ...(box.after !== undefined ? { after: box.after } : {}) };
+  if (mark === 'left') {
+    const x = snapInch(Math.min(width, Math.max(0, at)), fine);
+    if (x) next.left = x; else delete next.left;
+    if (next.hang && (next.left ?? 0) < next.hang) next.left = next.hang;
+  } else if (mark === 'right') {
+    const r = snapInch(Math.min(width, Math.max(0, width - at)), fine);
+    if (r) next.right = r; else delete next.right;
+  } else {
+    const left = next.left ?? 0, x = snapInch(Math.min(width, Math.max(0, at)), fine);
+    if (x >= left) { const f = snapInch(x - left, fine); if (f) next.first = f; else delete next.first; delete next.hang; }
+    else { const h = snapInch(left - x, fine); if (h) { next.hang = h; next.left = Math.max(left, h); } else delete next.hang; delete next.first; }
+  }
+  return fitDrag(next, width, mark);
+}
 const boxNote = (b: ParaBox) => [b.left ? `left indent ${b.left} in` : '', b.right ? `right indent ${b.right} in` : '', b.first ? `first-line indent ${b.first} in` : '', b.hang ? `hanging indent ${b.hang} in` : '', b.before !== undefined ? `space before ${b.before} in` : '', b.after !== undefined ? `space after ${b.after} in` : ''].filter(Boolean).join(', ');
 
 const TOGGLES = ['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript'] as const;

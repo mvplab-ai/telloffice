@@ -22,6 +22,7 @@ import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, t
 import type { ViewProps } from './views.tsx';
 import { CheckKeys, DocBulletList, DocImage, DocListItem, DocRule, NoteMarks, TableParts, TablePicker, bindCheckDoc, inChecklist, insertImages, insertPageBreak, insertTable, notices, pickImage, plainDownload, showNotes, tickCurrent, toBullets, toggleChecklist } from './doc/parts.tsx';
 import { FindBar, FindMarks } from './doc/find.tsx';
+import { DocRuler, RULER_ORIGIN } from './doc/ruler.tsx';
 import './doc/doc.css';
 
 const ZOOMS = [50, 75, 90, 100, 125, 150, 200];
@@ -57,6 +58,7 @@ export function DocView(props: ViewProps) {
   }, [editor, doc]);
   const [zoom, setZoomState] = useState(() => Number(localStorage.getItem('telloffice.zoom')) || 100);
   const [rail, setRail] = useState(() => localStorage.getItem('telloffice.outline') !== 'off');
+  const [ruler, setRuler] = useState(() => localStorage.getItem('telloffice.ruler') === 'on');
   const [findOpen, setFindOpen] = useState(false);
   const [pageOpen, setPageOpen] = useState(false);
   const [paraOpen, setParaOpen] = useState(false);
@@ -81,7 +83,7 @@ export function DocView(props: ViewProps) {
   useEffect(() => { onEmpty(empty); }, [empty, onEmpty]);
   const outline = editor ? headings(editor) : [];
   const words = editor ? (editor.getText().match(/\S+/g) ?? []).length : 0;
-  const view = { zoom, setZoom, rail, setRail: (on: boolean) => { setRail(on); localStorage.setItem('telloffice.outline', on ? 'on' : 'off'); } };
+  const view = { zoom, setZoom, rail, setRail: (on: boolean) => { setRail(on); localStorage.setItem('telloffice.outline', on ? 'on' : 'off'); }, ruler, setRuler: (on: boolean) => { setRuler(on); localStorage.setItem('telloffice.ruler', on ? 'on' : 'off'); } };
   return (
     <div className="work">
       {editor && menus && createPortal(<Menus editor={editor} doc={doc} view={view} tabId={tabId} onComment={onComment} onFind={() => setFindOpen(true)} onPage={() => setPageOpen(true)} onPara={() => setParaOpen(true)} />, menus)}
@@ -96,7 +98,7 @@ export function DocView(props: ViewProps) {
           {outline.map(h => <button key={h.id} className={`nav l${h.level}`} onClick={() => document.querySelector(`[data-id="${CSS.escape(h.id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{h.text}{tinted.includes(h.id) && <span className="dot end" title="Changed by the agent" />}</button>)}
         </nav>}
         <main className="main canvas">
-          <div className="scroll pages"><article className="paper doc" style={{ zoom: zoom / 100 }}><Inner doc={doc} tinted={tinted} onEditor={setEditor} /></article></div>
+          <div className="scroll pages">{ruler && editor && <DocRuler editor={editor} doc={doc} zoom={zoom} />}<article className="paper doc" style={{ zoom: zoom / 100 }}><Inner doc={doc} tinted={tinted} onEditor={setEditor} /></article></div>
           {notice && <div className="docnote" role="alert">{notice}</div>}
           {editor && <span className="wc" role="status">{words === 1 ? '1 word' : `${words.toLocaleString()} words`}</span>}
           {dock}
@@ -106,7 +108,7 @@ export function DocView(props: ViewProps) {
   );
 }
 
-interface ViewState { zoom: number; setZoom(z: number): void; rail: boolean; setRail(on: boolean): void }
+interface ViewState { zoom: number; setZoom(z: number): void; rail: boolean; setRail(on: boolean): void; ruler: boolean; setRuler(on: boolean): void }
 const fileName = () => document.title.replace(/ · TellOffice$/, '').replace(/[\\/:*?"<>|]/g, ' ').trim() || 'Untitled';
 const MARKS = ['bold', 'italic', 'underline', 'strike', 'code', 'subscript', 'superscript', 'textStyle'];
 const clearLook = (editor: Editor) => { let ch = editor.chain().focus(); for (const m of MARKS) ch = ch.unsetMark(m); ch.run(); };
@@ -314,6 +316,7 @@ function Menus({ editor, doc, view, tabId, onComment, onFind, onPage, onPara }: 
   ];
   const see: MenuItem[] = [
     { label: 'Show outline', on: view.rail, run: () => view.setRail(!view.rail) },
+    { label: 'Show ruler', on: view.ruler, run: () => view.setRuler(!view.ruler) },
     sep,
     { label: 'Zoom in', run: () => view.setZoom(ZOOMS.find(z => z > view.zoom) ?? 200) },
     { label: 'Zoom out', run: () => view.setZoom([...ZOOMS].reverse().find(z => z < view.zoom) ?? 50) },
@@ -502,6 +505,7 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
   useEffect(() => { onEditor(editor); return () => onEditor(null); }, [editor, onEditor]);
   useEffect(() => { if (editor) bindCheckDoc(editor, doc); }, [editor, doc]);
   useEffect(() => { if (editor && doc.share.has(PAGE_ROOT)) trackPage(editor, doc); }, [editor, doc]);
+  useEffect(() => { if (editor) yUndoPluginKey.getState(editor.state)?.undoManager?.addTrackedOrigin(RULER_ORIGIN); }, [editor]);
   return (
     <>
       {named && <style>{named}</style>}

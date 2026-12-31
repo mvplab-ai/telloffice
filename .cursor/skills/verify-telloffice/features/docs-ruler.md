@@ -1,0 +1,39 @@
+# Doc ruler
+
+A person shows a horizontal ruler from the View menu and drags the left, first-line or hanging, and right markers. The drag stores the same indent values as Format > Paragraph and the agent. A second editor, reload, HTML and Word keep those values. The ruler is off until it is shown, and a doc with the ruler hidden keeps the earlier layout.
+
+Recipe: docs-ruler
+Covers: apps/web/src/DocEditor.tsx, apps/web/src/doc/ruler.tsx, apps/web/src/doc/doc.css, packages/format-doc/src/format.ts
+
+## Sub-features
+
+- Default off, show, content width, left drag, first-line drag, right drag, hanging drag, undo, two paragraphs, live, reload, export, A4 width, hide.
+
+## How to get to it (user POV)
+
+- Choose **View** > **Show ruler**.
+- Click in a paragraph or heading, then drag a marker on the ruler.
+
+## Driving it with Playwright
+
+Preconditions: doctor reports a healthy demo server.
+
+- **Default.** A new doc has no ruler. The body margin-left is 0.
+- **Show.** View > Show ruler. The ruler reads `6.5 in`.
+- **Left.** Drag Left indent to 0.5 in. margin-left is 48 px. `data-indent-left` is `0.5`.
+- **First.** Drag First-line or hanging indent to 1 in. text-indent is 48 px. `data-indent-first` is `0.5`.
+- **Right.** Drag Right indent to 6.25 in. margin-right is 24 px. `data-indent-right` is `0.25`.
+- **Hang.** Drag First-line or hanging indent to 0. text-indent is -48 px. `data-indent-hang` is `0.5`. `read_document` names left 0.5, hanging 0.5 and right 0.25.
+- **Undo.** Undo restores first-line `0.5`.
+- **Two.** Select both paragraphs and drag Left indent to 1 in. Both store `data-indent-left` `1`. The second margin-left is 96 px.
+- **Live.** A second page stores `data-indent-left` `1`.
+- **Reload.** The ruler stays shown. Stored left `1`, right `0.25` and first `0.5` remain, with boxes 96 px, 24 px and 48 px.
+- **Export.** HTML has those data attributes and inch styles. Word has `w:left="1440"`, `w:right="360"` and `w:firstLine="720"`.
+- **A4.** A4 with 0.75 in margins shows `6.77 in`.
+- **Hide.** Hide the ruler. The body keeps margin-left 96 px and `data-indent-left` `1`.
+
+## Gotchas
+
+- Assert stored data attributes, computed boxes, `read_document`, HTML and Word.
+- Leave 600 ms between a drag and Undo.
+- Drag to an inch on `.druler-track`, not by a guessed pixel offset from the marker.
