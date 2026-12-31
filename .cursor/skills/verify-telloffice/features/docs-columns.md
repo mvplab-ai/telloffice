@@ -17,7 +17,7 @@ Preconditions: doctor reports a healthy demo server.
 - **Undo.** Undo removes the column box.
 - **Three.** Format > Three columns. `column-count` is 3 and the last block sits to the right of the first.
 - **Agent.** `set_columns` with count 2 and line true. `read_columns` and `read_document` name `2 columns, line between`. A second editor shows `data-cols="2"`.
-- **Print, HTML, Word.** Print media keeps the two-column boxes. The HTML download wraps the stretch and shows the same boxes. Word export has `w:num="2"` and `w:val="continuous"`.
+- **Print, HTML, Word.** Print media keeps the two-column boxes. The PDF text includes `COLSTART`, `Milk` and `Tea`, and the text starts in two x positions. The HTML download wraps the stretch and shows the same boxes. Word export has `w:num="2"` and `w:val="continuous"`.
 - **Reload, paste, clear.** Reload keeps two columns. Pasted HTML with CSS `column-count` and no `data-cols` stays one column. `set_columns` count 1 removes the wrap. Count 4 returns 400.
 
 ## Gotchas

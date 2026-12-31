@@ -2479,9 +2479,14 @@ export const moreRecipes = {
     await caption('Print, PDF, HTML and Word keep the column boxes');
     await page.emulateMedia({ media: 'print' });
     await assertCols(2, 'Print two columns');
+    const pdf = Buffer.from(await page.pdf({ preferCSSPageSize: true })), raw = pdf.toString('latin1');
+    const streams = [...raw.matchAll(/stream\r?\n([\s\S]*?)endstream/g)].map(m => { try { return inflateSync(Buffer.from(m[1], 'latin1')).toString('latin1'); } catch { return m[1]; } });
+    const map = new Map(); for (const cmap of streams.filter(s => s.includes('begincmap'))) { for (const block of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) map.set(m[1].toUpperCase(), String.fromCharCode(parseInt(m[2], 16))); for (const block of cmap.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) for (let i = parseInt(m[1], 16); i <= parseInt(m[2], 16); i++) map.set(i.toString(16).toUpperCase().padStart(m[1].length, '0'), String.fromCharCode(parseInt(m[3], 16) + i - parseInt(m[1], 16))); }
+    const decode = hex => { const key = hex.toUpperCase(); if (map.has(key)) return map.get(key); const width = [...map.keys()][0]?.length ?? 2; let out = ''; for (let i = 0; i < key.length; i += width) out += map.get(key.slice(i, i + width)) ?? ''; return out; };
+    let decoded = ''; const xs = []; for (const s of streams) { for (const m of s.matchAll(/1 0 0 -1 ([\d.\-]+) [\d.\-]+ Tm/g)) xs.push(Number(m[1])); for (const m of s.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)) decoded += decode(m[1]); }
+    const colX = [...new Set(xs.filter(x => x > 10).map(n => Math.round(n)))];
+    if (!decoded.includes('COLSTART') || !decoded.includes('Milk') || !decoded.includes('Tea') || !(Math.max(...colX) - Math.min(...colX) > 80)) throw new Error(`PDF column text was ${JSON.stringify({ decoded: decoded.slice(0, 120), colX })}`);
     await page.emulateMedia({ media: 'screen' });
-    const pdf = await page.pdf({ preferCSSPageSize: true });
-    if (pdf.length < 800) throw new Error(`PDF was ${pdf.length} bytes`);
     const html = (await downloadNamed(page, 'File', 'Download as web page (.html)')).bytes.toString('utf8');
     if (!html.includes('class="colset"') || !html.includes('data-cols="2"') || !html.includes('column-count:2') || !html.includes('COLSTART')) throw new Error('HTML download missed the column wrap');
     const dir = mkdtempSync(join(tmpdir(), 'telloffice-cols-html-')), file = join(dir, 'cols.html'); writeFileSync(file, html);
