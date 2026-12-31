@@ -1490,6 +1490,97 @@ export const moreRecipes = {
     if (!(nestedRead.body.results?.[0]?.message ?? '').includes('page_break')) throw new Error(`Nested read_document was ${JSON.stringify(nestedRead.body.results?.[0]?.message)}`);
   },
 
+  async 'docs-pages'({ page, state, caption }) {
+    const pagesOf = raw => {
+      const text = Buffer.from(raw).toString('latin1');
+      const streams = [...text.matchAll(/stream\r?\n([\s\S]*?)endstream/g)].map(m => { try { return inflateSync(Buffer.from(m[1], 'latin1')).toString('latin1'); } catch { return m[1]; } });
+      const map = new Map();
+      for (const cmap of streams.filter(s => s.includes('begincmap'))) {
+        for (const block of cmap.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) for (let i = parseInt(m[1], 16); i <= parseInt(m[2], 16); i++) map.set(i.toString(16).toUpperCase().padStart(m[1].length, '0'), String.fromCharCode(parseInt(m[3], 16) + i - parseInt(m[1], 16)));
+        for (const block of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) map.set(m[1].toUpperCase(), String.fromCharCode(parseInt(m[2], 16)));
+      }
+      const decode = hex => { const key = hex.toUpperCase(); if (map.has(key)) return map.get(key); const width = [...map.keys()][0]?.length ?? 2; let out = ''; for (let i = 0; i < key.length; i += width) out += map.get(key.slice(i, i + width)) ?? ''; return out; };
+      return streams.filter(s => s.includes('BT') && s.includes('Tj')).map(s => [...s.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)].map(m => decode(m[1])).join('').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    };
+    const screenPages = async (tab = page) => tab.evaluate(() => {
+      const article = document.querySelector('article.doc');
+      const gaps = [...article.querySelectorAll('.pgap')];
+      const pages = [[]];
+      const walker = document.createTreeWalker(article.querySelector('[aria-label="Document"]'), NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        const text = (node.textContent ?? '').trim();
+        if (!text || text === 'Page break') continue;
+        const range = document.createRange(); range.selectNodeContents(node);
+        const top = range.getBoundingClientRect().top;
+        let n = 0; for (const gap of gaps) if (gap.getBoundingClientRect().bottom <= top + 1) n++;
+        pages[n] ??= []; pages[n].push(text);
+      }
+      return { count: Number(article.dataset.pages || 0), gaps: gaps.length, first: pages.map(p => p[0] ?? ''), status: document.querySelector('.wc')?.textContent ?? '' };
+    });
+    const token = (text, mark) => { const m = new RegExp(mark).exec(text.replace(/\s+/g, '')); return m ? m[0] : ''; };
+    const assertMatch = async (label, mark) => {
+      await page.waitForFunction(() => Number(document.querySelector('article.doc')?.dataset.pages) >= 1);
+      await page.waitForTimeout(250);
+      const screen = await screenPages();
+      const pdf = pagesOf(await page.pdf({ preferCSSPageSize: true }));
+      if (screen.count !== pdf.length) throw new Error(`${label} screen pages ${screen.count} PDF pages ${pdf.length}`);
+      if (screen.gaps !== Math.max(0, pdf.length - 1)) throw new Error(`${label} gap count ${screen.gaps}`);
+      for (let i = 0; i < pdf.length; i++) {
+        const a = token(screen.first[i] ?? '', mark), b = token(pdf[i] ?? '', mark);
+        if (!a || a !== b) throw new Error(`${label} page ${i + 1} first text screen ${JSON.stringify(screen.first[i])} PDF ${JSON.stringify((pdf[i] ?? '').slice(0, 40))}`);
+      }
+      return screen;
+    };
+    await caption('Create a Letter doc whose text fills more than one page');
+    await page.goto(state.url, { waitUntil: 'domcontentloaded' });
+    const made = await api(state, '/files', { json: { name: 'Screen pages', format: 'doc' } });
+    if (made.status !== 201) throw new Error(`Create file status ${made.status}`);
+    const tab = made.body.tabs[0].id;
+    const letter = Array.from({ length: 40 }, (_, i) => ({ type: 'paragraph', text: `P${String(i + 1).padStart(2, '0')} Letter page line.` }));
+    const put = await api(state, `/tabs/${tab}/parts`, { json: { parts: letter } });
+    if (put.status !== 200) throw new Error(`Letter parts status ${put.status}`);
+    await page.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
+    await page.getByLabel('Document').getByText('P01 Letter page line.', { exact: true }).waitFor();
+    const letterScreen = await assertMatch('Letter portrait', 'P\\d{2}');
+    if (letterScreen.count !== 2) throw new Error(`Letter portrait page count was ${letterScreen.count}`);
+    if (letterScreen.status !== 'Page 1 of 2 · 160 words') throw new Error(`Letter status was ${JSON.stringify(letterScreen.status)}`);
+    const gap = await page.locator('article.doc .pgap').first().boundingBox();
+    if (!gap || gap.height < 20) throw new Error(`Letter gap box was ${JSON.stringify(gap)}`);
+    await caption('A4 landscape keeps the same page count and first lines as print');
+    const land = await api(state, `/tabs/${tab}/changes`, { json: { changes: [{ tool: 'set_page', input: { size: 'A4', orientation: 'landscape', margin: 0.5 } }] } });
+    if (land.status !== 200) throw new Error(`A4 landscape set_page status ${land.status}`);
+    await page.waitForTimeout(300);
+    const landScreen = await assertMatch('A4 landscape', 'P\\d{2}');
+    if (landScreen.status !== `Page 1 of ${landScreen.count} · 160 words`) throw new Error(`A4 landscape status was ${JSON.stringify(landScreen.status)}`);
+    await caption('A manual page break starts the next screen page');
+    const broken = await api(state, '/files', { json: { name: 'Screen break', format: 'doc' } });
+    const btab = broken.body.tabs[0].id;
+    await api(state, `/tabs/${btab}/parts`, { json: { parts: [{ type: 'paragraph', text: 'BEFORE PAGE' }, { type: 'page_break' }, { type: 'paragraph', text: 'AFTER PAGE' }] } });
+    await page.goto(`${state.url}/f/${broken.body.id}`, { waitUntil: 'networkidle' });
+    await page.getByLabel('Document').getByText('AFTER PAGE', { exact: true }).waitFor();
+    const breakScreen = await assertMatch('Manual break', 'BEFOREPAGE|AFTERPAGE');
+    if (breakScreen.count !== 2) throw new Error(`Manual break page count was ${breakScreen.count}`);
+    if (breakScreen.first[0] !== 'BEFORE PAGE' || breakScreen.first[1] !== 'AFTER PAGE') throw new Error(`Manual break first text was ${JSON.stringify(breakScreen.first)}`);
+    if (breakScreen.status !== 'Page 1 of 2 · 4 words') throw new Error(`Manual break status was ${JSON.stringify(breakScreen.status)}`);
+    await page.getByLabel('Document').getByText('AFTER PAGE', { exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('.wc')?.textContent === 'Page 2 of 2 · 4 words');
+    await caption('Typing updates the page count, and a second editor shows the same count');
+    await page.keyboard.press('Control+End');
+    await armSaveWatch(page);
+    await page.keyboard.type(' MORE');
+    await waitSavedAfterEdit(page);
+    await page.waitForFunction(() => document.querySelector('.wc')?.textContent === 'Page 2 of 2 · 5 words');
+    const stored = (await api(state, `/tabs/${btab}/parts`)).body.parts;
+    if (stored.map(p => p.type).join() !== 'paragraph,page_break,paragraph') throw new Error(`Stored parts were ${JSON.stringify(stored.map(p => p.type))}`);
+    if (stored[2].text !== 'AFTER PAGE MORE') throw new Error(`Stored text was ${JSON.stringify(stored[2].text)}`);
+    const other = await page.context().newPage();
+    await other.goto(`${state.url}/f/${broken.body.id}`, { waitUntil: 'networkidle' });
+    await other.getByLabel('Document').getByText('AFTER PAGE MORE', { exact: true }).waitFor();
+    await other.waitForFunction(() => document.querySelector('.wc')?.textContent === 'Page 1 of 2 · 5 words');
+    await other.close();
+  },
+
   async password({ page, context, caption }) {
     const secret = 'river stone 42';
     const server = await startIsolated({ password: secret, demo: false });

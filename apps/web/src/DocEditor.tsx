@@ -22,6 +22,7 @@ import { B, ColourPick, FontPick, Menu, Pop, SOFT_COLOURS, SizePick, ask, key, t
 import type { ViewProps } from './views.tsx';
 import { DocImage, DocRule, NoteMarks, TableParts, TablePicker, insertImages, insertPageBreak, insertTable, notices, pickImage, plainDownload, showNotes } from './doc/parts.tsx';
 import { FindBar, FindMarks } from './doc/find.tsx';
+import { PageBoxes, type PageStorage } from './doc/pages.ts';
 import './doc/doc.css';
 
 const ZOOMS = [50, 75, 90, 100, 125, 150, 200];
@@ -80,6 +81,7 @@ export function DocView(props: ViewProps) {
   useEffect(() => { onEmpty(empty); }, [empty, onEmpty]);
   const outline = editor ? headings(editor) : [];
   const words = editor ? (editor.getText().match(/\S+/g) ?? []).length : 0;
+  const pages = editor ? (editor.storage as unknown as { pageBoxes: PageStorage }).pageBoxes : { count: 1, here: 1 };
   const view = { zoom, setZoom, rail, setRail: (on: boolean) => { setRail(on); localStorage.setItem('telloffice.outline', on ? 'on' : 'off'); } };
   return (
     <div className="work">
@@ -96,7 +98,7 @@ export function DocView(props: ViewProps) {
         <main className="main canvas">
           <div className="scroll pages"><article className="paper doc" style={{ zoom: zoom / 100 }}><Inner doc={doc} tinted={tinted} onEditor={setEditor} /></article></div>
           {notice && <div className="docnote" role="alert">{notice}</div>}
-          {editor && <span className="wc" role="status">{words === 1 ? '1 word' : `${words.toLocaleString()} words`}</span>}
+          {editor && <span className="wc" role="status">{`Page ${pages.here} of ${pages.count} · ${words === 1 ? '1 word' : `${words.toLocaleString()} words`}`}</span>}
           {dock}
         </main>
       </div>
@@ -447,7 +449,7 @@ function Inner({ doc, tinted, onEditor }: { doc: Y.Doc; tinted: string[]; onEdit
       TextStyleKit.configure({ lineHeight: false }), // line spacing belongs to the paragraph, as in Word; see LineSpacing
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       LineSpacing, LookOff, LookKeys(doc), LinkKey, Subscript, Superscript,
-      ...TableParts, DocImage, NoteMarks, FindMarks,
+      ...TableParts, DocImage, NoteMarks, FindMarks, PageBoxes(doc),
       Placeholder.configure({ placeholder: 'Write here, or tell the agent what to make in the box below' }),
     ],
     editorProps: { attributes: { 'aria-label': 'Document', spellcheck: 'true' } },

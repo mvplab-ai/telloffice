@@ -27,8 +27,8 @@ In an open doc, **File** > **New doc** makes a new empty doc.
 | Header | Top | Shows **Files**, the file name, the save status, the menu bar and the tabs of the file. |
 | Toolbar | Below the header | Has the controls for text, tables and pictures. |
 | Outline | Left | Lists the headings. Click a heading to go to it. |
-| Page | Centre | Shows the doc on the page of that doc. A new doc uses Letter, portrait, with margins of 1 inch. |
-| Word count | Bottom left of the page area | Shows the number of words in the doc. |
+| Page | Centre | Shows the doc on separate pages of that doc. A new doc uses Letter, portrait, with margins of 1 inch. A gap shows where one page ends and the next page starts. |
+| Status line | Bottom left of the page area | Shows the current page, the page count and the number of words, for example `Page 1 of 2 · 160 words`. |
 | Instruction box | Bottom | Sends an instruction to the agent. |
 | Side panel | Right | Shows **Activity** or **Comments**. |
 
@@ -329,7 +329,7 @@ Each doc keeps its own page size, orientation and margins. A doc with no setting
 4. Type each margin in inches, from 0.25 to 2.
 5. Click **Apply**.
 
-The page on screen takes the new width and margins. The Word download, the web page download and the Home thumbnail use the same setup. One **Undo** reverts the change. A person who can only read the doc cannot change the page setup. The agent uses the same setting.
+The page on screen takes the new width and margins. The content then flows onto separate pages of that size. The Word download, the web page download and the Home thumbnail use the same setup. One **Undo** reverts the change. A person who can only read the doc cannot change the page setup. The agent uses the same setting.
 
 ## Print and PDF
 
@@ -337,7 +337,7 @@ The page on screen takes the new width and margins. The Word download, the web p
 2. In the print window of the browser, select your printer. For a PDF, select the option of your browser that saves a PDF.
 3. Start the print.
 
-The print shows only the doc. It uses the page size, the orientation and the margins of that doc. It does not show the menus, the toolbar or the side panel. A page break starts a new printed page.
+The print shows only the doc. It uses the page size, the orientation and the margins of that doc. It does not show the menus, the toolbar or the side panel. A page break starts a new printed page. The pages on screen match the printed pages.
 
 ## Find and replace
 
@@ -356,7 +356,6 @@ The agent uses the same matching. Ask it to replace text, and say if the case or
 
 These items are not built:
 
-- Page breaks
 - Headers, footers and page numbers
 - Footnotes
 - A table of contents

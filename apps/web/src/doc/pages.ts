@@ -1,0 +1,184 @@
+// Screen pages for a doc. Pagination is a view of the laid-out editor: gap widgets, never a Yjs write.
+import { Extension } from '@tiptap/core';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
+import type { Node as PMNode } from '@tiptap/pm/model';
+import type * as Y from 'yjs';
+import { readPage, type PageSetup } from '@telloffice/format-doc';
+
+export const PAGE_GAP = 28;
+const pageKey = new PluginKey<DecorationSet>('pageBoxes');
+export interface PageStorage { count: number; here: number }
+export interface Frag { pos: number; top: number; bot: number; br?: boolean; block?: number }
+export interface Gap { pos: number; h: number }
+export interface PaperBox { h: number; top: number; bottom: number }
+
+/** Paper size in CSS pixels. A4 uses the Chromium print size so screen pages match page.pdf(). */
+export function paperPx(setup: PageSetup): PaperBox & { w: number; right: number; left: number } {
+  const a4 = setup.size === 'a4', land = setup.orientation === 'landscape';
+  const w = a4 ? (land ? 841.92 : 594.96) * 96 / 72 : (land ? 11 : 8.5) * 96;
+  const h = a4 ? (land ? 594.96 : 841.92) * 96 / 72 : (land ? 8.5 : 11) * 96;
+  return { w, h, top: setup.top * 96, right: setup.right * 96, bottom: setup.bottom * 96, left: setup.left * 96 };
+}
+
+/** Place a gap before each fragment that does not fit, and after each manual page break. */
+export function planPages(frags: Frag[], box: PaperBox, gap = PAGE_GAP): { gaps: Gap[]; pages: number } {
+  const content = box.h - box.top - box.bottom;
+  let pages = 1, limit = box.h - box.bottom;
+  const gaps: Gap[] = [];
+  const open = (pos: number, flow: number) => {
+    gaps.push({ pos, h: Math.max(0, limit - flow) + box.bottom + gap + box.top });
+    pages++;
+    limit = flow + content;
+  };
+  for (let i = 0; i < frags.length; i++) {
+    const f = frags[i]!;
+    if (f.br) { open(f.pos, f.bot); continue; }
+    if (!(f.bot > limit + 0.5 && f.top > limit - content + 0.5)) continue;
+    let start = i;
+    while (start > 0 && frags[start - 1]!.block === f.block && !frags[start - 1]!.br) start--;
+    let end = i + 1;
+    while (end < frags.length && frags[end]!.block === f.block && !frags[end]!.br) end++;
+    const kept = i - start, rest = end - i;
+    const startedHere = frags[start]!.top > limit - content - 0.5;
+    let at = f;
+    if (startedHere && kept > 0 && kept < 2) at = frags[start]!;
+    else if (rest < 2 && kept >= 2) at = frags[Math.max(start, end - 2)]!;
+    if (at.top > limit - content + 0.5) open(at.pos, at.top);
+    if (f.bot > limit + 0.5 && at !== f) i--;
+  }
+  return { gaps, pages };
+}
+
+function flowY(article: HTMLElement, top: number): number {
+  const zoom = article.getBoundingClientRect().width / Math.max(article.offsetWidth, 1);
+  let y = (top - article.getBoundingClientRect().top) / zoom;
+  for (const gap of article.querySelectorAll('.pgap')) {
+    const el = gap as HTMLElement;
+    if (el.getBoundingClientRect().top < top) y -= el.offsetHeight;
+  }
+  return y;
+}
+
+function lineBox(el: Element, rect: DOMRect, article: HTMLElement): { top: number; bot: number } {
+  const lh = parseFloat(getComputedStyle(el).lineHeight) || rect.height;
+  const lead = Math.max(0, (lh - rect.height) / 2);
+  const top = flowY(article, rect.top) - lead;
+  return { top, bot: top + lh };
+}
+
+function linePos(view: EditorView, rect: DOMRect, fallback: number): number {
+  return view.posAtCoords({ left: rect.left + 2, top: (rect.top + rect.bottom) / 2 })?.pos || fallback;
+}
+
+function collect(view: EditorView, article: HTMLElement): Frag[] {
+  const out: Frag[] = [];
+  let block = 0;
+  view.state.doc.forEach((node: PMNode, offset: number) => {
+    const id = block++;
+    const dom = view.nodeDOM(offset);
+    if (!(dom instanceof HTMLElement)) return;
+    if (node.type.name === 'horizontalRule' && node.attrs.break === 'page') {
+      const r = dom.getBoundingClientRect();
+      out.push({ pos: offset + node.nodeSize, top: flowY(article, r.top), bot: flowY(article, r.bottom), br: true, block: id });
+      return;
+    }
+    if (node.type.name === 'table') {
+      for (const row of dom.querySelectorAll('tr')) {
+        const r = row.getBoundingClientRect();
+        out.push({ pos: view.posAtDOM(row, 0) || offset, top: flowY(article, r.top), bot: flowY(article, r.bottom), block: id });
+      }
+      return;
+    }
+    if (node.type.name === 'image' || node.type.name === 'horizontalRule') {
+      const r = dom.getBoundingClientRect();
+      out.push({ pos: offset, top: flowY(article, r.top), bot: flowY(article, r.bottom), block: id });
+      return;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(dom);
+    const lines: DOMRect[] = [];
+    for (const r of range.getClientRects()) {
+      if (!(r.width > 0 || r.height > 0)) continue;
+      const last = lines.at(-1);
+      if (!last || Math.abs(last.top - r.top) > 1) lines.push(r);
+    }
+    if (!lines.length) {
+      const r = dom.getBoundingClientRect();
+      out.push({ pos: offset + 1, top: flowY(article, r.top), bot: flowY(article, r.bottom), block: id });
+      return;
+    }
+    for (const r of lines) out.push({ pos: linePos(view, r, offset + 1), ...lineBox(dom, r, article), block: id });
+  });
+  return out;
+}
+
+function decorations(doc: PMNode, gaps: Gap[], box: ReturnType<typeof paperPx>): DecorationSet {
+  if (!gaps.length) return DecorationSet.empty;
+  return DecorationSet.create(doc, gaps.map(g => Decoration.widget(g.pos, () => {
+    const el = document.createElement('div');
+    el.className = 'pgap';
+    el.style.height = `${g.h}px`;
+    el.style.marginLeft = `-${box.left}px`;
+    el.style.marginRight = `-${box.right}px`;
+    el.style.background = `linear-gradient(to bottom,#fff 0,#fff calc(100% - ${box.top + PAGE_GAP}px),var(--canvas,#F3F1EA) calc(100% - ${box.top + PAGE_GAP}px),var(--canvas,#F3F1EA) calc(100% - ${box.top}px),#fff calc(100% - ${box.top}px))`;
+    el.contentEditable = 'false';
+    el.setAttribute('aria-hidden', 'true');
+    return el;
+  }, { side: -1, key: `pgap-${g.pos}-${Math.round(g.h)}` })));
+}
+
+function hereOf(view: EditorView, pages: number): number {
+  const article = view.dom.closest('article.doc');
+  if (!(article instanceof HTMLElement)) return 1;
+  const y = view.coordsAtPos(view.state.selection.head).top;
+  let here = 1;
+  for (const gap of article.querySelectorAll('.pgap')) if ((gap as HTMLElement).getBoundingClientRect().bottom <= y + 1) here++;
+  return Math.min(Math.max(here, 1), pages);
+}
+
+function layout(view: EditorView, ydoc: Y.Doc, storage: PageStorage) {
+  if (view.isDestroyed) return;
+  const article = view.dom.closest('article.doc');
+  if (!(article instanceof HTMLElement)) return;
+  const box = paperPx(readPage(ydoc));
+  const frags = collect(view, article);
+  const plan = planPages(frags, box);
+  storage.count = plan.pages;
+  storage.here = hereOf(view, plan.pages);
+  article.dataset.pages = String(plan.pages);
+  article.style.minHeight = `${plan.pages * box.h + (plan.pages - 1) * PAGE_GAP}px`;
+  const now = [...article.querySelectorAll('.pgap')].map(el => (el as HTMLElement).style.height).join();
+  const want = plan.gaps.map(g => `${g.h}px`).join();
+  if (now === want && article.querySelectorAll('.pgap').length === plan.gaps.length) return;
+  view.dispatch(view.state.tr.setMeta(pageKey, decorations(view.state.doc, plan.gaps, box)).setMeta('addToHistory', false));
+}
+
+export function PageBoxes(doc: Y.Doc) {
+  return Extension.create<Record<string, never>, PageStorage>({
+    name: 'pageBoxes',
+    addStorage() { return { count: 1, here: 1 }; },
+    addProseMirrorPlugins() {
+      const storage = this.storage;
+      return [new Plugin<DecorationSet>({
+        key: pageKey,
+        state: {
+          init: () => DecorationSet.empty,
+          apply(tr, old) { return (tr.getMeta(pageKey) as DecorationSet | undefined) ?? old.map(tr.mapping, tr.doc); },
+        },
+        props: { decorations: state => pageKey.getState(state) },
+        view(view) {
+          let frame = 0, timer = 0;
+          const run = () => { frame = 0; timer = 0; layout(view, doc, storage); };
+          const schedule = () => { if (timer) return; timer = window.setTimeout(() => { frame = requestAnimationFrame(run); }, 80); };
+          schedule();
+          doc.on('update', schedule);
+          return {
+            update(view, prev) { if (view.state.doc !== prev.doc) schedule(); else storage.here = hereOf(view, storage.count); },
+            destroy() { clearTimeout(timer); cancelAnimationFrame(frame); doc.off('update', schedule); },
+          };
+        },
+      })];
+    },
+  });
+}
