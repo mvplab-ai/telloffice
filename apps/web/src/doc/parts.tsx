@@ -352,6 +352,7 @@ export function plainDownload(editor: Editor) {
 }
 
 export const CHECK_ORIGIN = 'telloffice-check';
+export const checklistRuleOk = (depth: number, parent: string) => depth === 1 && parent === 'paragraph';
 const checkedOf = (v: unknown) => (v === true || v === 'true' ? 'true' : v === false || v === 'false' ? 'false' : null);
 const checkOf = (v: unknown) => (v === CHECK_LIST ? CHECK_LIST : null);
 
@@ -368,7 +369,8 @@ export const DocBulletList = Node.create({
       wrappingInputRule({ find: /^\s*([-+*])\s$/, type: this.type }),
       new InputRule({
         find: /^\s*\[([ xX])\]\s$/,
-        handler: ({ chain, range, match }) => {
+        handler: ({ chain, range, match, state }) => {
+          if (!checklistRuleOk(state.selection.$from.depth, state.selection.$from.parent.type.name)) return null;
           chain().deleteRange(range).toggleBulletList().updateAttributes('bulletList', { check: CHECK_LIST }).updateAttributes('listItem', { checked: match[1]!.toLowerCase() === 'x' ? 'true' : 'false' }).run();
         },
       }),
@@ -414,7 +416,6 @@ export const DocListItem = Node.create({
     };
   },
   addKeyboardShortcuts() { return { Enter: () => this.editor.commands.splitListItem(this.name), Tab: () => this.editor.commands.sinkListItem(this.name), 'Shift-Tab': () => this.editor.commands.liftListItem(this.name) }; },
-  addInputRules() { return []; },
 });
 
 export const CheckKeys = Extension.create({

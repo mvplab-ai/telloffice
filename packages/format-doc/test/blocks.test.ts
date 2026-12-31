@@ -383,4 +383,9 @@ describe('checklists', () => {
     expect(body).toContain('Milk');
     expect(body).toContain('Eggs');
   });
+
+  it('lets the [ ] rule fire only in a top-level paragraph', async () => {
+    const { checklistRuleOk } = await import('../../../apps/web/src/doc/parts.tsx');
+    expect([checklistRuleOk(1, 'paragraph'), checklistRuleOk(1, 'heading'), checklistRuleOk(3, 'paragraph'), checklistRuleOk(4, 'paragraph')]).toEqual([true, false, false, false]);
+  });
 });
