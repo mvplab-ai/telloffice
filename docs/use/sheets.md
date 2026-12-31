@@ -378,6 +378,9 @@ TellOffice adds a column chart and opens the chart editor.
 - To change its size, drag a corner.
 - To open the editor, double-click the chart, click its **Edit** button, or press Enter.
 - To remove it, select it and press Delete.
+- When you change the height of a row above a chart, or the width of a column to its left, the chart moves with those cells. The chart stays on the same cell. Its size does not change.
+- A chart from before this change keeps its old place until you move it. If an older copy moves a chart, this copy uses that new place.
+- A filter that hides a row above a chart also moves the chart up with the cells that remain.
 
 ### Ask the agent
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { applyTool, fromTemplate } from '@telloffice/kernel/kit';
 import {
-  CHART_PALETTES, CHART_TYPES, SHEET_TEMPLATES, addChart, calcFor, cellCorner, changeChart, chartAnchor, chartColours, chartLines, chartPartId, chartScene, chartSvg, copySheet, deleteSheet,
+  CHART_PALETTES, CHART_TYPES, SHEET_TEMPLATES, addChart, calcFor, cellCorner, changeChart, chartAnchor, chartColours, chartLines, chartPartId, chartPlace, chartScene, chartStore, chartSvg, copySheet, deleteSheet,
   drawChart, findChart, findSheet, getChart, listCharts, niceScale, parseAreas, readChart, sceneSvg, setSize, sheetIds, sheetKit, shiftLines,
   type ChartData, type ChartType, type Mark,
 } from '../src/index.ts';
@@ -267,7 +267,7 @@ describe('the chart tools', () => {
     expect(id).toMatch(/^c_[a-z0-9]{4}$/);
     expect(r.changed).toEqual([chartPartId(first(doc), id)]);
     expect(r.changed[0]).toBe(`${first(doc)}!chart:${id}`);
-    expect(d).toEqual({ type: 'line', range: 'A1:C4', title: 'Sales and costs', x: 320, y: 0, w: 480, h: 300 });
+    expect(d).toEqual({ type: 'line', range: 'A1:C4', title: 'Sales and costs', x: 320, y: 0, w: 480, h: 300, at: { col: 3, row: 0, dx: 20, dy: 0, x: 320, y: 0 } });
     expect(r.message).toContain(`Added chart ${id} on "Sheet 1": a line chart of A1:C4 titled "Sales and costs", at D1.`);
     expect(r.message).toContain('2 series (Sales, Costs) over 3 points');
     expect(r.message).toContain('first row read as their names, first column read as the labels');
@@ -283,7 +283,7 @@ describe('the chart tools', () => {
   it('takes every option, an anchor cell and a size', () => {
     const doc = sheet(SALES);
     const id = add(doc, { range: 'A1:C4', type: 'stacked_column', title: 'T', series_in: 'columns', first_row_is_headers: true, first_column_is_labels: true, legend: 'right', x_axis_title: 'Month', y_axis_title: 'Dollars', data_labels: true, colours: ['teal', '#abc'], anchor: 'F3', width: 640, height: 360 });
-    expect(getChart(doc, first(doc), id)).toEqual({ type: 'stacked_column', range: 'A1:C4', title: 'T', seriesIn: 'columns', headers: true, labels: true, legend: 'right', xTitle: 'Month', yTitle: 'Dollars', dataLabels: true, colours: ['#0F766E', '#AABBCC'], x: 500, y: 48, w: 640, h: 360 });
+    expect(getChart(doc, first(doc), id)).toEqual({ type: 'stacked_column', range: 'A1:C4', title: 'T', seriesIn: 'columns', headers: true, labels: true, legend: 'right', xTitle: 'Month', yTitle: 'Dollars', dataLabels: true, colours: ['#0F766E', '#AABBCC'], x: 500, y: 48, w: 640, h: 360, at: { col: 5, row: 2, dx: 0, dy: 0, x: 500, y: 48 } });
     expect(chartAnchor(doc, first(doc), getChart(doc, first(doc), id)!)).toEqual({ c: 5, r: 2 });
   });
   it('finds the sheet from the range or the sheet name', () => {
@@ -327,7 +327,7 @@ describe('the chart tools', () => {
     expect('title' in now || 'legend' in now || 'dataLabels' in now).toBe(false);
     expect(now.headers).toBe(false);
     expect(tool(doc, 'change_chart', { chart: id, first_row_is_headers: 'auto', palette: 'cool' }).ok).toBe(true);
-    expect(getChart(doc, first(doc), id)).toEqual({ type: 'bar', range: 'A1:B4', palette: 'cool', x: 700, y: 216, w: 400, h: 240 });
+    expect(getChart(doc, first(doc), id)).toEqual({ type: 'bar', range: 'A1:B4', palette: 'cool', x: 700, y: 216, w: 400, h: 240, at: { col: 7, row: 9, dx: 0, dy: 0, x: 700, y: 216 } });
   });
   it('lets a chart be pointed at cells with nothing to draw, and warns', () => {
     const doc = sheet(SALES), id = add(doc, { range: 'A1:C4', type: 'column' });
@@ -389,7 +389,7 @@ describe('a chart made by hand', () => {
     b.transact(() => { mine = addChart(b, first(b), { range: 'A1:C4', type: 'area', title: 'Sales', legend: 'bottom' }); }, 'hand');
     expect(getChart(b, first(b), mine)).toEqual(getChart(a, first(a), id));
     b.transact(() => { changeChart(b, first(b), mine, { title: null, x: 40.4, y: -5, w: 50, h: 9000 }); }, 'hand');
-    expect(getChart(b, first(b), mine)).toEqual({ type: 'area', range: 'A1:C4', legend: 'bottom', x: 40, y: 0, w: 200, h: 1200 });
+    expect(getChart(b, first(b), mine)).toEqual({ type: 'area', range: 'A1:C4', legend: 'bottom', x: 40, y: 0, w: 200, h: 1200, at: { col: 0, row: 0, dx: 40, dy: 0, x: 40, y: 0 } });
     expect(findChart(b, mine)!.sheet).toBe(first(b));
     expect(changeChart(b, first(b), 'c_none', { title: 'x' })).toBeNull();
   });
@@ -459,6 +459,107 @@ describe('rows and columns coming and going', () => {
     expect(whole.at().range).toBe('A:C');
     whole.doc.transact(() => shiftLines(whole.doc, first(whole.doc), 'col', 0, 1));
     expect(whole.at().range).toBe('B:D');
+  });
+  it('moves with a column left of it and a row above it, and stays on the same anchor cell', () => {
+    const { doc, at } = made();
+    expect([at().x, at().y]).toEqual([500, 120]);
+    expect(at().at).toEqual({ col: 5, row: 5, dx: 0, dy: 0, x: 500, y: 120 });
+    expect(chartAnchor(doc, first(doc), at())).toEqual({ c: 5, r: 5 });
+    doc.transact(() => setSize(doc, first(doc), 'col', 1, 160));
+    expect([at().x, at().y]).toEqual([500, 120]);
+    expect(chartPlace(doc, first(doc), at())).toEqual({ x: 560, y: 120, w: 480, h: 300 });
+    expect(chartAnchor(doc, first(doc), at())).toEqual({ c: 5, r: 5 });
+    doc.transact(() => setSize(doc, first(doc), 'row', 0, 48));
+    expect([at().x, at().y]).toEqual([500, 120]);
+    expect(chartPlace(doc, first(doc), at())).toEqual({ x: 560, y: 144, w: 480, h: 300 });
+    expect(chartAnchor(doc, first(doc), at())).toEqual({ c: 5, r: 5 });
+    expect([at().w, at().h]).toEqual([480, 300]);
+  });
+  it('stays put when a column right of it or a row below it is resized', () => {
+    const { doc, at } = made();
+    doc.transact(() => { setSize(doc, first(doc), 'col', 8, 180); setSize(doc, first(doc), 'row', 20, 40); });
+    expect([at().x, at().y, at().w, at().h]).toEqual([500, 120, 480, 300]);
+    expect(chartAnchor(doc, first(doc), at())).toEqual({ c: 5, r: 5 });
+  });
+  it('keeps its size when a column or row inside its span is resized, and stays on the same anchor', () => {
+    const { doc, at } = made();
+    doc.transact(() => { setSize(doc, first(doc), 'col', 5, 160); setSize(doc, first(doc), 'row', 5, 48); });
+    expect([at().x, at().y, at().w, at().h]).toEqual([500, 120, 480, 300]);
+    expect(chartAnchor(doc, first(doc), at())).toEqual({ c: 5, r: 5 });
+  });
+  it('follows the agent resize tool and undoes with the size change', () => {
+    const { doc, at } = made();
+    const undo = new Y.UndoManager(doc.getMap('book'), { trackedOrigins: new Set([RUN]) });
+    expect(tool(doc, 'resize_columns_rows', { columns: 'B', width: 160 }).ok).toBe(true);
+    expect(at().x).toBe(500);
+    expect(chartPlace(doc, first(doc), at()).x).toBe(560);
+    expect(chartAnchor(doc, first(doc), at())).toEqual({ c: 5, r: 5 });
+    undo.undo();
+    expect(chartPlace(doc, first(doc), at()).x).toBe(500);
+    expect(chartAnchor(doc, first(doc), at())).toEqual({ c: 5, r: 5 });
+    undo.redo();
+    expect(chartPlace(doc, first(doc), at()).x).toBe(560);
+  });
+  it('keeps both column sizes and the chart anchor when two editors resize at once', () => {
+    const { doc, id } = made();
+    const other = new Y.Doc();
+    Y.applyUpdate(other, Y.encodeStateAsUpdate(doc));
+    doc.transact(() => setSize(doc, first(doc), 'col', 1, 160));
+    other.transact(() => setSize(other, first(other), 'col', 2, 180));
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(other));
+    Y.applyUpdate(other, Y.encodeStateAsUpdate(doc));
+    const chart = getChart(doc, first(doc), id)!;
+    expect(chart.x).toBe(500);
+    expect(chartPlace(doc, first(doc), chart).x).toBe(640);
+    expect(chartAnchor(doc, first(doc), chart)).toEqual({ c: 5, r: 5 });
+    expect(chartPlace(other, first(other), getChart(other, first(other), id)!).x).toBe(640);
+  });
+  it('keeps a concurrent move on its cell when the other editor resizes a column', () => {
+    const { doc, id } = made();
+    const other = new Y.Doc();
+    Y.applyUpdate(other, Y.encodeStateAsUpdate(doc));
+    doc.transact(() => setSize(doc, first(doc), 'col', 1, 160));
+    other.transact(() => changeChart(other, first(other), id, { x: 520, y: 120 }));
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(other));
+    Y.applyUpdate(other, Y.encodeStateAsUpdate(doc));
+    const chart = getChart(doc, first(doc), id)!;
+    expect(chart.at).toEqual({ col: 5, row: 5, dx: 20, dy: 0, x: 520, y: 120 });
+    expect(chartAnchor(doc, first(doc), chart)).toEqual({ c: 5, r: 5 });
+    expect(chartPlace(doc, first(doc), chart).x).toBe(580);
+  });
+  it('follows a move made by older code that keeps the old anchor', () => {
+    const { doc, id, at } = made(), charts = () => (doc.getMap('book').get('sheets') as Y.Map<Y.Map<Y.Map<ChartData>>>).get(first(doc))!.get('charts') as Y.Map<ChartData>;
+    doc.transact(() => charts().set(id, { ...at(), x: 700 }));
+    expect([chartPlace(doc, first(doc), at()).x, chartAnchor(doc, first(doc), at())]).toEqual([700, { c: 7, r: 5 }]);
+    doc.transact(() => changeChart(doc, first(doc), id, { x: 700, y: 120 }));
+    expect(at().at).toEqual({ col: 7, row: 5, dx: 0, dy: 0, x: 700, y: 120 });
+  });
+  it('follows an insert made by older code that keeps the old anchor', () => {
+    const { doc, id, at } = made();
+    doc.transact(() => ((doc.getMap('book').get('sheets') as Y.Map<Y.Map<Y.Map<ChartData>>>).get(first(doc))!.get('charts') as Y.Map<ChartData>).set(id, { ...at(), x: 600 }));
+    expect([chartPlace(doc, first(doc), at()).x, chartAnchor(doc, first(doc), at())]).toEqual([600, { c: 6, r: 5 }]);
+  });
+  it('leaves an old chart without an anchor on its stored pixels after a resize', () => {
+    const { doc, id, at } = made();
+    doc.transact(() => {
+      const { at: _anchor, ...rest } = at();
+      ((doc.getMap('book').get('sheets') as Y.Map<Y.Map<Y.Map<ChartData>>>).get(first(doc))!.get('charts') as Y.Map<ChartData>).set(id, rest);
+    });
+    doc.transact(() => setSize(doc, first(doc), 'col', 1, 160));
+    expect(at().x).toBe(500);
+    expect(chartPlace(doc, first(doc), at())).toEqual({ x: 500, y: 120, w: 480, h: 300 });
+  });
+  it('sits on the visible grid when a row above it is hidden, and stores a drag back in unhidden pixels', () => {
+    const { doc, at } = made();
+    const view = {
+      x: (c: number) => c * 100,
+      y: (r: number) => (r <= 2 ? r * 24 : (r - 1) * 24),
+      col: (px: number) => Math.max(0, Math.floor(px / 100)),
+      row: (px: number) => { const r = Math.max(0, Math.floor(px / 24)); return r >= 2 ? r + 1 : r; },
+    };
+    expect(chartPlace(doc, first(doc), at(), view)).toEqual({ x: 500, y: 96, w: 480, h: 300 });
+    expect(chartStore(doc, first(doc), 500, 96, view)).toEqual({ x: 500, y: 120 });
+    expect(chartPlace(doc, first(doc), at())).toEqual({ x: 500, y: 120, w: 480, h: 300 });
   });
   it('goes through the agent\'s own row and column tools', () => {
     const { doc, at } = made();

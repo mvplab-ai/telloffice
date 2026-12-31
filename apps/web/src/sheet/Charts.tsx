@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { createPortal } from 'react-dom';
 import type * as Y from 'yjs';
 import {
-  CHART_PALETTES, CHART_SIZE, CHART_TYPES, CHART_TYPE_LABELS, LEGEND_PLACES, addChart, areasName, changeChart, chartCells, chartPartId, chartSummary, drawChart, getChart, listCharts, parseAreas,
+  CHART_PALETTES, CHART_SIZE, CHART_TYPES, CHART_TYPE_LABELS, LEGEND_PLACES, addChart, areasName, changeChart, chartPartId, chartPlace, chartStore, chartSummary, drawChart, getChart, listCharts, parseAreas,
   rangeName, readChart, regionAround, removeChart,
   type Calc, type ChartData, type ChartPatch, type ChartRead, type ChartType, type LegendPlace, type Mark, type Measure, type Pos, type Rect, type Scene,
 } from '@telloffice/format-sheet/model';
@@ -78,7 +78,7 @@ function ChartBox({ doc, sheet, chart, d, calc, fonts, box, left, top, max, on, 
     e.preventDefault();
     select();
     el.current?.focus({ preventScroll: true });
-    const corner = t.dataset.corner as Corner | undefined, sx = e.clientX, sy = e.clientY, from: Box = { x: d.x, y: d.y, w: d.w, h: d.h };
+    const corner = t.dataset.corner as Corner | undefined, sx = e.clientX, sy = e.clientY, from: Box = { x: box.x, y: box.y, w: box.w, h: box.h };
     let to = from, moved = false;
     const move = (ev: MouseEvent) => {
       const dx = ev.clientX - sx, dy = ev.clientY - sy;
@@ -100,7 +100,7 @@ function ChartBox({ doc, sheet, chart, d, calc, fonts, box, left, top, max, on, 
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(); }
     else if (e.key === 'Enter') { e.preventDefault(); edit(); }
     else if (e.key === 'Escape') { e.preventDefault(); leave(); }
-    else if (arrow) { e.preventDefault(); put({ x: Math.max(0, Math.min(max.x, d.x + arrow[0] * step)), y: Math.max(0, Math.min(max.y, d.y + arrow[1] * step)) }); }
+    else if (arrow) { e.preventDefault(); put({ x: Math.max(0, Math.min(max.x, box.x + arrow[0] * step)), y: Math.max(0, Math.min(max.y, box.y + arrow[1] * step)) }); }
   }
   return (
     <div ref={el} className={`sh-ch-box${on ? ' on' : ''}${tint ? ' tint' : ''}`} data-chart={chart} style={{ left, top, width: box.w, height: box.h }} tabIndex={-1} role="group"
@@ -226,7 +226,7 @@ export function useCharts({ doc, id, calc, m, tinted, range, active, hand, focus
   const touchedKey = touched.map(([c]) => c).join(' ');
   useEffect(() => {
     const last = touched.at(-1);
-    if (last) reveal(chartCells(doc, id, last[1]));
+    if (last) { const p = chartPlace(doc, id, last[1], m); reveal({ c0: m.col(p.x), r0: m.row(p.y), c1: m.col(p.x + p.w - 1), r1: m.row(p.y + p.h - 1) }); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [touchedKey, id]);
 
@@ -259,12 +259,13 @@ export function useCharts({ doc, id, calc, m, tinted, range, active, hand, focus
     const d = made ? getChart(doc, id, made) : undefined;
     if (!d) return;
     setSel(made); setEditing(made);
-    reveal(chartCells(doc, id, d));
+    { const p = chartPlace(doc, id, d, m); reveal({ c0: m.col(p.x), r0: m.row(p.y), c1: m.col(p.x + p.w - 1), r1: m.row(p.y + p.h - 1) }); }
   }
 
   const max = { x: Math.max(0, m.W - 80), y: Math.max(0, m.H - 60) };
   const layer = (view: GridView) => charts.map(([chart, d]) => {
-    const box: Box = draft?.chart === chart ? draft : d;
+    const placed = chartPlace(doc, id, d, m);
+    const box: Box = draft?.chart === chart ? draft : placed;
     // With frozen rows or columns a chart is drawn in every part it reaches into, each showing its own piece, the way the cells are:
     // the piece over the frozen cells stays put and the rest scrolls under their edge.
     if (box.x >= (view.x1 ?? Infinity) || box.x + box.w <= (view.x0 ?? 0) || box.y >= (view.y1 ?? Infinity) || box.y + box.h <= (view.y0 ?? 0)) return null;
@@ -275,7 +276,7 @@ export function useCharts({ doc, id, calc, m, tinted, range, active, hand, focus
         on={chart === sel} tint={tinted.includes(chartPartId(id, chart))}
         select={() => { setSel(chart); if (editing && editing !== chart) setEditing(null); }} edit={() => setEditing(chart)}
         leave={() => { if (editing === chart) setEditing(null); else { setSel(null); focus(); } }} remove={() => remove(chart)}
-        drag={to => setDraft(to ? { ...to, chart } : null)} put={to => change(chart, to)} />
+        drag={to => setDraft(to ? { ...to, chart } : null)} put={to => change(chart, { ...to, ...chartStore(doc, id, to.x ?? box.x, to.y ?? box.y, m) })} />
     );
   });
 
