@@ -267,6 +267,13 @@ export function createApp({ store, runs, modelFor, demo, version, build = 'dev',
     store.deleteTab(tab.id);
     return c.json(store.getFile(tab.fileId));
   });
+  api.post('/tabs/:id/deck-from-doc', async c => {
+    const tab = store.getTab(c.req.param('id'));
+    if (!tab) return c.json({ error: 'That tab does not exist.' }, 404);
+    const body = z.object({ from_tab: z.string().max(40).optional(), into_tab: z.string().max(40).optional() }).parse(await c.req.json().catch(() => ({})));
+    const r = await runs.deckFromDoc(tab.id, body);
+    return r.ok ? c.json({ file: r.file, tab: r.tab, message: r.message }, 201) : c.json({ error: r.message }, r.status);
+  });
   api.get('/files/:id', c => { const f = store.getFile(c.req.param('id')); return f ? c.json(f) : c.json({ error: 'That file does not exist.' }, 404); });
   api.patch('/files/:id', async c => {
     const { name } = z.object({ name: z.string().trim().min(1).max(200) }).parse(await c.req.json());

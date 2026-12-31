@@ -73,9 +73,9 @@ function inputs(s: Schema, prefix = ''): string[][] {
   return rows;
 }
 
-const READ_OTHER_TAB = `## The tool that the server adds
+const READ_OTHER_TAB = `## The tools that the server adds
 
-When a file has more than one tab, the server adds one more tool to the list.
+When a file has more than one tab, the server adds \`read_other_tab\`. On a doc tab or a slides tab, the server also adds \`deck_from_doc\`.
 
 ### \`read_other_tab\`
 
@@ -83,7 +83,13 @@ This tool reads another tab of the same file as text. It cannot change that tab.
 
 ${table(['Input', 'Type', 'Required', 'Description'], [[code('tab'), 'text', 'Yes', 'The id of the tab, as listed in the prompt']])}
 
-This tool is in \`apps/server/src/runs.ts\`. It is not part of a format.
+### \`deck_from_doc\`
+
+This tool builds slides from a doc tab of the same file. Leave out \`into_tab\` to make a new slides tab. Give \`into_tab\` to add the slides to that deck. The doc is not changed. Use this when the person asks to make a deck from this doc.
+
+${table(['Input', 'Type', 'Required', 'Description'], [[code('from_tab'), 'text (maximum 40 characters)', 'No', 'The id of the doc tab. Leave out to use this tab when it is a doc, or the only doc tab of the file.'], [code('into_tab'), 'text (maximum 40 characters)', 'No', 'The id of a slides tab of this file to add the slides to. Leave out to make a new slides tab.']])}
+
+These tools are in \`apps/server/src/runs.ts\`. They are not part of a format.
 `;
 
 function toolPage(kit: FormatKit, o: { title: string; description: string; order: number; intro: string; source: string }): string {

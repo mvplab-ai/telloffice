@@ -19,6 +19,7 @@ You can tell the agent what the deck is about, and the agent builds the slides. 
 | An empty deck | On the Home screen, select **Slides** under **Start blank**. |
 | A template | On the Home screen, select one of the 8 deck templates. See [Templates](templates.md). |
 | A deck in a file that you have | In the file, select **+** next to the tabs, and select **Slides**. |
+| A deck from a doc in the same file | In the file, select **Deck from a doc**, then **New deck from this doc**. |
 
 ## The screen
 
@@ -43,6 +44,10 @@ Write what you want in plain words. These instructions are examples:
 To limit the agent to one part, select the part first. The instruction box then shows the selection. See [Instruct the agent](instruct-the-agent.md).
 
 The agent cannot get pictures. For a picture, it makes a place for the picture and writes what the picture must show. You add the picture.
+
+To make a deck from a doc, ask **Make a deck from this doc**. The agent calls `deck_from_doc`. You can do the same by hand: select **Deck from a doc**. **New deck from this doc** adds a slides tab. **Add this doc to** a slides tab puts the new slides after the slides that are already there. The doc does not change.
+
+The first Title or Heading 1, or else the tab name, is the title slide. Each later Heading 1 starts a slide, or each Heading 2 when there is no Heading 1. Paragraphs and list items become bullets. Nested items stay nested. A picture or a table becomes its own slide. A long section continues on the next slide. An empty doc gives a message and no deck. A doc of another file is refused.
 
 Each run of the agent is one entry in the **Activity** list. A red dot in the list of slides marks each slide that the run changed. Select **Keep** or **Undo**.
 

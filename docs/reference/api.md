@@ -278,6 +278,17 @@ Deletes a tab. The answer is the file.
 | "That tab does not exist." | 404 |
 | "A file needs at least one tab. Delete the file instead." | 400 |
 
+### `POST /api/tabs/:id/deck-from-doc`
+
+Builds slides from a doc tab of the same file. The answer has the status 201 and the body `{ "file": ..., "tab": ..., "message": ... }`. The doc is not changed.
+
+| Input | Type | Meaning |
+| --- | --- | --- |
+| `from_tab` | Text, optional | The id of the doc tab. Leave out to use this tab when it is a doc, or the only doc tab of the file. |
+| `into_tab` | Text, optional | The id of a slides tab of this file. Leave out to make a new slides tab. |
+
+The first Title or Heading 1, or else the tab name, is the title slide. Each later Heading 1 starts a slide, or each Heading 2 when there is no Heading 1. A long section continues on the next slide. An empty doc or a doc of another file is refused.
+
 ## Open and download
 
 ### `POST /api/import`

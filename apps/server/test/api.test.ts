@@ -446,6 +446,70 @@ describe('allowed websites', () => {
   });
 });
 
+describe('a deck from a doc', () => {
+  it('builds slides by the tool, leaves the doc alone, and refuses another file', async () => {
+    const file = (await api<FileSummary>('/files', { method: 'POST', json: { name: 'Garden', format: 'doc' } })).body;
+    const tab = file.tabs[0]!.id;
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), ch => ch.charCodeAt(0));
+    const pic = await (await fetch(`${server.url}/api/assets`, { method: 'POST', headers: { 'content-type': 'image/png' }, body: png })).json() as { url: string };
+    await api(`/tabs/${tab}/parts`, { method: 'POST', json: { parts: [{ type: 'heading', level: 1, text: 'Spring plan' }, { type: 'heading', level: 1, text: 'Goals' }, { type: 'paragraph', text: 'Plant more' }, { type: 'bullet_list', items: ['Water', '  Daily'] }, { type: 'image', url: pic.url, alt: 'Beds', caption: 'North beds' }, { type: 'table', rows: [['Item', 'Cost'], ['Tea', '4']], header: true }] } });
+    const before = (await api<{ parts: Part[] }>(`/tabs/${tab}/parts`)).body.parts;
+    const made = await api<{ file: FileSummary; tab: { id: string }; message: string }>(`/tabs/${tab}/deck-from-doc`, { method: 'POST', json: {} });
+    expect(made.status).toBe(201);
+    expect(made.body.message).toBe('Made 4 slides from the doc "Doc" on the tab "Doc".');
+    const deck = (await api<{ slides: { layout: string; parts: { role?: string; text?: string; kind: string; url?: string; rows?: string[][] }[] }[] }>(`/tabs/${made.body.tab.id}/slides`)).body.slides;
+    expect(deck.map(s => s.layout)).toEqual(['title', 'content', 'picture', 'table']);
+    expect(deck.map(s => s.parts.find(p => p.role === 'title')?.text)).toEqual(['Spring plan', 'Goals', 'Goals', 'Goals']);
+    expect(deck[1]!.parts.find(p => p.role === 'body')?.text).toBe('- Plant more\n- Water\n  - Daily');
+    expect(deck[2]!.parts.find(p => p.kind === 'image')?.url).toBe(pic.url);
+    expect(deck[3]!.parts.find(p => p.kind === 'table')?.rows).toEqual([['Item', 'Cost'], ['Tea', '4']]);
+    expect((await api<{ parts: Part[] }>(`/tabs/${tab}/parts`)).body.parts).toEqual(before);
+
+    const again = await api<{ file: FileSummary; tab: { id: string } }>(`/tabs/${tab}/deck-from-doc`, { method: 'POST', json: {} });
+    expect(again.body.file.tabs.filter(t => t.format === 'slides')).toHaveLength(2);
+    expect((await api<{ slides: unknown[] }>(`/tabs/${made.body.tab.id}/slides`)).body.slides).toHaveLength(4);
+    const appended = await api<{ tab: { id: string } }>(`/tabs/${tab}/deck-from-doc`, { method: 'POST', json: { into_tab: made.body.tab.id } });
+    expect(appended.status).toBe(201);
+    expect((await api<{ slides: unknown[] }>(`/tabs/${made.body.tab.id}/slides`)).body.slides).toHaveLength(8);
+
+    const empty = (await api<FileSummary>('/files', { method: 'POST', json: { name: 'Empty', format: 'doc' } })).body;
+    const none = await api<{ error: string }>(`/tabs/${empty.tabs[0]!.id}/deck-from-doc`, { method: 'POST', json: {} });
+    expect(none.status).toBe(400);
+    expect(none.body.error).toBe('This doc is empty. There is nothing to put on slides.');
+    expect((await api<FileSummary>(`/files/${empty.id}`)).body.tabs).toHaveLength(1);
+
+    const other = (await api<FileSummary>('/files', { method: 'POST', json: { name: 'Secret', format: 'doc' } })).body;
+    await api(`/tabs/${other.tabs[0]!.id}/parts`, { method: 'POST', json: { parts: [{ type: 'paragraph', text: 'TOP-SECRET-DOC' }] } });
+    const key = (await api<ApiKey & { key: string }>('/keys', { method: 'POST', json: { name: 'One file', access: 'write', files: [file.id] } })).body.key;
+    const sneak = await api<{ error: string }>(`/tabs/${tab}/deck-from-doc`, { method: 'POST', json: { from_tab: other.tabs[0]!.id }, headers: { authorization: `Bearer ${key}` } });
+    expect(sneak.status).toBe(400);
+    expect(sneak.body.error).toBe('A deck can only be made from a doc tab of this file.');
+    expect(JSON.stringify(sneak.body)).not.toContain('TOP-SECRET-DOC');
+
+    await api('/providers', { method: 'POST', json: { kind: 'openai', label: 'Test', model: 'test', apiKey: 'k' } });
+    script = scripted([call('1', 'deck_from_doc', {}), say('Made a deck from the doc.')]);
+    const run = (await api<Run>(`/tabs/${tab}/runs`, { method: 'POST', json: { instruction: 'Make a deck from this doc' } })).body;
+    for (let i = 0; i < 40 && (await api<Run>(`/runs/${run.id}`)).body.status === 'running'; i++) await settle(50);
+    expect((await api<Run>(`/runs/${run.id}`)).body).toMatchObject({ status: 'done', summary: 'Made a deck from the doc.' });
+    expect((await api<FileSummary>(`/files/${file.id}`)).body.tabs.filter(t => t.format === 'slides').length).toBeGreaterThanOrEqual(3);
+  });
+  it('lets the demo model make a deck from a doc without writing into the doc', async () => {
+    const data = mkdtempSync(join(tmpdir(), 'telloffice-demo-deck-')), s = await startServer({ dataDir: data, port: 0, demo: true }), get = caller(() => s.url);
+    await get('/providers', { method: 'POST', json: { kind: 'mock', label: 'Demo', model: 'scripted' } });
+    const file = (await get<FileSummary>('/files', { method: 'POST', json: { name: 'Demo deck', format: 'doc' } })).body, tab = file.tabs[0]!.id;
+    await get(`/tabs/${tab}/parts`, { method: 'POST', json: { parts: [{ type: 'heading', level: 1, text: 'Spring plan' }, { type: 'paragraph', text: 'Plant more' }] } });
+    const before = (await get<{ parts: Part[] }>(`/tabs/${tab}/parts`)).body.parts;
+    const run = (await get<Run>(`/tabs/${tab}/runs`, { method: 'POST', json: { instruction: 'make a deck from this doc' } })).body;
+    for (let i = 0; i < 40 && (await get<Run>(`/runs/${run.id}`)).body.status === 'running'; i++) await settle(50);
+    expect((await get<Run>(`/runs/${run.id}`)).body.status).toBe('done');
+    expect((await get<{ parts: Part[] }>(`/tabs/${tab}/parts`)).body.parts).toEqual(before);
+    const decks = (await get<FileSummary>(`/files/${file.id}`)).body.tabs.filter(t => t.format === 'slides');
+    expect(decks).toHaveLength(1);
+    expect((await get<{ slides: unknown[] }>(`/tabs/${decks[0]!.id}/slides`)).body.slides.length).toBeGreaterThan(0);
+    await s.close(); rmSync(data, { recursive: true, force: true });
+  });
+});
+
 describe('what the document holds after API writes', () => {
   it('is saved, so a server that starts again still has it', async () => {
     const data = mkdtempSync(join(tmpdir(), 'telloffice-saved-'));
