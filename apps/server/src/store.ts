@@ -42,10 +42,12 @@ export class Store {
       let picture = thumb(row?.thumb);
       let page: ReturnType<typeof readPage> | undefined;
       if (first?.format === 'doc' && row?.state) {
-        const doc = new Y.Doc(); Y.applyUpdate(doc, row.state as Uint8Array);
-        const setup = readPage(doc);
-        if (!pageIsDefault(setup)) page = setup;
-        if (picture && !Array.isArray(picture)) { picture = docThumb(doc); this.setThumb(first.id, JSON.stringify(picture)); }
+        try {
+          const doc = new Y.Doc(); Y.applyUpdate(doc, row.state as Uint8Array);
+          const setup = readPage(doc);
+          if (!pageIsDefault(setup)) page = setup;
+          if (picture && !Array.isArray(picture)) { picture = docThumb(doc); this.setThumb(first.id, JSON.stringify(picture)); }
+        } catch { page = undefined; }
       }
       return { id: f.id, name: f.name, createdAt: f.created_at, updatedAt: f.updated_at, tabs: mine, preview: row?.preview ?? '', thumb: picture, ...(page ? { page } : {}), lastRun: l ? { status: l.status, finishedAt: l.finished_at } : undefined };
     });

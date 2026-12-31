@@ -393,6 +393,23 @@ describe('server', () => {
     expect(repaired.page).toMatchObject({ size: 'a4', orientation: 'portrait' });
   });
 
+  it('lists every file when one doc has unreadable state', async () => {
+    const letter = (await api<FileSummary>('/files', { method: 'POST', json: { name: 'Letter listing', format: 'doc' } })).body;
+    const a4 = (await api<FileSummary>('/files', { method: 'POST', json: { name: 'A4 listing', format: 'doc' } })).body;
+    const bad = (await api<FileSummary>('/files', { method: 'POST', json: { name: 'Corrupt listing', format: 'doc' } })).body;
+    expect((await api(`/tabs/${a4.tabs[0]!.id}/changes`, { method: 'POST', json: { changes: [{ tool: 'set_page', input: { size: 'A4' } }] } })).status).toBe(200);
+    await settle(1200);
+    const db = new DatabaseSync(join(dir, 'telloffice.db'));
+    db.prepare('UPDATE documents SET state = ?, thumb = ? WHERE tab_id = ?').run(new Uint8Array([1, 2, 3, 4]), JSON.stringify({ lines: [] }), bad.tabs[0]!.id);
+    db.close();
+    const res = await fetch(`${server.url}/api/files`);
+    expect(res.status).toBe(200);
+    const listed = await res.json() as FileSummary[];
+    expect(listed.map(f => f.id)).toEqual(expect.arrayContaining([letter.id, a4.id, bad.id]));
+    expect(listed.find(f => f.id === bad.id)?.page).toBeUndefined();
+    expect(listed.find(f => f.id === a4.id)?.page).toMatchObject({ size: 'a4', orientation: 'portrait' });
+  });
+
   it('says plainly when a file or a download is of a kind it does not know', async () => {
     const res = await fetch(`${server.url}/api/import`, { method: 'POST', headers: { 'x-file-name': encodeURIComponent('holiday.xyz') }, body: 'hello' });
     expect(res.status).toBe(400);
