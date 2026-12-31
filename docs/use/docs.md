@@ -70,6 +70,7 @@ The zoom control in the toolbar has these steps: 50%, 75%, 90%, 100%, 125%, 150%
 | **Redo** | Ctrl+Shift+Z | ⇧⌘Z |
 | **Select all** | Ctrl+A | ⌘A |
 | **Find and replace** | Ctrl+F | ⌘F |
+| **Suggesting mode** |  |  |
 
 **Undo** and **Redo** apply to your own edits by hand. To undo the work of the agent, use **Undo** in the **Activity** list.
 
@@ -311,6 +312,12 @@ To add a caption, click the picture, and type in **Add a caption** below it.
 
 The agent can change the size, position, caption and alt text of a picture that is in the doc. Example: `Make the picture half width, align it right, and add the caption "Figure 1"`. The agent cannot make a new picture.
 
+## Suggesting mode
+
+Click **Suggesting mode** in the toolbar or **Edit** > **Suggesting mode**. Type to suggest an insertion. Delete to suggest a deletion. Each suggestion shows the author and the time. **Accept** keeps an insertion or removes a deletion. **Reject** does the opposite. **Accept all** and **Reject all** decide every suggestion. One **Undo** reverts one decision.
+
+Downloads show the accepted text. An older TellOffice keeps every character. A suggestion stays on its own characters when text is inserted before it. While Suggesting mode is on, Enter, paragraph joins, tables, lists, styles, formatting, Replace and multiline paste are blocked with a notice. Cut copies the text and marks a deletion. The agent cannot yet propose or decide suggestions.
+
 ## Comments
 
 Select text, and click **Comment on the selection** in the toolbar. Refer to [Comments](comments.md).
@@ -360,6 +367,6 @@ These items are not built:
 - Headers, footers and page numbers
 - Footnotes
 - A table of contents
-- Suggested edits
+- Agent suggestions and Word tracked changes
 
 The [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md) lists them.

@@ -1560,6 +1560,54 @@ export const moreRecipes = {
     if (!(nestedRead.body.results?.[0]?.message ?? '').includes('page_break')) throw new Error(`Nested read_document was ${JSON.stringify(nestedRead.body.results?.[0]?.message)}`);
   },
 
+  async 'docs-suggest'({ page, state, caption }) {
+    await blankFile(page, state, caption, 'Doc');
+    const editor = page.getByLabel('Document');
+    await editor.click(); await armSaveWatch(page); await page.keyboard.type('Keep this.'); await waitSavedAfterEdit(page);
+    await caption('Turn on Suggesting mode, insert more, and delete Keep');
+    await page.getByRole('button', { name: 'Suggesting mode', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: /^Suggesting$/ }).waitFor();
+    await editor.click(); await page.keyboard.press('End'); await armSaveWatch(page); await page.keyboard.type(' more'); await waitSavedAfterEdit(page);
+    await editor.click(); await page.keyboard.press('Home'); await page.keyboard.down('Shift');
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+    await page.keyboard.up('Shift'); await armSaveWatch(page); await page.keyboard.press('Backspace'); await waitSavedAfterEdit(page);
+    const ins = editor.locator('.sg-in'), del = editor.locator('.sg-out');
+    const insText = (await ins.allInnerTexts()).join(''), delText = (await del.allInnerTexts()).join('');
+    if (insText !== ' more' || delText !== 'Keep') throw new Error(`Marks were ${JSON.stringify({ ins: insText, del: delText })}`);
+    if ((await ins.first().getAttribute('data-author')) !== 'You' || !/^\d+$/.test(await ins.first().getAttribute('data-at') ?? '') || (await del.first().getAttribute('data-author')) !== 'You' || !/^\d+$/.test(await del.first().getAttribute('data-at') ?? '')) throw new Error('A suggestion missed author or time');
+    const md = (await downloadNamed(page, 'File', 'Download as Markdown (.md)')).bytes.toString('utf8');
+    if (md !== 'Keep this.\n') throw new Error(`Accepted Markdown was ${JSON.stringify(md)}`);
+    const txt = (await downloadNamed(page, 'File', 'Download as plain text (.txt)')).bytes.toString('utf8');
+    if (txt !== 'Keep this.') throw new Error(`Accepted plain text was ${JSON.stringify(txt)}`);
+    await caption('A second editor shows the same marks, then accept the insertion and reject the deletion');
+    const other = await page.context().newPage(); await other.goto(page.url(), { waitUntil: 'networkidle' });
+    const remote = other.getByLabel('Document');
+    if ((await remote.locator('.sg-in').allInnerTexts()).join('') !== ' more' || (await remote.locator('.sg-out').allInnerTexts()).join('') !== 'Keep') throw new Error('The second editor missed a suggestion mark');
+    const remoteBox = await remote.boundingBox(); await other.mouse.click(remoteBox.x + 4, remoteBox.y + 8); await other.keyboard.type('Z'); await other.waitForTimeout(300);
+    if ((await editor.locator('.sg-in').allInnerTexts()).join('') !== ' more') throw new Error(`The insertion mark moved to ${JSON.stringify((await editor.locator('.sg-in').allInnerTexts()).join(''))}`);
+    await other.close();
+    await page.getByRole('button', { name: 'Accept insert  more', exact: true }).click();
+    await page.getByRole('button', { name: 'Reject delete Keep', exact: true }).click();
+    if ((await editor.innerText()).replace(/\n/g, '') !== 'ZKeep this. more') throw new Error(`Final editor text was ${JSON.stringify(await editor.innerText())}`);
+    if (await editor.locator('.sg-in, .sg-out').count()) throw new Error('Suggestion marks remained after accept and reject');
+    await page.getByRole('button', { name: 'Suggesting mode', exact: true }).click();
+    await editor.click(); await page.keyboard.press('Control+A'); await page.keyboard.press('Backspace'); await page.keyboard.type('Keep this.');
+    await page.getByRole('button', { name: 'Suggesting mode', exact: true }).click();
+    await editor.click(); await page.keyboard.press('End'); await page.keyboard.press('Backspace');
+    if ((await editor.locator('.sg-out').allInnerTexts()).join('') !== '.') throw new Error('Caret Backspace did not mark the period');
+    const box = await editor.boundingBox(); await page.mouse.click(box.x + 4, box.y + 8); await page.keyboard.press('Delete');
+    if (!(await editor.locator('.sg-out').allInnerTexts()).join('').includes('K')) throw new Error('Caret Delete did not mark K');
+    await page.keyboard.press('Enter'); await page.getByRole('alert').filter({ hasText: 'Turn Suggesting mode off to add a paragraph.' }).waitFor();
+    await editor.click(); await page.keyboard.down('Shift'); await page.keyboard.press('ArrowRight'); await page.keyboard.up('Shift'); await page.keyboard.press('Control+X');
+    await page.getByRole('button', { name: 'Find and replace (Ctrl+F)', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Find', exact: true }).fill('this');
+    if (!(await page.getByRole('button', { name: 'Replace', exact: true }).isDisabled())) throw new Error('Replace stayed enabled while Suggesting');
+    if ((await downloadNamed(page, 'File', 'Download as Markdown (.md)')).bytes.toString('utf8') !== 'Keep this.\n') throw new Error('Accepted Markdown changed');
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Suggesting mode', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: /^Suggesting$/ }).waitFor({ state: 'detached' });
+  },
+
   async password({ page, context, caption }) {
     const secret = 'river stone 42';
     const server = await startIsolated({ password: secret, demo: false });

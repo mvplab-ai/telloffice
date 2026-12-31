@@ -6,6 +6,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { findIn, type FindOpts } from '@telloffice/format-doc';
 import { B } from '../ui.tsx';
+import { suggestingOn } from './suggest.tsx';
 
 export interface Hit { from: number; to: number }
 interface Shown { hits: Hit[]; current: number }
@@ -89,8 +90,9 @@ export function FindBar({ editor, onClose }: { editor: Editor; onClose(): void }
   useEffect(() => () => show(editor, [], 0), [editor]);
   useEffect(() => { show(editor, findInDoc(editor.state.doc, query, { matchCase, wholeWord }), at); }, [editor, query, matchCase, wholeWord, at, editor.state.doc.textContent]);
   const step = (d: number) => { if (n) setCurrent((at + d + n) % n); };
-  const one = () => { if (!n) return; const hit = hits[at]!, next = hit.from + repl.length; swap(editor, [hit], repl); const left = findInDoc(editor.state.doc, query, opts), i = left.findIndex(h => h.from >= next); setCurrent(i < 0 ? 0 : i); };
-  const all = () => { if (!n) return; swap(editor, hits, repl); setCurrent(0); };
+  const blocked = suggestingOn(editor);
+  const one = () => { if (!n || blocked) return; const hit = hits[at]!, next = hit.from + repl.length; swap(editor, [hit], repl); const left = findInDoc(editor.state.doc, query, opts), i = left.findIndex(h => h.from >= next); setCurrent(i < 0 ? 0 : i); };
+  const all = () => { if (!n || blocked) return; swap(editor, hits, repl); setCurrent(0); };
   const label = !query ? '' : n ? `${at + 1} of ${n}` : 'No matches';
   return (
     <div className="findbar" role="search" aria-label="Find and replace" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); } }}>
@@ -99,8 +101,9 @@ export function FindBar({ editor, onClose }: { editor: Editor; onClose(): void }
       <span className="findcount" role="status" aria-label="Match count">{label}</span>
       <B n="up" label="Previous match" run={() => step(-1)} disabled={!n} />
       <B n="down" label="Next match" run={() => step(1)} disabled={!n} />
-      <button type="button" className="btn sm" onClick={one} disabled={!n}>Replace</button>
-      <button type="button" className="btn sm" onClick={all} disabled={!n}>Replace all</button>
+      <button type="button" className="btn sm" onClick={one} disabled={!n || blocked} title={blocked ? 'Turn Suggesting mode off to replace text.' : undefined}>Replace</button>
+      <button type="button" className="btn sm" onClick={all} disabled={!n || blocked} title={blocked ? 'Turn Suggesting mode off to replace text.' : undefined}>Replace all</button>
+      {blocked && <span className="findcount" role="status">Turn Suggesting mode off to replace text.</span>}
       <label className="findopt"><input type="checkbox" checked={matchCase} onChange={e => { setMatchCase(e.target.checked); setCurrent(0); }} /> Match case</label>
       <label className="findopt"><input type="checkbox" checked={wholeWord} onChange={e => { setWholeWord(e.target.checked); setCurrent(0); }} /> Whole word</label>
       <B n="x" label="Close find" run={onClose} />
