@@ -1114,23 +1114,14 @@ export const moreRecipes = {
     if (pics.length !== 3 || pics.find(p => p.alt === 'Cut')?.fit !== 'contain') throw new Error(`Pictures ${JSON.stringify(pics)}`);
     const cut = pics.find(p => p.alt === 'Cut'), cutBytes = (await api(state, cut.url.replace('/api', ''))).bytes;
     if (cutBytes.readUInt32BE(16) !== 2 || cutBytes.readUInt32BE(20) !== 2) throw new Error(`Crop size ${cutBytes.readUInt32BE(16)}x${cutBytes.readUInt32BE(20)}`);
-    const richMcp = await mcpCall(state.url, 'tools/call', { name: 'import_file', arguments: { file_name: 'mcp-rich.pptx', base64: rich.toString('base64') } }, 3);
-    const richMcpFile = JSON.parse(richMcp.body.result.content[0].text);
-    if (richMcpFile.skipped) throw new Error(`MCP rich skipped ${JSON.stringify(richMcpFile)}`);
-    const richMcpDeck = (await api(state, `/tabs/${richMcpFile.tabs[0].id}/slides`)).body;
-    if (richMcpDeck.slides[0].parts.find(p => p.text === 'Inherit me')?.size !== 44 || JSON.stringify(richMcpDeck.slides[0].parts.find(p => p.kind === 'table')?.rows) !== JSON.stringify([['Item', 'Price'], ['Tea', '4']])) throw new Error('MCP rich deck mismatch');
-    writeFileSync(join(dir, 'rich.pptx'), rich);
-    await openHome(page, state, caption, 'Open the rich PowerPoint file from Home');
-    await page.locator('input[type=file]').setInputFiles(join(dir, 'rich.pptx'));
-    await page.locator('.sl-stage').getByText('Inherit me').waitFor();
-    await page.locator('.sl-stage').getByText('Tea').waitFor();
+    const richMcpFile = JSON.parse((await mcpCall(state.url, 'tools/call', { name: 'import_file', arguments: { file_name: 'mcp-rich.pptx', base64: rich.toString('base64') } }, 3)).body.result.content[0].text), richMcpDeck = (await api(state, `/tabs/${richMcpFile.tabs[0].id}/slides`)).body;
+    if (richMcpFile.skipped || richMcpDeck.slides[0].parts.find(p => p.text === 'Inherit me')?.size !== 44 || JSON.stringify(richMcpDeck.slides[0].parts.find(p => p.kind === 'table')?.rows) !== JSON.stringify([['Item', 'Price'], ['Tea', '4']])) throw new Error('MCP rich deck mismatch');
+    writeFileSync(join(dir, 'rich.pptx'), rich); await openHome(page, state, caption, 'Open the rich PowerPoint file from Home'); await page.locator('input[type=file]').setInputFiles(join(dir, 'rich.pptx'));
+    await page.locator('.sl-stage').getByText('Inherit me').waitFor(); await page.locator('.sl-stage').getByText('Tea').waitFor();
     if (await page.getByRole('status').filter({ hasText: 'not imported' }).count()) throw new Error('Rich pptx showed a skip notice');
-    const richOut = await api(state, `/tabs/${richImp.body.tabs[0].id}/export/pptx`);
-    const packed = unzipSync(richOut.bytes), names = Object.keys(packed), slideXml = Buffer.from(packed['ppt/slides/slide1.xml'] ?? []).toString('utf8');
-    if (!names.some(n => n.endsWith('.webp')) || !names.some(n => n.endsWith('.svg')) || !slideXml.includes('<p:pic>') || slideXml.includes('Picture: Webp') || slideXml.includes('Picture: Svg')) throw new Error(`Export pictures ${names.join(',')}`);
-    if (![...slideXml.matchAll(/<a:off x="(\d+)" y="(\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/g)].some(m => Math.abs(m[1] / 12700 - 140) <= 1 && Math.abs(m[3] / 12700 - 40) <= 1)) throw new Error('WebP picture place missing');
-    const richAgain = await api(state, '/import', { method: 'POST', headers: { 'x-file-name': 'rich-round.pptx', 'content-type': 'application/octet-stream' }, body: richOut.bytes });
-    const richBack = (await api(state, `/tabs/${richAgain.body.tabs[0].id}/slides`)).body;
+    const richOut = await api(state, `/tabs/${richImp.body.tabs[0].id}/export/pptx`), packed = unzipSync(richOut.bytes), names = Object.keys(packed), slideXml = Buffer.from(packed['ppt/slides/slide1.xml'] ?? []).toString('utf8');
+    if (!names.some(n => n.endsWith('.webp')) || !names.some(n => n.endsWith('.svg')) || !slideXml.includes('<p:pic>') || slideXml.includes('Picture: Webp') || slideXml.includes('Picture: Svg') || ![...slideXml.matchAll(/<a:off x="(\d+)" y="(\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/g)].some(m => Math.abs(m[1] / 12700 - 140) <= 1 && Math.abs(m[3] / 12700 - 40) <= 1)) throw new Error(`Export pictures ${names.join(',')}`);
+    const richBack = (await api(state, `/tabs/${(await api(state, '/import', { method: 'POST', headers: { 'x-file-name': 'rich-round.pptx', 'content-type': 'application/octet-stream' }, body: richOut.bytes })).body.tabs[0].id}/slides`)).body;
     if (richBack.slides[0].parts.filter(p => p.kind === 'image').length !== 3 || JSON.stringify(richBack.slides[0].parts.find(p => p.kind === 'table')?.rows) !== JSON.stringify([['Item', 'Price'], ['Tea', '4']])) throw new Error('Rich round trip lost pictures or the table');
   },
 

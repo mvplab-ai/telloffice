@@ -52,11 +52,7 @@ export function pictureSize(b: Uint8Array): { ext: 'png' | 'jpeg' | 'gif' | 'web
 
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
 const crc32 = (b: Uint8Array) => { let c = 0xffffffff; for (const x of b) c = CRC[(c ^ x) & 255]! ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-function pngChunk(type: string, data: Uint8Array) {
-  const out = new Uint8Array(12 + data.length), v = new DataView(out.buffer);
-  v.setUint32(0, data.length); out[4] = type.charCodeAt(0); out[5] = type.charCodeAt(1); out[6] = type.charCodeAt(2); out[7] = type.charCodeAt(3); out.set(data, 8);
-  v.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length))); return out;
-}
+function pngChunk(type: string, data: Uint8Array) { const out = new Uint8Array(12 + data.length), v = new DataView(out.buffer); v.setUint32(0, data.length); for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i); out.set(data, 8); v.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length))); return out; }
 function pngJoin(parts: Uint8Array[]) { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; } return out; }
 /** A PNG of one colour, used as the fallback picture beside an SVG. */
 export function pngSolid(w: number, h: number, rgb: [number, number, number] = [255, 255, 255]): Uint8Array {
@@ -77,14 +73,7 @@ export function cropPng(b: Uint8Array, l: number, t: number, r: number, btm: num
     const w = v.getUint32(16), h = v.getUint32(20), depth = b[24], ctype = b[25];
     if (depth !== 8 || (ctype !== 2 && ctype !== 6) || !w || !h || w > MAX_CROP_SIDE || h > MAX_CROP_SIDE || w * h > MAX_CROP_PIXELS) return null;
     const bpp = ctype === 6 ? 4 : 3, parts: Uint8Array[] = [];
-    for (let i = 8; i + 12 <= b.length;) {
-      const n = v.getUint32(i); if (i + 12 + n > b.length) return null;
-      const typ = String.fromCharCode(b[i + 4]!, b[i + 5]!, b[i + 6]!, b[i + 7]!);
-      if (crc32(b.subarray(i + 4, i + 8 + n)) !== v.getUint32(i + 8 + n)) return null;
-      if (typ === 'IDAT') parts.push(b.subarray(i + 8, i + 8 + n));
-      if (typ === 'IEND') break;
-      i += 12 + n;
-    }
+    for (let i = 8; i + 12 <= b.length;) { const n = v.getUint32(i); if (i + 12 + n > b.length) return null; const typ = String.fromCharCode(b[i + 4]!, b[i + 5]!, b[i + 6]!, b[i + 7]!); if (crc32(b.subarray(i + 4, i + 8 + n)) !== v.getUint32(i + 8 + n)) return null; if (typ === 'IDAT') parts.push(b.subarray(i + 8, i + 8 + n)); if (typ === 'IEND') break; i += 12 + n; }
     const need = h * (w * bpp + 1);
     let raw: Uint8Array; try { raw = inflateSync(pngJoin(parts), { maxOutputLength: need }); } catch { return null; }
     if (raw.length < need) return null;

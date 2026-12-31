@@ -78,17 +78,16 @@ function themeOf(pack: Pack, path: string | undefined) {
   if (out.lt1) out.bg1 = out.lt1; if (out.dk1) out.tx1 = out.dk1; if (out.lt2) out.bg2 = out.lt2; if (out.dk2) out.tx2 = out.dk2;
   return out;
 }
+const PMAX = 1e5, gma = (n: number, g: number) => Math.trunc((n / PMAX) ** g * PMAX + 0.5);
 function paint(base: string | undefined, node: X | undefined) {
   if (!base || !node) return base;
-  let r = parseInt(base.slice(1, 3), 16), g = parseInt(base.slice(3, 5), 16), b = parseInt(base.slice(5, 7), 16);
-  for (const k of node.kids) {
-    const v = Number(k.attrs.val) / 100000; if (!Number.isFinite(v)) continue;
-    if (k.name === 'tint') { r = r * v + 255 * (1 - v); g = g * v + 255 * (1 - v); b = b * v + 255 * (1 - v); }
-    else if (k.name === 'shade' || k.name === 'lumMod') { r *= v; g *= v; b *= v; }
-    else if (k.name === 'lumOff') { r += 255 * v; g += 255 * v; b += 255 * v; }
-  }
-  const h = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
-  return `#${h(r)}${h(g)}${h(b)}`.toUpperCase();
+  let m = 0, a = parseInt(base.slice(1, 3), 16), b = parseInt(base.slice(3, 5), 16), c = parseInt(base.slice(5, 7), 16);
+  const rgb = () => { if (m === 1) { a = Math.trunc(gma(a, 1 / 2.3) * 255 / PMAX); b = Math.trunc(gma(b, 1 / 2.3) * 255 / PMAX); c = Math.trunc(gma(c, 1 / 2.3) * 255 / PMAX); } else if (m === 2) { if (!b || c === PMAX) a = b = Math.trunc(c / PMAX * 255 + 0.5); else if (c > 0) { const h = a / 216e5 * 6; let r = 0, g = 0, u = 0; if (h <= 1) { r = 1; g = h; } else if (h <= 2) { r = 2 - h; g = 1; } else if (h <= 3) { g = 1; u = h - 2; } else if (h <= 4) { g = 4 - h; u = 1; } else if (h <= 5) { r = h - 4; u = 1; } else { r = 1; u = 6 - h; } const s = b / PMAX; r = (r - 0.5) * s + 0.5; g = (g - 0.5) * s + 0.5; u = (u - 0.5) * s + 0.5; const L = 2 * c / PMAX - 1; if (L < 0) { r *= L + 1; g *= L + 1; u *= L + 1; } else if (L > 0) { r = 1 - (1 - r) * (1 - L); g = 1 - (1 - g) * (1 - L); u = 1 - (1 - u) * (1 - L); } a = Math.trunc(r * 255 + 0.5); b = Math.trunc(g * 255 + 0.5); c = Math.trunc(u * 255 + 0.5); } else a = b = c = 0; } m = 0; };
+  const crgb = () => { if (m) rgb(); m = 1; a = gma(Math.trunc(a * PMAX / 255), 2.3); b = gma(Math.trunc(b * PMAX / 255), 2.3); c = gma(Math.trunc(c * PMAX / 255), 2.3); };
+  const hsl = () => { if (m) rgb(); const R = a / 255, G = b / 255, B = c / 255, mn = Math.min(R, G, B), mx = Math.max(R, G, B), d = mx - mn; a = !d ? 0 : mx === R ? Math.trunc(((G - B) / d * 60 + 360) * 6e4 + 0.5) % 216e5 : mx === G ? Math.trunc(((B - R) / d * 60 + 120) * 6e4 + 0.5) : Math.trunc(((R - G) / d * 60 + 240) * 6e4 + 0.5); const L = Math.trunc((mn + mx) / 2 * PMAX + 0.5); b = !L || L === PMAX ? 0 : L <= 5e4 ? Math.trunc(d / (mn + mx) * PMAX + 0.5) : Math.trunc(d / (2 - mx - mn) * PMAX + 0.5); c = L; m = 2; };
+  for (const k of node.kids) { const v = Number(k.attrs.val); if (!Number.isFinite(v)) continue; if (k.name === 'lumMod' || k.name === 'lumOff') { hsl(); c = Math.max(0, Math.min(PMAX, k.name === 'lumMod' ? Math.trunc(c * v / PMAX) : c + v)); if (!c || c === PMAX) b = 0; } else if (k.name === 'shade' || k.name === 'tint') { crgb(); const f = v / PMAX, one = (n: number) => Math.trunc(k.name === 'shade' ? n * f : PMAX - (PMAX - n) * f); a = one(a); b = one(b); c = one(c); } }
+  rgb(); const h = (n: number) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, '0');
+  return `#${h(a)}${h(b)}${h(c)}`.toUpperCase();
 }
 const colour = (pack: Pack, fill: X | undefined) => { const srgb = kid(fill, 'srgbClr'), scheme = kid(fill, 'schemeClr'); return paint(hex(srgb?.attrs.val), srgb) ?? paint(scheme?.attrs.val ? pack.theme[scheme.attrs.val] : undefined, scheme); };
 function boxOf(xfrm: X | undefined): Box | null {
@@ -186,17 +185,16 @@ async function picture(pack: Pack, rels: ReturnType<typeof relsOf>, pic: X) {
 }
 function tableOf(pack: Pack, frame: X): { rows: string[][]; header: boolean } | null {
   const tbl = deep(frame, 'tbl'); if (!tbl) return null;
-  const cols = Math.max(kids(kid(tbl, 'tblGrid'), 'gridCol').length, ...kids(tbl, 'tr').map(tr => kids(tr, 'tc').length), 1), hold = Array(cols).fill(0), rows: string[][] = [];
+  const cols = Math.max(kids(kid(tbl, 'tblGrid'), 'gridCol').length, ...kids(tbl, 'tr').map(tr => kids(tr, 'tc').length), 1), rows: string[][] = [];
   const text = (tc: X) => kids(kid(tc, 'txBody'), 'p').map(p => kids(p, 'r').map(r => kids(r, 't').map(n => n.text).join('') || r.text).join('')).join('\n');
+  const cont = (tc: X | undefined) => !!tc && (tc.attrs.hMerge === '1' || tc.attrs.vMerge === '1');
   for (const tr of kids(tbl, 'tr')) {
-    const row = Array(cols).fill(''), tcs = kids(tr, 'tc'); let c = 0;
-    for (const tc of tcs) {
-      while (c < cols && hold[c] > 0) { hold[c]--; c++; }
-      if (c >= cols) break;
-      if (tc.attrs.hMerge === '1' || tc.attrs.vMerge === '1') { row[c] = ''; c++; continue; }
-      const rs = Math.max(1, Number(tc.attrs.rowSpan) || 1);
-      row[c] = text(tc); if (rs > 1) hold[c] = rs - 1; c++;
+    const row: string[] = [], tcs = kids(tr, 'tc');
+    for (let i = 0; i < tcs.length && row.length < cols;) {
+      const tc = tcs[i]!, gs = Math.max(1, Number(tc.attrs.gridSpan) || 1); row.push(cont(tc) ? '' : text(tc)); i++;
+      for (let n = 1; n < gs && row.length < cols; n++) { if (cont(tcs[i])) { row.push(''); i++; } else if (!tcs[i] || tcs.length - i < cols - row.length) row.push(''); else break; }
     }
+    while (row.length < cols) row.push('');
     rows.push(row);
   }
   if (!rows.length) return null;
