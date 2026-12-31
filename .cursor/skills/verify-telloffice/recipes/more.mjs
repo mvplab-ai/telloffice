@@ -2365,6 +2365,13 @@ export const moreRecipes = {
     }, text);
     const near = (got, want, label) => { if (got == null || Math.abs(got - want) > 0.6) throw new Error(`${label} was ${got}, expected ${want}`); };
     const assertBox = async (text, want) => {
+      await page.waitForFunction(({ text, want }) => {
+        const el = [...document.querySelectorAll('[aria-label="Document"] p, [aria-label="Document"] h2')].find(n => n.textContent === text);
+        if (!el) return false;
+        const s = getComputedStyle(el);
+        const got = { ml: parseFloat(s.marginLeft), mr: parseFloat(s.marginRight), ti: parseFloat(s.textIndent), mt: parseFloat(s.marginTop), mb: parseFloat(s.marginBottom) };
+        return Object.entries(want).every(([k, v]) => Number.isFinite(got[k]) && Math.abs(got[k] - v) <= 0.6);
+      }, { text, want }, { timeout: 8000 }).catch(() => {});
       const got = await boxOf(text); if (!got) throw new Error(`Missing block ${text}`);
       for (const k of Object.keys(want)) near(got[k], want[k], `${text} ${k}`);
     };
@@ -2418,6 +2425,7 @@ export const moreRecipes = {
     if (!listing.includes('left indent 0.5 in') || !listing.includes('hanging indent 0.5 in') || !listing.includes('first-line indent 0.25 in')) throw new Error(`read_document was ${JSON.stringify(listing)}`);
     await assertBox('Head', { ml: 48, ti: 24, mt: 9.6 });
     const other = await page.context().newPage(); await other.goto(`${state.url}/f/${made.body.id}`, { waitUntil: 'networkidle' });
+    await other.waitForFunction(() => { const el = [...document.querySelectorAll('[aria-label="Document"] p')].find(n => n.textContent?.startsWith('The quarterly')); return el ? Math.abs(parseFloat(getComputedStyle(el).marginLeft) - 48) <= 0.6 : false; }, null, { timeout: 8000 }).catch(() => {});
     const live = await other.evaluate(() => { const el = [...document.querySelectorAll('[aria-label="Document"] p')].find(n => n.textContent?.startsWith('The quarterly')); return el ? parseFloat(getComputedStyle(el).marginLeft) : -1; });
     if (Math.abs(live - 48) > 0.6) throw new Error(`Second editor left indent was ${live}`);
     await other.close();
@@ -2455,6 +2463,7 @@ export const moreRecipes = {
     if ((await api(state, `/tabs/${ltab}/changes`, { json: { changes: [{ tool: 'format', input: { ids: [lid], left_indent: 10 } }] } })).status !== 200) throw new Error('Landscape indent failed');
     await page.goto(`${state.url}/f/${land.body.id}`, { waitUntil: 'networkidle' });
     await page.getByText('Wide line', { exact: true }).waitFor();
+    await page.waitForFunction(() => { const el = [...document.querySelectorAll('[aria-label="Document"] p')].find(n => n.textContent === 'Wide line'); return el ? Math.abs(parseFloat(getComputedStyle(el).marginLeft) - 960) <= 0.6 : false; }, null, { timeout: 8000 }).catch(() => {});
     near(await page.evaluate(() => parseFloat(getComputedStyle([...document.querySelectorAll('[aria-label="Document"] p')].find(n => n.textContent === 'Wide line')).marginLeft)), 960, 'Landscape left');
     if (!unzipText((await downloadNamed(page, 'File', 'Download as Word (.docx)')).bytes).includes('w:left="14400"')) throw new Error('Landscape Word indent missing');
   },
