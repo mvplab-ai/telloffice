@@ -3,10 +3,10 @@ import * as Y from 'yjs';
 import { z } from 'zod';
 import { fail, type FormatTool, type ToolResult } from '@telloffice/kernel/kit';
 import { FONT_NAMES_NOTE, colour } from '@telloffice/kernel/look';
-import { H, SHAPES, TOKENS, W, type Part } from './types.ts';
+import { H, SHAPES, TOKENS, TRANSITIONS, W, type Part } from './types.ts';
 import { LAYOUTS, layoutOf, type Content } from './layouts.ts';
 import { THEMES, themeOf } from './themes.ts';
-import { MAX_PARTS, MAX_SLIDES, addPart, addSlide, applyContent, deleteSlide, duplicateSlide, ensureDeck, findPart, findSlide, getSlide, getSlides, moveSlide, orderPart, removePart, setBackground, setNotes, setTheme, slideIds, themeId, updatePart } from './deck.ts';
+import { MAX_PARTS, MAX_SLIDES, addPart, addSlide, applyContent, deleteSlide, duplicateSlide, ensureDeck, findPart, findSlide, getSlide, getSlides, moveSlide, orderPart, removePart, setBackground, setNotes, setSteps, setTheme, setTransition, slideIds, themeId, updatePart } from './deck.ts';
 import { drawSlide } from './render.ts';
 import { partLine, slideText } from './outline.ts';
 
@@ -96,12 +96,16 @@ const addSlideTool: FormatTool = {
 
 const setSlide: FormatTool = {
   name: 'set_slide', label: 'Changing a slide',
-  description: 'Change one slide: its words, its layout, its speaker notes or its background. Give only what changes. An empty text ("") takes that piece away. A new layout puts the parts in new places and keeps the words. Parts keep their ids.',
-  schema: z.object({ slide: slideRef, layout: layoutArg.optional(), ...content, notes: z.string().max(10_000).optional().describe('New speaker notes. They replace the old notes.'), background: z.string().optional().describe(`The background of this slide: a colour of the theme (${TOKENS.filter(t => t !== 'on-accent' && t !== 'line' && t !== 'ink' && t !== 'muted').join(', ')}), a colour as #RRGGBB, or "default" for the background of the theme.`) }),
-  run(doc, input: ContentInput & { slide: string | number; layout?: string; notes?: string; background?: string }) {
+  description: 'Change one slide: its words, its layout, its speaker notes, its background, its transition, or the parts that appear as steps. Give only what changes. An empty text ("") takes that piece away. A new layout puts the parts in new places and keeps the words. Parts keep their ids.',
+  schema: z.object({ slide: slideRef, layout: layoutArg.optional(), ...content, notes: z.string().max(10_000).optional().describe('New speaker notes. They replace the old notes.'), background: z.string().optional().describe(`The background of this slide: a colour of the theme (${TOKENS.filter(t => t !== 'on-accent' && t !== 'line' && t !== 'ink' && t !== 'muted').join(', ')}), a colour as #RRGGBB, or "default" for the background of the theme.`), transition: z.enum(TRANSITIONS).optional().describe('How this slide enters in present mode: none, fade or slide. A missing value is fade.'), steps: z.array(z.string()).max(80).optional().describe('Part ids that appear one at a time in present mode, in this order. An empty list shows every part at once.') }),
+  run(doc, input: ContentInput & { slide: string | number; layout?: string; notes?: string; background?: string; transition?: (typeof TRANSITIONS)[number]; steps?: string[] }) {
     const id = findSlide(doc, input.slide);
     if (!id) return fail(noSlide(doc, input.slide));
     if (input.layout !== undefined && !layoutOf(input.layout)) return fail(noLayout(input.layout));
+    if (input.steps !== undefined) {
+      const have = new Set(getSlide(doc, id)!.parts.map(p => p.id)), bad = input.steps.find(x => !have.has(x));
+      if (bad) return fail(`There is no part ${JSON.stringify(bad)} on slide ${number(doc, id)}. Read the deck for the ids.`);
+    }
     const c = contentFrom(input);
     if (typeof c === 'string') return fail(c);
     let background: string | null | undefined;
@@ -118,7 +122,9 @@ const setSlide: FormatTool = {
     }
     if (input.notes !== undefined) { setNotes(doc, id, input.notes); did.push('notes'); }
     if (background !== undefined) { setBackground(doc, id, background); did.push('background'); }
-    if (!did.length) return fail('Nothing to change: give a layout, some words, notes or a background.');
+    if (input.transition !== undefined) { setTransition(doc, id, input.transition); did.push(`transition ${input.transition}`); }
+    if (input.steps !== undefined) { setSteps(doc, id, input.steps); did.push(input.steps.length ? `steps ${input.steps.join(', ')}` : 'no steps'); }
+    if (!did.length) return fail('Nothing to change: give a layout, some words, notes, a background, a transition or steps.');
     return ok(`Changed slide ${number(doc, id)} [${id}]: ${did.join('; ')}.${report(doc, id)}`, [id, ...changed]);
   },
 };
@@ -258,6 +264,7 @@ How a deck works:
 - A slide has a layout and parts. A part has an id that starts with el_. The parts of a layout have a job: title, body, left, right and so on.
 - The theme sets the fonts and the colours of all slides. Do not set a font or a colour on a part unless the person asks for it.
 - The page is ${W} wide and ${H} high.
+- A slide can have a transition (none, fade or slide) and steps: part ids that appear one at a time in present mode. Set them with set_slide.
 
 How to make good slides:
 - Build each slide with add_slide and a layout. The layout puts the parts in line and keeps text in its box. Use add_element only for what no layout has.

@@ -82,7 +82,7 @@ Add one slide. Name a layout and give its words; the layout puts each part in it
 
 ### `set_slide`
 
-Change one slide: its words, its layout, its speaker notes or its background. Give only what changes. An empty text ("") takes that piece away. A new layout puts the parts in new places and keeps the words. Parts keep their ids.
+Change one slide: its words, its layout, its speaker notes, its background, its transition, or the parts that appear as steps. Give only what changes. An empty text ("") takes that piece away. A new layout puts the parts in new places and keeps the words. Parts keep their ids.
 
 | Input | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -109,6 +109,8 @@ Change one slide: its words, its layout, its speaker notes or its background. Gi
 | `header` | true or false | No | For the layout table: false when the first row is not a heading row. |
 | `notes` | text (maximum 10000 characters) | No | New speaker notes. They replace the old notes. |
 | `background` | text | No | The background of this slide: a colour of the theme (accent, accent2, surface, background), a colour as #RRGGBB, or "default" for the background of the theme. |
+| `transition` | one of `"none"`, `"fade"`, `"slide"` | No | How this slide enters in present mode: none, fade or slide. A missing value is fade. |
+| `steps` | list (maximum 80) of: text | No | Part ids that appear one at a time in present mode, in this order. An empty list shows every part at once. |
 
 ### `add_element`
 

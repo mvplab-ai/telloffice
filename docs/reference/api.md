@@ -534,6 +534,8 @@ Each slide has these fields:
 | `layout` | The id of the layout. |
 | `background` | A colour of the theme, a colour as `#RRGGBB`, or `null` for the background of the theme. |
 | `notes` | The speaker notes. |
+| `transition` | How the slide enters in present mode: `none`, `fade` or `slide`. A missing stored value is `fade`. |
+| `steps` | The ids of the parts that appear one at a time in present mode, in order. An empty list shows every part at once. |
 | `parts` | The parts of the slide, from the back to the front. Each part has `id`, `kind` (`text`, `shape`, `image` or `table`), `x`, `y`, `w`, `h`, and `role` when the part has a job in the layout. A text has `text`. A picture has `url` and `alt`. A table has `rows`. |
 
 To change a deck, send the edit tools of slides to `POST /api/tabs/:id/changes`. `GET /api/tools?format=slides` gives the tools. See [Slides agent tools](slides-agent-tools.md).

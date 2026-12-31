@@ -1,7 +1,7 @@
 // The deck as it is stored and shared live: slides in order, each with its parts.
 // Everything that changes a deck goes through here, so the agent's tools and a person's hands do exactly the same thing.
 import * as Y from 'yjs';
-import { H, W, type Look, type Part, type Slide } from './types.ts';
+import { H, W, type Look, type Part, type Slide, type Transition } from './types.ts';
 import { LAYOUTS, isContent, layoutOf, type Content, type Placed } from './layouts.ts';
 import { DEFAULT_THEME, THEMES } from './themes.ts';
 
@@ -39,7 +39,22 @@ export function getSlide(doc: Y.Doc, id: string): Slide | null {
   const s = slidesOf(doc)?.get(id);
   if (!s) return null;
   const parts = s.get('parts') as Y.Map<Part>, z = (s.get('z') as Y.Array<string>).toArray();
-  return { id, layout: String(s.get('layout') ?? 'blank'), notes: String(s.get('notes') ?? ''), background: (s.get('background') as string | null) ?? null, parts: z.map(k => parts.get(k)).filter((p): p is Part => !!p) };
+  const list = z.map(k => parts.get(k)).filter((p): p is Part => !!p);
+  return { id, layout: String(s.get('layout') ?? 'blank'), notes: String(s.get('notes') ?? ''), background: (s.get('background') as string | null) ?? null, parts: list, transition: transitionOf(s.get('transition')), steps: stepsOf(s.get('steps'), new Set(list.map(p => p.id))) };
+}
+/** A stored transition. Missing keeps the fade that present mode already used. Anything else unknown is none. */
+export function transitionOf(v: unknown): Transition { return v === 'none' || v === 'fade' || v === 'slide' ? v : v == null ? 'fade' : 'none'; }
+/** Step ids that still name a part of this slide, in stored order, with repeats dropped. */
+export function stepsOf(v: unknown, ids: Set<string>): string[] {
+  if (!Array.isArray(v)) return [];
+  const out: string[] = [], seen = new Set<string>();
+  for (const x of v) if (typeof x === 'string' && ids.has(x) && !seen.has(x)) { seen.add(x); out.push(x); }
+  return out;
+}
+/** Parts that show after `revealed` steps. Decoration and parts that are not steps always show. */
+export function shownParts(slide: Slide, revealed: number): Part[] {
+  const hide = new Set((slide.steps ?? []).slice(Math.max(0, revealed)));
+  return slide.parts.filter(p => p.role === 'deco' || !hide.has(p.id));
 }
 export const getSlides = (doc: Y.Doc): Slide[] => slideIds(doc).map(id => getSlide(doc, id)!);
 /** A part by its id, and the slide that holds it. */
@@ -143,14 +158,20 @@ export function moveSlide(doc: Y.Doc, id: string, index: number): void {
 }
 export function duplicateSlide(doc: Y.Doc, id: string): string {
   const from = getSlide(doc, id)!, copy = newId('sl'), s = new Y.Map<any>(), parts = new Y.Map<Part>(), z = new Y.Array<string>(), order = orderOf(doc)!;
-  for (const p of from.parts) { const next = { ...p, id: newId('el') }; parts.set(next.id, next); z.push([next.id]); }
+  const ids = new Map<string, string>();
+  for (const p of from.parts) { const next = { ...p, id: newId('el') }; ids.set(p.id, next.id); parts.set(next.id, next); z.push([next.id]); }
   s.set('layout', from.layout); s.set('notes', from.notes); s.set('background', from.background); s.set('parts', parts); s.set('z', z);
+  const src = slideMap(doc, id);
+  if (src.has('transition')) s.set('transition', src.get('transition'));
+  if (Array.isArray(src.get('steps'))) s.set('steps', (src.get('steps') as unknown[]).map(x => typeof x === 'string' ? ids.get(x) : undefined).filter((x): x is string => !!x));
   slidesOf(doc)!.set(copy, s);
   order.insert(order.toArray().indexOf(id) + 1, [copy]);
   return copy;
 }
 export const setNotes = (doc: Y.Doc, id: string, notes: string): void => { slideMap(doc, id).set('notes', notes); };
 export const setBackground = (doc: Y.Doc, id: string, background: string | null): void => { slideMap(doc, id).set('background', background); };
+export const setTransition = (doc: Y.Doc, id: string, transition: Transition): void => { slideMap(doc, id).set('transition', transition); };
+export const setSteps = (doc: Y.Doc, id: string, steps: string[]): void => { slideMap(doc, id).set('steps', steps); };
 
 // ----- parts that are put on a slide freely
 /** Keep a part on the page and at a size that a person can still take hold of. */

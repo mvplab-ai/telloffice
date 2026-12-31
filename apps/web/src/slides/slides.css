@@ -66,8 +66,10 @@
 .sl-show.aside{cursor:default;background:#17171A;display:grid;grid-template-columns:minmax(0,1.9fr) minmax(280px,1fr);gap:24px;padding:24px;align-items:stretch;justify-items:stretch}
 .sl-show .now{display:flex;align-items:center;justify-content:center;min-width:0;min-height:0}
 .sl-show .fade{animation:sl-in .28s ease-out}
+.sl-show .slide{animation:sl-slide .28s ease-out}
 @keyframes sl-in{from{opacity:0}to{opacity:1}}
-@media (prefers-reduced-motion:reduce){.sl-show .fade{animation:none}}
+@keyframes sl-slide{from{transform:translateX(48px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.sl-show .fade,.sl-show .slide{animation:none}}
 .sl-show .sl-aside{display:flex;flex-direction:column;gap:14px;min-width:0;min-height:0;color:#F2F2F0;font-size:14px}
 .sl-show .sl-aside .row{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .sl-show .sl-aside .clock{font:500 30px/1 var(--sans);font-variant-numeric:tabular-nums}
