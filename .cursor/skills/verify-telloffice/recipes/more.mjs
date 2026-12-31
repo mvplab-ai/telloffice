@@ -2,9 +2,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { inflateSync } from 'node:zlib';
+import { inflateRawSync, inflateSync } from 'node:zlib';
 import {
-  PNG, api, armSaveWatch, assertGridValue, assertWorkbook, blankFile, downloadNamed, openHome, putCell,
+  PNG, api, armSaveWatch, assertGridValue, assertWorkbook, blankFile, downloadNamed, mcpCall, openHome, putCell,
   setBasicAuth, startIsolated, statusOf, stopIsolated, stubPrint, unzipText, waitSaved, waitSavedAfterEdit,
 } from './lib.mjs';
 
@@ -1613,5 +1613,68 @@ export const moreRecipes = {
       await setBasicAuth(context, '', '');
       await stopIsolated(server);
     }
+  },
+
+  async 'slides-pdf'({ page, state, caption }) {
+    const unzip = buf => { const files = {}; for (let i = 0; i < buf.length - 30;) { if (buf[i] !== 0x50 || buf[i + 1] !== 0x4b || buf[i + 2] !== 0x03 || buf[i + 3] !== 0x04) { i++; continue; } const method = buf.readUInt16LE(i + 8), comp = buf.readUInt32LE(i + 18), nameLen = buf.readUInt16LE(i + 26), extra = buf.readUInt16LE(i + 28), name = buf.subarray(i + 30, i + 30 + nameLen).toString('utf8'), start = i + 30 + nameLen + extra, slice = buf.subarray(start, start + comp); files[name] = method === 8 ? inflateRawSync(slice) : slice; i = start + comp; } return files; };
+    const pngSize = bytes => `${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`;
+    const jpeg = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAABAgMEBQYHCAkKC//aAAgBAQABPxD/AP/Z', 'base64');
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#c0392b"/><circle cx="40" cy="40" r="22" fill="#f1c40f"/></svg>');
+    const differ = async (shot, png) => page.evaluate(async ({ shot, png }) => {
+      const load = src => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
+      const draw = async b64 => { const img = await load('data:image/png;base64,' + b64), c = document.createElement('canvas'); c.width = 960; c.height = 540; c.getContext('2d').drawImage(img, 0, 0, 960, 540); return c.getContext('2d').getImageData(0, 0, 960, 540).data; };
+      const a = await draw(shot), b = await draw(png); let n = 0;
+      for (let i = 0; i < a.length; i += 4) if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > 12) n++;
+      return 100 * n / (960 * 540);
+    }, { shot: shot.toString('base64'), png: png.toString('base64') });
+    await blankFile(page, state, caption, 'Slides');
+    await caption('Make a slide with pictures, shapes, a non-Inter theme, and non-Latin text');
+    await page.getByRole('button', { name: 'Add a title slide' }).click();
+    await editSlideText(page, 'Title', 'Export one');
+    await page.getByRole('button', { name: 'Theme of the deck' }).click();
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: 'Editorial: Off-white, with serif titles and a deep red accent' }).click();
+    await waitSavedAfterEdit(page);
+    for (const [i, file] of [{ name: 'dot.jpg', mimeType: 'image/jpeg', buffer: jpeg }, { name: 'mark.svg', mimeType: 'image/svg+xml', buffer: svg }].entries()) {
+      await page.keyboard.press('Escape');
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: 'Picture', exact: true }).click();
+      await (await chooser).setFiles(file);
+      await page.locator('.sl-stage img').nth(i).waitFor();
+      await waitSaved(page);
+    }
+    await page.getByRole('button', { name: 'Shape' }).click();
+    await page.getByRole('button', { name: 'Ellipse', exact: true }).click();
+    await page.getByRole('button', { name: 'Shape' }).click();
+    await page.getByRole('button', { name: 'Rounded rectangle', exact: true }).click();
+    await page.getByRole('button', { name: 'Shape' }).click();
+    await page.getByRole('button', { name: 'Arrow', exact: true }).click();
+    await page.getByRole('button', { name: 'Text box', exact: true }).click();
+    const box = page.getByLabel('Text of this part');
+    await box.waitFor(); await box.click(); await page.keyboard.press('Control+A');
+    await armSaveWatch(page); await page.keyboard.type('你好 😀'); await page.keyboard.press('Escape'); await waitSavedAfterEdit(page);
+    await page.keyboard.press('Escape');
+    await caption('Compare the first slide picture with the editor');
+    const firstShot = await page.locator('.sl-stage .sl-page').screenshot();
+    await page.getByRole('button', { name: 'New slide' }).first().click();
+    await armSaveWatch(page);
+    await page.getByRole('button', { name: 'Title and content: A title, and text or a list below it' }).click();
+    await waitSavedAfterEdit(page);
+    await editSlideText(page, 'Title', 'Export two');
+    const fileName = await page.getByLabel('File name').inputValue();
+    await caption('Download the deck as a PDF and as pictures');
+    const pdf = await downloadNamed(page, 'File', 'Download as PDF (.pdf)'), pdfText = pdf.bytes.toString('latin1');
+    if (pdf.name !== `${fileName}.pdf` || (pdfText.match(/\/Type \/Page\b/g) ?? []).length !== 2 || (pdfText.match(/\/MediaBox \[0 0 960 540\]/g) ?? []).length !== 2 || !pdfText.includes('(Export one)') || !pdfText.includes('(Export two)')) throw new Error(`PDF download failed: ${pdf.name}`);
+    const zip = await downloadNamed(page, 'File', 'Download pictures (.zip)'), pics = unzip(zip.bytes);
+    if (zip.name !== `${fileName}.zip` || JSON.stringify(Object.keys(pics)) !== JSON.stringify(['01.png', '02.png']) || pngSize(pics['01.png']) !== '1920x1080' || pngSize(pics['02.png']) !== '1920x1080') throw new Error(`Zip download failed: ${zip.name} ${Object.keys(pics)}`);
+    await page.getByRole('option', { name: 'Slide 1: Export one' }).click();
+    const again = await page.locator('.sl-stage .sl-page').screenshot();
+    const pct = await differ(again, pics['01.png']);
+    if (pct > 5) throw new Error(`Slide picture differed from the editor by ${pct.toFixed(2)}% (limit 5% of pixels by more than 12)`);
+    if ((await differ(firstShot, pics['01.png'])) > 5) throw new Error('The first slide picture did not match the earlier editor screenshot');
+    await caption('Reload and confirm the titles are unchanged');
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('option', { name: 'Slide 1: Export one' }).waitFor();
+    await page.getByRole('option', { name: 'Slide 2: Export two' }).waitFor();
   },
 };

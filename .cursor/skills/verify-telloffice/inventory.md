@@ -18,6 +18,7 @@ Each user-facing feature is covered by a recipe, covered by an existing test, a 
 | Slides: add a title slide | covered | recipe `slides` |
 | Slides: present mode, themes, layouts | covered | recipe `slides-present` |
 | Slides: print or save as PDF | covered | recipe `slides-present` |
+| Slides: PDF and pictures | covered | recipe `slides-pdf` |
 | Slides: notes, duplicate, tables, delete, move, text box, picture, z-order | covered | recipe `slides-edit` |
 | Agent runs, Keep and Undo | covered | recipe `agent-runs` |
 | Home prompt that starts a run | covered | recipe `home-prompt` |

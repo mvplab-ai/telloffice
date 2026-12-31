@@ -1,6 +1,6 @@
 ---
 title: Slides
-description: Make a deck of slides with the agent or by hand, with layouts, themes, text that fits its box, pictures, tables, speaker notes, Present mode and a PowerPoint download.
+description: Make a deck of slides with the agent or by hand, with layouts, themes, text that fits its box, pictures, tables, speaker notes, Present mode, a PowerPoint download, a PDF download and pictures of each slide.
 section: Use TellOffice
 order: 4
 ---
@@ -199,6 +199,11 @@ Know these limits:
 
 TellOffice cannot open a PowerPoint file. See [File formats](../reference/file-formats.md).
 
+## Download as PDF, or as pictures
+
+Select **File > Download as PDF (.pdf)**. The browser draws each slide as the editor draws it. The file has one page for each slide. Each page is 960 by 540 points. Latin words are text that you can select. Other writing and emoji are in the picture of the slide.
+Select **File > Download pictures (.zip)**. The zip has the name of the deck and one PNG for each slide, numbered `01.png`, `02.png`, and so on. A deck with 100 slides or more uses three digits, such as `001.png`. Each picture is 1920 by 1080 pixels.
+
 ## Print, or save as PDF
 
 Select **File > Print, or save as PDF**. The print window of the browser opens. Each slide is one page. To get a PDF, select **Save as PDF** as the printer.
@@ -209,7 +214,6 @@ Select **File > Print, or save as PDF**. The print window of the browser opens. 
 - A slide has no charts. Make a chart in a sheet tab.
 - You cannot turn a part, and you cannot put parts in a group.
 - A line goes from the top left to the bottom right of its box.
-- You cannot download one picture for each slide.
 - A comment is for a full slide or a part. The slide does not mark the commented part.
 
 The [roadmap](https://github.com/mvplab-ai/telloffice/blob/main/ROADMAP.md) has a row for most of these.

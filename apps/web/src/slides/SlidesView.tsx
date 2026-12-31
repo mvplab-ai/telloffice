@@ -13,6 +13,7 @@ import { pickImage, uploadImage } from '../doc/parts.tsx';
 import { Mini, PartBody, SlideFrame, textStyle, themeVars, useFit } from './Slide.tsx';
 import { TextEdit, type TextEditHandle } from './TextEdit.tsx';
 import { Present } from './Present.tsx';
+import { downloadDeck } from './export.ts';
 import './icons.ts';
 import './slides.css';
 
@@ -200,14 +201,18 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
   };
 
   // ----- files
-  const downloadPptx = async () => {
+  const downloadAs = async (ext: string, fail: string) => {
     try {
-      const res = await fetch(`/api/tabs/${tabId}/export/pptx`);
-      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `The PowerPoint file could not be made (the server answered ${res.status}).`);
+      const res = await fetch(`/api/tabs/${tabId}/export/${ext}`);
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `${fail} (the server answered ${res.status}).`);
       const url = URL.createObjectURL(await res.blob()), a = document.createElement('a');
-      a.href = url; a.download = `${fileName()}.pptx`; a.click();
+      a.href = url; a.download = `${fileName()}.${ext}`; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (e) { say(e instanceof Error ? e.message : 'The PowerPoint file could not be made.'); }
+    } catch (e) { say(e instanceof Error ? e.message : fail); }
+  };
+  const downloadHere = async (kind: 'pdf' | 'zip', fail: string) => {
+    try { await downloadDeck(getSlides(doc), theme, fileName(), kind); }
+    catch (e) { say(e instanceof Error ? e.message : fail); }
   };
   // Printing gives each slide a page of its own. "Save as PDF" in the print dialog makes the PDF.
   useEffect(() => {
@@ -262,7 +267,9 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
     { label: 'Send to back', icon: 'sl-back', disabled: !part, run: () => part && hand(() => orderPart(doc, part.id, 'back')) },
   ];
   const fileMenu: MenuItem[] = [
-    { label: 'Download as PowerPoint (.pptx)', icon: 'sl-dl', disabled: empty, run: () => { void downloadPptx(); } },
+    { label: 'Download as PowerPoint (.pptx)', icon: 'sl-dl', disabled: empty, run: () => { void downloadAs('pptx', 'The PowerPoint file could not be made.'); } },
+    { label: 'Download as PDF (.pdf)', icon: 'sl-dl', disabled: empty, run: () => { void downloadHere('pdf', 'The PDF file could not be made.'); } },
+    { label: 'Download pictures (.zip)', icon: 'sl-dl', disabled: empty, run: () => { void downloadHere('zip', 'The pictures could not be made.'); } },
     { label: 'Print, or save as PDF', icon: 'print', hint: key('P'), disabled: empty, run: () => setPrinting(true) },
   ];
   const viewMenu: MenuItem[] = [
@@ -319,7 +326,7 @@ export function SlidesView({ tabId, doc, tinted, dock, menus, onScope, onEmpty, 
           <B n="sl-back" label="Send to back" disabled={!part} run={() => part && hand(() => orderPart(doc, part.id, 'back'))} />
           <B n="trash" label="Delete the selected part" disabled={!part} run={remove} />
           <span className="sep" />
-          <B n="sl-dl" label="Download as PowerPoint (.pptx)" disabled={empty} run={() => { void downloadPptx(); }} />
+          <B n="sl-dl" label="Download as PowerPoint (.pptx)" disabled={empty} run={() => { void downloadAs('pptx', 'The PowerPoint file could not be made.'); }} />
         </div>
         <button type="button" className="btn sm pri" style={{ marginLeft: 8, alignSelf: 'center' }} disabled={empty} onClick={() => setShow(Math.max(0, at))}><I n="play" s={13} />Present</button>
       </div>
