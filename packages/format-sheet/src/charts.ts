@@ -35,8 +35,8 @@ export interface ChartData {
   palette?: string; colours?: string[];
   /** Its box in the sheet's own pixels, measured from the top-left corner of cell A1, so it scrolls with the cells. */
   x: number; y: number; w: number; h: number;
-  /** Optional cell anchor. When present, the chart sits on this cell plus a pixel offset, and follows size changes. */
-  at?: { col: number; row: number; dx: number; dy: number };
+  /** Optional cell anchor. `x` and `y` stamp the pixels written with the anchor, so a later older-code move can be seen. */
+  at?: { col: number; row: number; dx: number; dy: number; x: number; y: number };
 }
 export const CHART_SIZE = { w: 480, h: 300, minW: 200, minH: 140, maxW: 1600, maxH: 1200 };
 /** How a changed part is named in a tool's `changed` list, so the view can tint a chart the agent touched. */
@@ -127,30 +127,32 @@ function lineAt(doc: Y.Doc, sheet: string, axis: 'row' | 'col', px: number): num
 }
 /** The top-left corner of a cell in the sheet's pixel space. */
 export const cellCorner = (doc: Y.Doc, sheet: string, at: Pos): { x: number; y: number } => ({ x: edge(doc, sheet, 'col', at.c), y: edge(doc, sheet, 'row', at.r) });
-/** A stored cell anchor. Missing or unknown values are ignored, and the chart then uses x and y. */
-export type ChartAt = { col: number; row: number; dx: number; dy: number };
+export type ChartAt = { col: number; row: number; dx: number; dy: number; x: number; y: number };
 export function readChartAt(v: unknown): ChartAt | null {
   if (!v || typeof v !== 'object') return null;
   const a = v as Record<string, unknown>;
-  if (![a.col, a.row, a.dx, a.dy].every(n => typeof n === 'number' && Number.isFinite(n))) return null;
+  if (![a.col, a.row, a.dx, a.dy, a.x, a.y].every(n => typeof n === 'number' && Number.isFinite(n))) return null;
   const col = Math.round(a.col as number), row = Math.round(a.row as number);
   if (col < 0 || row < 0 || col >= MAX_COLS || row >= MAX_ROWS) return null;
-  return { col, row, dx: Math.round(a.dx as number), dy: Math.round(a.dy as number) };
+  return { col, row, dx: Math.round(a.dx as number), dy: Math.round(a.dy as number), x: Math.round(a.x as number), y: Math.round(a.y as number) };
 }
-/** Pixel place from the stored anchor and the current sizes, or from x and y when there is no anchor. */
-export function chartOrigin(doc: Y.Doc, sheet: string, d: Pick<ChartData, 'x' | 'y' | 'at'>): { x: number; y: number } {
+function liveAt(d: Pick<ChartData, 'x' | 'y' | 'at'>): ChartAt | null {
   const hold = readChartAt(d.at);
+  return hold && hold.x === d.x && hold.y === d.y ? hold : null;
+}
+export function chartOrigin(doc: Y.Doc, sheet: string, d: Pick<ChartData, 'x' | 'y' | 'at'>): { x: number; y: number } {
+  const hold = liveAt(d);
   if (!hold) return { x: d.x, y: d.y };
   const corner = cellCorner(doc, sheet, { c: hold.col, r: hold.row });
   return { x: Math.max(0, corner.x + hold.dx), y: Math.max(0, corner.y + hold.dy) };
 }
 function anchorOf(doc: Y.Doc, sheet: string, x: number, y: number): ChartAt {
   const c = lineAt(doc, sheet, 'col', x), r = lineAt(doc, sheet, 'row', y), corner = cellCorner(doc, sheet, { c, r });
-  return { col: c, row: r, dx: Math.round(x - corner.x), dy: Math.round(y - corner.y) };
+  return { col: c, row: r, dx: Math.round(x - corner.x), dy: Math.round(y - corner.y), x: Math.round(x), y: Math.round(y) };
 }
 /** The cell under a chart's top-left corner: how its place is told to the model and to people. */
 export function chartAnchor(doc: Y.Doc, sheet: string, d: Pick<ChartData, 'x' | 'y' | 'at'>): Pos {
-  const hold = readChartAt(d.at);
+  const hold = liveAt(d);
   if (hold) return { c: hold.col, r: hold.row };
   const o = chartOrigin(doc, sheet, d);
   return { c: lineAt(doc, sheet, 'col', o.x), r: lineAt(doc, sheet, 'row', o.y) };
@@ -167,7 +169,7 @@ export interface ChartView {
 }
 /** Where a chart sits on the visible grid. Charts with no anchor keep the stored x and y, as older files do. */
 export function chartPlace(doc: Y.Doc, sheet: string, d: Pick<ChartData, 'x' | 'y' | 'w' | 'h' | 'at'>, view?: Pick<ChartView, 'x' | 'y'>): { x: number; y: number; w: number; h: number } {
-  const hold = readChartAt(d.at);
+  const hold = liveAt(d);
   if (!hold) return { x: d.x, y: d.y, w: d.w, h: d.h };
   if (!view) { const o = chartOrigin(doc, sheet, d); return { x: o.x, y: o.y, w: d.w, h: d.h }; }
   return { x: view.x(hold.col) + hold.dx, y: view.y(hold.row) + hold.dy, w: d.w, h: d.h };
@@ -238,7 +240,7 @@ export function changeChart(doc: Y.Doc, sheet: string, chart: string, patch: Cha
   const place = patch.at ? cellCorner(doc, sheet, patch.at) : { x: patch.x ?? (moving ? origin.x : cur.x), y: patch.y ?? (moving ? origin.y : cur.y) };
   let next = merged(cur, patch, place);
   if (moving) next = { ...next, at: anchorOf(doc, sheet, next.x, next.y) };
-  else if (readChartAt(cur.at)) next = { ...next, at: readChartAt(cur.at)! };
+  else if (cur.at) next = { ...next, at: cur.at };
   else delete next.at;
   if (JSON.stringify(next) !== JSON.stringify(cur)) m.set(chart, next);
   return next;
@@ -288,10 +290,10 @@ export function shiftCharts(doc: Y.Doc, sheet: string, axis: 'row' | 'col', at: 
     }
     const pos = row ? d.y : d.x, to = n > 0 ? (pos >= cut ? pos + px : pos) : pos >= cut - px ? pos + px : Math.min(pos, cut);
     if (to !== pos) next = { ...next, [row ? 'y' : 'x']: Math.max(0, Math.round(to)) };
-    const hold = readChartAt(d.at);
+    const hold = liveAt(d);
     if (hold) {
       const idx = row ? hold.row : hold.col, s = shiftSpan(idx, idx, at, n, row ? MAX_ROWS : MAX_COLS), now = s ? s[0] : at;
-      if (now !== idx) next = { ...next, at: { ...hold, [row ? 'row' : 'col']: now } };
+      next = { ...next, at: { ...hold, [row ? 'row' : 'col']: now, x: next.x, y: next.y } };
     }
     if (next !== d) m.set(id, next);
   }
