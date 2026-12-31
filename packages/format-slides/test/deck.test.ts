@@ -1,9 +1,11 @@
 // The deck model, the layouts, the tools and the templates, with no server and no browser.
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { applyTool, blank, fromTemplate } from '@telloffice/kernel/kit';
 import { FONTS } from '@telloffice/kernel/look';
-import { H, LAYOUTS, THEMES, W, addSlide, applyContent, contentOf, drawSlide, findPart, fitText, getSlide, getSlides, outline, parseText, plainText, preview, shownParts, slideIds, slidesKit, themeId, themeOf, thumb, updatePart, type Content } from '../src/index.ts';
+import { H, LAYOUTS, THEMES, W, addPart, addSlide, applyContent, bindRangeReader, contentOf, drawSlide, findPart, fitText, fromOf, getSlide, getSlides, outline, parseText, plainText, preview, shownParts, slideIds, slidesKit, themeId, themeOf, thumb, updatePart, type Content } from '../src/index.ts';
+import { toPptx } from '../src/pptx.ts';
+import { strFromU8, unzipSync } from 'fflate';
 
 const run = (doc: Y.Doc, tool: string, input: unknown) => applyTool(slidesKit.tools, doc, tool, input, 'test');
 const FULL: Content = { title: 'A title', subtitle: 'A subtitle', body: '- one\n- two', left: 'Left text', right: 'Right text', left_heading: 'Before', right_heading: 'After', picture_alt: 'A team at work', caption: 'A caption', number: '42%', label: 'of people', quote: 'It works.', attribution: 'Ada', items: [{ heading: 'One', text: 'First' }, { heading: 'Two', text: 'Second' }, { heading: 'Three', text: 'Third' }], rows: [['A', 'B'], ['1', '2']] };
@@ -247,5 +249,46 @@ describe('the templates', () => {
       expect(new Set(slides.map(s => s.layout)).size, t.name).toBeGreaterThanOrEqual(4);
     }
     expect(themes.size).toBe(8);
+  });
+});
+
+describe('a table that follows a sheet', () => {
+  const tab = 't_sheet0001';
+  beforeEach(() => bindRangeReader(from => {
+    if (from.tab !== tab) return [['This sheet tab is missing.']];
+    if (from.range === 'A1:B2') return [['Item', 'Cost'], ['Tea', '$4.00']];
+    if (from.range === 'A1:B3') return [['Item', 'Cost'], ['Cake', '$9.00'], ['Pie', '$3.00']];
+    if (from.range === 'Z1:Z1') return [['This range is empty.']];
+    if (from.range === 'A1:Z20') return [['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], ['A table shows 12 rows and 8 columns at most.']];
+    return [['This range is not valid.']];
+  }));
+  afterEach(() => bindRangeReader(null));
+
+  it('stores the link, shows the cells as the sheet shows them, and keeps older decks working', async () => {
+    const doc = blank(slidesKit), slide = addSlide(doc, 'blank');
+    const added = run(doc, 'add_element', { slide: slide.id, kind: 'table', x: 80, y: 80, w: 400, h: 160, from_tab: tab, from_range: 'A1:B2' });
+    expect(added.ok, added.message).toBe(true);
+    const id = /\[(el_\w+)\]/.exec(added.message)![1]!;
+    expect(findPart(doc, id)!.part.from).toEqual({ tab, sheet: '', range: 'A1:B2' });
+    expect(getSlide(doc, slide.id)!.parts.find(p => p.id === id)!.rows).toEqual([['Item', 'Cost'], ['Tea', '$4.00']]);
+    expect(run(doc, 'read_slides', {}).message).toContain(`from tab ${tab} sheet first A1:B2`);
+    expect(run(doc, 'read_slides', {}).message).toContain('Tea | $4.00');
+    expect(run(doc, 'update_element', { id, from_range: 'A1:B3' }).ok).toBe(true);
+    expect(getSlide(doc, slide.id)!.parts.find(p => p.id === id)!.rows).toEqual([['Item', 'Cost'], ['Cake', '$9.00'], ['Pie', '$3.00']]);
+    const pptx = strFromU8(unzipSync(await toPptx(doc, { asset: async () => null, saveAsset: async () => '' }))['ppt/slides/slide1.xml']!);
+    expect(pptx).toContain('Cake');
+    expect(pptx).toContain('$9.00');
+    expect(run(doc, 'update_element', { id, unlink: true }).ok).toBe(true);
+    expect(findPart(doc, id)!.part.from).toBeUndefined();
+    expect(findPart(doc, id)!.part.rows).toEqual([['Item', 'Cost'], ['Cake', '$9.00'], ['Pie', '$3.00']]);
+    const raw = (doc.getMap('deck').get('slides') as Y.Map<Y.Map<unknown>>).get(slide.id)!.get('parts') as Y.Map<Record<string, unknown>>;
+    raw.set('el_oldxx', { id: 'el_oldxx', kind: 'table', x: 10, y: 10, w: 100, h: 40, rows: [['Keep']], from: { tab: 1, range: 'nope' } });
+    ((doc.getMap('deck').get('slides') as Y.Map<Y.Map<unknown>>).get(slide.id)!.get('z') as Y.Array<string>).push(['el_oldxx']);
+    expect(getSlide(doc, slide.id)!.parts.find(p => p.id === 'el_oldxx')).toMatchObject({ rows: [['Keep']] });
+    expect(fromOf({ tab: 1, range: 'A1' })).toBeUndefined();
+    expect(run(doc, 'add_element', { slide: slide.id, kind: 'table', x: 1, y: 1, w: 10, h: 10, from_tab: 'bad', from_range: 'A1' }).ok).toBe(false);
+    addPart(doc, slide.id, { kind: 'table', x: 20, y: 200, w: 200, h: 40, rows: [['Gone']], from: { tab: 't_missing01', sheet: '', range: 'A1:B2' } });
+    expect(getSlides(doc).some(s => s.parts.some(p => p.rows?.[0]?.[0] === 'This sheet tab is missing.'))).toBe(true);
+    expect(getSlide(doc, slide.id)!.parts.some(p => p.kind === 'table' && p.rows?.[0]?.[0] === 'Keep')).toBe(true);
   });
 });

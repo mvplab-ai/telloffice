@@ -6,7 +6,7 @@ import { FONT_NAMES_NOTE, colour } from '@telloffice/kernel/look';
 import { H, SHAPES, TOKENS, TRANSITIONS, W, type Part } from './types.ts';
 import { LAYOUTS, layoutOf, type Content } from './layouts.ts';
 import { THEMES, themeOf } from './themes.ts';
-import { MAX_PARTS, MAX_SLIDES, addPart, addSlide, applyContent, deleteSlide, duplicateSlide, ensureDeck, findPart, findSlide, getSlide, getSlides, moveSlide, orderPart, removePart, setBackground, setNotes, setSteps, setTheme, setTransition, slideIds, themeId, updatePart } from './deck.ts';
+import { MAX_PARTS, MAX_SLIDES, addPart, addSlide, applyContent, deleteSlide, duplicateSlide, ensureDeck, findPart, findSlide, fromOf, getSlide, getSlides, moveSlide, orderPart, readLinked, removePart, setBackground, setNotes, setSteps, setTheme, setTransition, slideIds, themeId, updatePart } from './deck.ts';
 import { drawSlide } from './render.ts';
 import { partLine, slideText } from './outline.ts';
 
@@ -160,8 +160,8 @@ function lookFrom(input: Record<string, unknown>): Record<string, unknown> | str
 
 const addElement: FormatTool = {
   name: 'add_element', label: 'Adding to a slide',
-  description: `Put one more part on a slide at a place that you give: a text box, a shape, a place for a picture, or a table. Use it for what no layout has, such as a label on a picture or an arrow. For the usual title and text of a slide, use add_slide and set_slide, because a layout keeps them in line. The page is ${W} wide and ${H} high, and 56 from each side is a good margin.`,
-  schema: z.object({ slide: slideRef, kind: z.enum(['text', 'shape', 'image', 'table']), ...place, text: z.string().max(4000).optional().describe(`For a text box, or words inside a shape. ${TEXT_NOTE}`), shape: z.enum(SHAPES).optional().describe('For a shape. A line and an arrow go from the top-left corner of the box to its bottom-right corner.'), picture: content.picture, picture_alt: content.picture_alt, rows: content.rows, header: content.header, ...look }),
+  description: `Put one more part on a slide at a place that you give: a text box, a shape, a place for a picture, or a table. A table can keep its own rows, or follow a range of a sheet tab in this file with from_tab and from_range. Use it for what no layout has, such as a label on a picture or an arrow. For the usual title and text of a slide, use add_slide and set_slide, because a layout keeps them in line. The page is ${W} wide and ${H} high, and 56 from each side is a good margin.`,
+  schema: z.object({ slide: slideRef, kind: z.enum(['text', 'shape', 'image', 'table']), ...place, text: z.string().max(4000).optional().describe(`For a text box, or words inside a shape. ${TEXT_NOTE}`), shape: z.enum(SHAPES).optional().describe('For a shape. A line and an arrow go from the top-left corner of the box to its bottom-right corner.'), picture: content.picture, picture_alt: content.picture_alt, rows: content.rows, header: content.header, from_tab: z.string().max(40).optional().describe('For a table: the id of a sheet tab in this file. The table then shows that range and follows it.'), from_sheet: z.string().max(60).optional().describe('For a linked table: the sheet id or name. Leave out for the first sheet.'), from_range: z.string().max(40).optional().describe('For a linked table: the cells, such as A1:B4. A table shows 12 rows and 8 columns at most.'), ...look }),
   run(doc, input: Record<string, any>) {
     const id = findSlide(doc, input.slide);
     if (!id) return fail(noSlide(doc, input.slide));
@@ -169,17 +169,20 @@ const addElement: FormatTool = {
     const style = lookFrom(input);
     if (typeof style === 'string') return fail(style);
     if (input.kind === 'text' && !input.text?.trim()) return fail('A text box needs "text".');
-    if (input.kind === 'table' && !input.rows?.length) return fail('A table needs "rows".');
+    const link = input.kind === 'table' && (input.from_tab || input.from_range) ? fromOf({ tab: input.from_tab, sheet: input.from_sheet ?? '', range: input.from_range }) : undefined;
+    if (input.kind === 'table' && (input.from_tab || input.from_range) && !link) return fail('A linked table needs from_tab as a tab id that starts with t_, and from_range as cells such as A1:B4.');
+    if (input.kind === 'table' && !link && !input.rows?.length) return fail('A table needs "rows".');
     if (input.picture && !ASSET.test(input.picture)) return fail('A picture must be one that this server keeps: an address that starts with /api/assets/. Leave out "picture" and give "picture_alt" to make a place that the person fills.');
-    const part = addPart(doc, id, { kind: input.kind, x: input.x, y: input.y, w: input.w, h: input.h, ...(input.text !== undefined && input.kind !== 'image' && input.kind !== 'table' ? { text: input.text } : {}), ...(input.kind === 'shape' ? { shape: input.shape ?? 'rectangle' } : {}), ...(input.kind === 'image' ? { ...(input.picture ? { url: input.picture } : {}), alt: input.picture_alt ?? '', fit: 'cover' as const } : {}), ...(input.kind === 'table' ? { rows: input.rows, header: input.header !== false } : {}), ...style } as Omit<Part, 'id'>);
-    return ok(`Added ${partLine(part)} on slide ${number(doc, id)} [${id}].`, [part.id]);
+    const part = addPart(doc, id, { kind: input.kind, x: input.x, y: input.y, w: input.w, h: input.h, ...(input.text !== undefined && input.kind !== 'image' && input.kind !== 'table' ? { text: input.text } : {}), ...(input.kind === 'shape' ? { shape: input.shape ?? 'rectangle' } : {}), ...(input.kind === 'image' ? { ...(input.picture ? { url: input.picture } : {}), alt: input.picture_alt ?? '', fit: 'cover' as const } : {}), ...(input.kind === 'table' ? { rows: link ? readLinked(link) : input.rows, header: input.header !== false, ...(link ? { from: link } : {}) } : {}), ...style } as Omit<Part, 'id'>);
+    const shown = getSlide(doc, id)!.parts.find(p => p.id === part.id) ?? part;
+    return ok(`Added ${partLine(shown)} on slide ${number(doc, id)} [${id}].`, [part.id]);
   },
 };
 
 const updateElement: FormatTool = {
   name: 'update_element', label: 'Changing a part',
   description: 'Change one part of a slide by its id: its text, its place and size, its look, or what is in front. Give only what changes. Use it for a part that add_element made, or to give one part of a layout its own look. To change the words of a slide, set_slide is the better tool.',
-  schema: z.object({ id: z.string().describe('The id of the part (it starts with el_).'), x: place.x.optional(), y: place.y.optional(), w: place.w.optional(), h: place.h.optional(), text: z.string().max(4000).optional(), picture: content.picture, picture_alt: content.picture_alt, rows: content.rows, header: content.header, ...look, order: z.enum(['front', 'back', 'forward', 'backward']).optional().describe('Put the part in front of the other parts, or behind them.') }),
+  schema: z.object({ id: z.string().describe('The id of the part (it starts with el_).'), x: place.x.optional(), y: place.y.optional(), w: place.w.optional(), h: place.h.optional(), text: z.string().max(4000).optional(), picture: content.picture, picture_alt: content.picture_alt, rows: content.rows, header: content.header, from_tab: z.string().max(40).optional().describe('For a table: the id of a sheet tab in this file. Give from_range with it.'), from_sheet: z.string().max(60).optional().describe('For a linked table: the sheet id or name.'), from_range: z.string().max(40).optional().describe('For a linked table: the cells, such as A1:B4.'), unlink: z.boolean().optional().describe('For a linked table: true keeps the current cells and stops following the sheet.'), ...look, order: z.enum(['front', 'back', 'forward', 'backward']).optional().describe('Put the part in front of the other parts, or behind them.') }),
   run(doc, input: Record<string, any>) {
     const at = findPart(doc, input.id);
     if (!at) return fail(`There is no part with the id ${JSON.stringify(input.id)}. Read the deck for the ids.`);
@@ -190,11 +193,21 @@ const updateElement: FormatTool = {
     for (const k of ['x', 'y', 'w', 'h', 'text', 'rows', 'header'] as const) if (input[k] !== undefined) patch[k] = input[k];
     if (input.picture !== undefined) patch.url = input.picture || null;
     if (input.picture_alt !== undefined) patch.alt = input.picture_alt;
+    if (input.unlink) {
+      if (at.part.kind !== 'table' || !fromOf(at.part.from)) return fail('That part is not a table that follows a sheet.');
+      patch.from = null; patch.rows = readLinked(fromOf(at.part.from)!);
+    } else if (input.from_tab !== undefined || input.from_range !== undefined || input.from_sheet !== undefined) {
+      if (at.part.kind !== 'table') return fail('Only a table can follow a sheet.');
+      const cur = fromOf(at.part.from), link = fromOf({ tab: input.from_tab ?? cur?.tab, sheet: input.from_sheet ?? cur?.sheet ?? '', range: input.from_range ?? cur?.range });
+      if (!link) return fail('A linked table needs from_tab as a tab id that starts with t_, and from_range as cells such as A1:B4.');
+      patch.from = link;
+    }
     if (!Object.keys(patch).length && !input.order) return fail('Nothing to change: give a text, a place, a look or an order.');
     const part = Object.keys(patch).length ? updatePart(doc, input.id, patch)! : at.part;
     if (input.order) orderPart(doc, input.id, input.order);
+    const shown = getSlide(doc, at.slide)!.parts.find(p => p.id === part.id) ?? part;
     const over = drawSlide(themeOf(themeId(doc)), getSlide(doc, at.slide)!).parts.find(p => p.id === part.id)?.over;
-    return ok(`Changed ${partLine(part)} on slide ${number(doc, at.slide)}.${over ? ' The text is too long for the box, even at the smallest size: use fewer words or make the box larger.' : ''}`, [part.id]);
+    return ok(`Changed ${partLine(shown)} on slide ${number(doc, at.slide)}.${over ? ' The text is too long for the box, even at the smallest size: use fewer words or make the box larger.' : ''}`, [part.id]);
   },
 };
 
@@ -265,6 +278,7 @@ How a deck works:
 - The theme sets the fonts and the colours of all slides. Do not set a font or a colour on a part unless the person asks for it.
 - The page is ${W} wide and ${H} high.
 - A slide can have a transition (none, fade or slide) and steps: part ids that appear one at a time in present mode. Set them with set_slide.
+- A table can follow a range of a sheet tab in this file. Give add_element from_tab and from_range. read_slides shows the link and the cells as the sheet shows them now. Change the link with update_element, or set unlink to keep the cells and stop following.
 
 How to make good slides:
 - Build each slide with add_slide and a layout. The layout puts the parts in line and keeps text in its box. Use add_element only for what no layout has.
